@@ -23,7 +23,7 @@ class EngineMatrixTest {
     private fun harness(name: String = "case"): EngineHarness = EngineHarness(temporary.newFolder(name))
 
     @Test
-    fun `E1 firstRunUnionMerge`() = runTest(StandardTestDispatcher()) {
+    fun `E1_firstRunUnionMerge`() = runTest(StandardTestDispatcher()) {
         val h = harness("e1")
         h.writeRemote("a.txt", "alpha")
         h.writeRemote("docs/b.txt", "bravo")
@@ -41,7 +41,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E1k interruptedFirstRunResumesWithoutConflicts`() = runTest(StandardTestDispatcher()) {
+    fun `E1k_interruptedFirstRunResumesWithoutConflicts`() = runTest(StandardTestDispatcher()) {
         val h = harness("e1k")
         repeat(50) { index -> h.writeRemote("f%02d.txt".format(index), "x".repeat(index + 1)) }
         var job: Job? = null
@@ -70,7 +70,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E2 conflictKeepsBothSides`() = runTest(StandardTestDispatcher()) {
+    fun `E2_conflictKeepsBothSides`() = runTest(StandardTestDispatcher()) {
         val h = harness("e2")
         h.writeLocal("report.txt", "v1")
         h.run()
@@ -89,7 +89,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E2s bothEditedToSameBytesSettlesWithoutCopy`() = runTest(StandardTestDispatcher()) {
+    fun `E2s_bothEditedToSameBytesSettlesWithoutCopy`() = runTest(StandardTestDispatcher()) {
         val h = harness("e2s")
         h.writeLocal("a.txt", "v1")
         h.run()
@@ -106,7 +106,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E3 deleteOneSideAfterBaselinePropagates`() = runTest(StandardTestDispatcher()) {
+    fun `E3_deleteOneSideAfterBaselinePropagates`() = runTest(StandardTestDispatcher()) {
         val h = harness("e3")
         h.writeLocal("gone-remote.txt", "remote delete wins")
         h.writeLocal("gone-local.txt", "local delete wins")
@@ -123,7 +123,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E3f deleteOneSideOnFirstRunNeverDeletes`() = runTest(StandardTestDispatcher()) {
+    fun `E3f_deleteOneSideOnFirstRunNeverDeletes`() = runTest(StandardTestDispatcher()) {
         val h = harness("e3f")
         h.writeLocal("only-local.txt", "local")
         h.writeRemote("only-remote.txt", "remote")
@@ -139,7 +139,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E4 deleteOneSideEditOtherEditWinsBothDirections`() = runTest(StandardTestDispatcher()) {
+    fun `E4_deleteOneSideEditOtherEditWinsBothDirections`() = runTest(StandardTestDispatcher()) {
         val h = harness("e4")
         h.writeLocal("edited-here.txt", "v1")
         h.writeLocal("edited-there.txt", "v1")
@@ -158,7 +158,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E5 cancelMidUploadRerunResumesWithoutDuplicate`() = runTest(StandardTestDispatcher()) {
+    fun `E5_cancelMidUploadRerunResumesWithoutDuplicate`() = runTest(StandardTestDispatcher()) {
         val h = harness("e5")
         h.remote.chunkSize = 100
         val bytes = ByteArray(250) { (it % 26 + 'a'.code).toByte() }
@@ -185,7 +185,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E6 cancelMidDownloadRerunNeverInstallsShort`() = runTest(StandardTestDispatcher()) {
+    fun `E6_cancelMidDownloadRerunNeverInstallsShort`() = runTest(StandardTestDispatcher()) {
         val h = harness("e6")
         h.remote.chunkSize = 100
         val bytes = ByteArray(250) { (it % 26 + 'a'.code).toByte() }
@@ -211,7 +211,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E7 listingFailureFailsRunAndKeepsBaseline`() = runTest(StandardTestDispatcher()) {
+    fun `E7_listingFailureFailsRunAndKeepsBaseline`() = runTest(StandardTestDispatcher()) {
         val h = harness("e7")
         h.writeRemote("docs/a.txt", "kept")
         h.run()
@@ -229,7 +229,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E8 pinRootMissingIsRemoteMissingAndTouchesNothing`() = runTest(StandardTestDispatcher()) {
+    fun `E8_pinRootMissingIsRemoteMissingAndTouchesNothing`() = runTest(StandardTestDispatcher()) {
         val h = harness("e8")
         h.writeRemote("a.txt", "kept")
         h.run()
@@ -244,7 +244,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E9 localRootMissingWithBaselineIsLocalMissing`() = runTest(StandardTestDispatcher()) {
+    fun `E9_localRootMissingWithBaselineIsLocalMissing`() = runTest(StandardTestDispatcher()) {
         val h = harness("e9")
         h.writeRemote("a.txt", "on server")
         h.writeLocal("b.txt", "on device")
@@ -260,7 +260,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E10 preparingOrShortBodyIsNotInstalledAndIsRetried`() = runTest(StandardTestDispatcher()) {
+    fun `E10_preparingOrShortBodyIsNotInstalledAndIsRetried`() = runTest(StandardTestDispatcher()) {
         val h = harness("e10")
         val real = "8BPS".repeat(250).toByteArray()
         val preparing = """{"state":"preparing","ready":false}""".toByteArray()
@@ -284,7 +284,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E11 uploadPreconditionFailureBecomesNextPassConflict`() = runTest(StandardTestDispatcher()) {
+    fun `E11_uploadPreconditionFailureBecomesNextPassConflict`() = runTest(StandardTestDispatcher()) {
         val h = harness("e11")
         h.writeLocal("report.txt", "v1")
         h.run()
@@ -309,7 +309,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E12 localEditBeforeInstallStandsDownThenConflicts`() = runTest(StandardTestDispatcher()) {
+    fun `E12_localEditBeforeInstallStandsDownThenConflicts`() = runTest(StandardTestDispatcher()) {
         val h = harness("e12")
         h.writeLocal("report.txt", "v1")
         h.run()
@@ -333,7 +333,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E13 failedOriginalUploadAfterSideCopyMakesNoSecondCopy`() = runTest(StandardTestDispatcher()) {
+    fun `E13_failedOriginalUploadAfterSideCopyMakesNoSecondCopy`() = runTest(StandardTestDispatcher()) {
         val h = harness("e13")
         h.writeLocal("report.txt", "v1")
         h.run()
@@ -359,7 +359,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E14 firstRunMassUploadHoldsLocalOnlyFilesAndStillDownloads`() = runTest(StandardTestDispatcher()) {
+    fun `E14_firstRunMassUploadHoldsLocalOnlyFilesAndStillDownloads`() = runTest(StandardTestDispatcher()) {
         val h = harness("e14")
         repeat(101) { index -> h.writeLocal("local-%03d.txt".format(index), "local $index") }
         h.writeRemote("server.txt", "from server")
@@ -377,7 +377,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E15 deterministicFinalTreesAcrossShuffledFakeLatencies`() = runTest(StandardTestDispatcher()) {
+    fun `E15_deterministicFinalTreesAcrossShuffledFakeLatencies`() = runTest(StandardTestDispatcher()) {
         var expectedPlan: Int? = null
         var expectedLocal: Map<String, String>? = null
         var expectedRemote: Map<String, String>? = null
@@ -408,7 +408,7 @@ class EngineMatrixTest {
     }
 
     @Test
-    fun `E16 baselineCheckpointsAfterFiftyTransfersBeforeRunEnds`() = runTest(StandardTestDispatcher()) {
+    fun `E16_baselineCheckpointsAfterFiftyTransfersBeforeRunEnds`() = runTest(StandardTestDispatcher()) {
         val h = harness("e16")
         repeat(51) { index -> h.writeRemote("f%02d.txt".format(index), "file $index") }
         val result = h.run(transfers = 1)
