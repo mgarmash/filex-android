@@ -129,13 +129,13 @@ See ADR-0004 for the rules. Interfaces:
 
 ```kotlin
 interface RemoteFs {
-    suspend fun walk(root: RemotePath, concurrency: Int, progress: (dirs: Int, items: Int) -> Unit): Snapshot  // NotFound for root → RemoteRootMissing
+    suspend fun walk(root: RemotePath, concurrency: Int, progress: (dirs: Int, items: Int) -> Unit): Snapshot  // keys root-relative; NotFound for root → RemoteRootMissing
     suspend fun changes(root: RemotePath, since: String?): ChangesAnswer   // Changed(cursor) | Unchanged(cursor) | Unsupported
     suspend fun mkdir(path: RemotePath)
     suspend fun delete(path: RemotePath)
     suspend fun download(path: RemotePath, size: Long, dest: File, resumeFrom: Long, progress: (Long) -> Unit)
     suspend fun upload(local: File, path: RemotePath, expect: String, progress: (Long) -> Unit): Node?  // null = server did not say; PreconditionFailed on 412
-    suspend fun list(dir: RemotePath): Snapshot            // one level, for resolvePending
+    suspend fun list(dir: RemotePath): Snapshot            // one level, keys are direct-child basenames; for resolvePending
 }
 interface LocalFs {                                        // JvmLocalFs(root: File) is the real one
     fun walk(): Snapshot
@@ -156,6 +156,33 @@ interface SyncStateStore {
 class SyncEngine(remote: RemoteFs, local: LocalFs, store: SyncStateStore, clock: Clock, zone: ZoneId,
                  transfers: Int = 3, listeners: SyncListener) {
     suspend fun run(pin: PinSpec, mode: RunMode /* SCHEDULED | MANUAL */): RunResult
+}
+```
+
+Supporting value types in `:core:sync`:
+
+```kotlin
+sealed interface ChangesAnswer {
+    data class Changed(val cursor: String?) : ChangesAnswer
+    data class Unchanged(val cursor: String?) : ChangesAnswer
+    data object Unsupported : ChangesAnswer
+}
+data class PinSyncState(val cursor: String? = null, val lastFullWalkAt: Long = 0,
+    val holding: Boolean = false, val heldCount: Int = 0)
+data class PinSpec(val id: Long, val remoteRoot: String, val isFile: Boolean)  // remoteRoot parses as RemotePath
+enum class RunStatus { SUCCESS, IN_STEP, HOLDING, ERROR, REMOTE_MISSING, LOCAL_MISSING, AUTH_REQUIRED }
+data class RunResult(
+    val planned: Int, val applied: Int, val uploaded: Int, val downloaded: Int,
+    val removedHere: Int, val removedServer: Int, val conflicts: Int, val identical: Int,
+    val held: Int, val failed: Int, val durationMs: Long,
+    val status: RunStatus, val issues: List<SyncIssue>,
+)
+enum class SyncIssueKind { CONFLICT_COPY, MIXED, NAME_TOO_LONG, FAILED }
+data class SyncIssue(val rel: String, val kind: SyncIssueKind, val detail: String, val createdAt: Long)
+enum class SyncPhase { INVENTORY, PLAN, MKDIRS, TRANSFERS, CLEANUP, SETTLING }
+interface SyncListener {
+    fun onPhase(phase: SyncPhase, done: Int, total: Int, bytesDone: Long, bytesTotal: Long)
+    fun onIssue(issue: SyncIssue)
 }
 ```
 

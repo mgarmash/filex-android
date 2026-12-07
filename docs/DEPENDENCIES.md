@@ -24,7 +24,7 @@ dependency is used now, or which later task is expected to add the usage.
 | OkHttp | 5.5.1 | Apache-2.0 | catalog only, T-02 | HTTP client |
 | MockWebServer | 5.5.1 | Apache-2.0 | catalog only, T-02 tests | HTTP API unit tests |
 | kotlinx.serialization JSON | 1.13.0 | Apache-2.0 | catalog only, T-02 | JSON DTO parsing with forward compatibility |
-| kotlinx.coroutines core/android/test | 1.11.0 | Apache-2.0 | catalog only, feature tasks/tests | Coroutines, Android integration and tests |
+| kotlinx.coroutines core/android/test | 1.11.0 | Apache-2.0 | `:core:sync`; catalog for later Android tasks/tests | Coroutines, Android integration and tests |
 | Coil Compose / OkHttp networking | 3.6.3 | Apache-2.0 | catalog only, T-08 | Image thumbnails with a separate cache |
 | AndroidX Browser | 1.10.0 | Apache-2.0 | catalog only, T-07 | Custom Tab browser sign-in |
 | Robolectric | 4.18.1 | MIT | catalog only, Android tests | JVM tests for Android framework-facing code |
