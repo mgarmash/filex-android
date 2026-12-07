@@ -19,10 +19,13 @@ internal class RedactingLoggingInterceptor(
         log("--> ${request.method} ${redactSensitiveUrl(request.url.toString())}")
         logHeaders(request.headers)
 
+        val omitBodies = isFileContentExchange(request)
         val requestBody = request.body
         if (requestBody != null) {
             val mediaType = requestBody.contentType()
-            if (isLoggableText(mediaType) && requestBody.contentLength() in 0..MAX_BODY_LOG_BYTES.toLong()) {
+            if (omitBodies) {
+                log("(body omitted)")
+            } else if (isLoggableText(mediaType) && requestBody.contentLength() in 0..MAX_BODY_LOG_BYTES.toLong()) {
                 val buffer = okio.Buffer()
                 requestBody.writeTo(buffer)
                 log(redactSensitiveJson(buffer.readUtf8()))
@@ -36,7 +39,9 @@ internal class RedactingLoggingInterceptor(
         logHeaders(response.headers)
 
         val mediaType = response.body.contentType()
-        if (isLoggableText(mediaType)) {
+        if (omitBodies) {
+            log("(body omitted)")
+        } else if (isLoggableText(mediaType)) {
             val text = response.peekBody(MAX_BODY_LOG_BYTES + 1L).string()
             val clipped = if (text.length > MAX_BODY_LOG_BYTES) {
                 text.substring(0, MAX_BODY_LOG_BYTES) + "…"
@@ -46,6 +51,18 @@ internal class RedactingLoggingInterceptor(
             if (clipped.isNotEmpty()) log(redactSensitiveJson(clipped))
         }
         return response
+    }
+
+    private fun isFileContentExchange(request: okhttp3.Request): Boolean {
+        val fullPath = request.url.encodedPath
+        val apiIndex = fullPath.indexOf(API_FILES_PREFIX)
+        if (apiIndex < 0) return false
+        val path = fullPath.substring(apiIndex)
+        if (path.startsWith("/api/files/thumb/")) return true
+        if (path.startsWith("/api/files/upload/")) return true
+        if (path == "/api/files/read") return true
+        return request.method == "GET" && path == "/api/files/manager" &&
+            request.url.queryParameter("action") == "download"
     }
 
     private fun logHeaders(headers: Headers) {
@@ -64,16 +81,17 @@ internal class RedactingLoggingInterceptor(
     private companion object {
         const val MAX_BODY_LOG_BYTES = 4096
         const val REDACTED = "██"
+        const val API_FILES_PREFIX = "/api/files"
         val REDACTED_HEADERS = setOf("authorization", "cookie", "set-cookie")
     }
 }
 
 private val sensitiveJsonStringField = Regex(
-    """("(?:token|code|verifier|password|totp)"\s*:\s*")(?:\\.|[^"\\])*(")""",
+    """("(?:token|code|verifier|password|totp|ticket|secret|auth|p256dh)"\s*:\s*")(?:\\.|[^"\\])*(")""",
     RegexOption.IGNORE_CASE,
 )
 private val sensitiveQueryParameter = Regex(
-    """([?&](?:token|code|verifier|password|totp)=)[^&\s]*""",
+    """([?&](?:token|code|verifier|password|totp|ticket)=)[^&\s]*""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -97,7 +115,7 @@ private fun redactSensitiveFields(element: JsonElement): JsonElement = when (ele
     else -> element
 }
 
-private val SENSITIVE_JSON_FIELDS = setOf("token", "code", "verifier", "password", "totp")
+private val SENSITIVE_JSON_FIELDS = setOf("token", "code", "verifier", "password", "totp", "ticket", "secret", "auth", "p256dh")
 
 internal fun redactSensitiveUrl(url: String): String =
     sensitiveQueryParameter.replace(url) { match -> match.groupValues[1] + "██" }
