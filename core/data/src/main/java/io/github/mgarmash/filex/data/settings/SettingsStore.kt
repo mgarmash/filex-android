@@ -1,0 +1,216 @@
+package io.github.mgarmash.filex.data.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import io.github.mgarmash.filex.model.Account
+import io.github.mgarmash.filex.model.ServerInfo
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+class SettingsStore internal constructor(
+    private val dataStore: DataStore<Preferences>,
+) {
+    constructor(context: Context) : this(context.settingsDataStore)
+
+    val serverUrl: Flow<String?> = dataStore.data.map { it[SERVER_URL] }
+    val account: Flow<Account?> = dataStore.data.map { preferences ->
+        preferences[ACCOUNT]?.let(::decodeAccount)
+    }
+    val serverInfo: Flow<ServerInfoSnapshot?> = dataStore.data.map { preferences ->
+        preferences[SERVER_INFO]?.let(::decodeServerInfoSnapshot)
+    }
+    val syncInterval: Flow<SyncInterval> = dataStore.data.map { preferences ->
+        preferences[SYNC_INTERVAL]?.let { value ->
+            runCatching { SyncInterval.valueOf(value) }.getOrNull()
+        } ?: SyncInterval.H1
+    }
+    val wifiOnly: Flow<Boolean> = dataStore.data.map { it[WIFI_ONLY] ?: false }
+    val chargingOnly: Flow<Boolean> = dataStore.data.map { it[CHARGING_ONLY] ?: false }
+    val transfers: Flow<Int> = dataStore.data.map { it[TRANSFERS] ?: 3 }
+    val viewCacheLimitBytes: Flow<Long> = dataStore.data.map { it[VIEW_CACHE_LIMIT_BYTES] ?: DEFAULT_VIEW_CACHE_LIMIT_BYTES }
+    val notificationCategories: Flow<Set<NotificationCategory>> = dataStore.data.map { preferences ->
+        preferences[NOTIFICATION_CATEGORIES]?.mapNotNull(NotificationCategory::fromId)?.toSet()
+            ?: DEFAULT_NOTIFICATION_CATEGORIES
+    }
+    val pendingAuth: Flow<PendingAuth?> = dataStore.data.map { preferences ->
+        val state = preferences[PENDING_AUTH_STATE]
+        val verifier = preferences[PENDING_AUTH_VERIFIER]
+        val pendingServerUrl = preferences[PENDING_AUTH_SERVER_URL]
+        val createdAt = preferences[PENDING_AUTH_CREATED_AT]
+        if (state != null && verifier != null && pendingServerUrl != null && createdAt != null) {
+            PendingAuth(
+                state = state,
+                verifier = verifier,
+                serverUrl = pendingServerUrl,
+                createdAt = createdAt,
+            )
+        } else {
+            null
+        }
+    }
+    val unifiedPushEnabled: Flow<Boolean> = dataStore.data.map { it[UNIFIED_PUSH_ENABLED] ?: false }
+    val onboardingDone: Flow<Boolean> = dataStore.data.map { it[ONBOARDING_DONE] ?: false }
+    val theme: Flow<Theme> = dataStore.data.map { preferences ->
+        preferences[THEME]?.let { value ->
+            runCatching { Theme.valueOf(value) }.getOrNull()
+        } ?: Theme.SYSTEM
+    }
+
+    suspend fun setServerUrl(value: String?) = putOrRemove(SERVER_URL, value)
+
+    suspend fun setAccount(value: Account?) = putOrRemove(ACCOUNT, value?.let(::encodeAccount))
+
+    suspend fun setServerInfo(serverInfo: ServerInfo, fetchedAt: Long) {
+        putOrRemove(SERVER_INFO, encodeServerInfoSnapshot(ServerInfoSnapshot(serverInfo, fetchedAt)))
+    }
+
+    suspend fun clearServerInfo() = putOrRemove(SERVER_INFO, null)
+
+    suspend fun setSyncInterval(value: SyncInterval) = putOrRemove(SYNC_INTERVAL, value.name)
+
+    suspend fun setWifiOnly(value: Boolean) = putOrRemove(WIFI_ONLY, value)
+
+    suspend fun setChargingOnly(value: Boolean) = putOrRemove(CHARGING_ONLY, value)
+
+    suspend fun setTransfers(value: Int) = putOrRemove(TRANSFERS, value)
+
+    suspend fun setViewCacheLimitBytes(value: Long) = putOrRemove(VIEW_CACHE_LIMIT_BYTES, value)
+
+    suspend fun setNotificationCategories(value: Set<NotificationCategory>) {
+        putOrRemove(NOTIFICATION_CATEGORIES, value.map { it.id }.toSet())
+    }
+
+    suspend fun setPendingAuth(value: PendingAuth?) {
+        dataStore.edit { preferences ->
+            if (value == null) {
+                preferences.remove(PENDING_AUTH_STATE)
+                preferences.remove(PENDING_AUTH_VERIFIER)
+                preferences.remove(PENDING_AUTH_SERVER_URL)
+                preferences.remove(PENDING_AUTH_CREATED_AT)
+            } else {
+                preferences[PENDING_AUTH_STATE] = value.state
+                preferences[PENDING_AUTH_VERIFIER] = value.verifier
+                preferences[PENDING_AUTH_SERVER_URL] = value.serverUrl
+                preferences[PENDING_AUTH_CREATED_AT] = value.createdAt
+            }
+        }
+    }
+
+    suspend fun setUnifiedPushEnabled(value: Boolean) = putOrRemove(UNIFIED_PUSH_ENABLED, value)
+
+    suspend fun setOnboardingDone(value: Boolean) = putOrRemove(ONBOARDING_DONE, value)
+
+    suspend fun setTheme(value: Theme) = putOrRemove(THEME, value.name)
+
+    suspend fun clear() {
+        dataStore.edit { it.clear() }
+    }
+
+    private suspend fun <T> putOrRemove(key: Preferences.Key<T>, value: T?) {
+        dataStore.edit { preferences ->
+            if (value == null) {
+                preferences.remove(key)
+            } else {
+                preferences[key] = value
+            }
+        }
+    }
+
+    private companion object {
+        val SERVER_URL = stringPreferencesKey("server_url")
+        val ACCOUNT = stringPreferencesKey("account")
+        val SERVER_INFO = stringPreferencesKey("server_info")
+        val SYNC_INTERVAL = stringPreferencesKey("sync_interval")
+        val WIFI_ONLY = booleanPreferencesKey("wifi_only")
+        val CHARGING_ONLY = booleanPreferencesKey("charging_only")
+        val TRANSFERS = intPreferencesKey("transfers")
+        val VIEW_CACHE_LIMIT_BYTES = longPreferencesKey("view_cache_limit_bytes")
+        val NOTIFICATION_CATEGORIES = stringSetPreferencesKey("notification_categories")
+        val PENDING_AUTH_STATE = stringPreferencesKey("pending_auth_state")
+        val PENDING_AUTH_VERIFIER = stringPreferencesKey("pending_auth_verifier")
+        val PENDING_AUTH_SERVER_URL = stringPreferencesKey("pending_auth_server_url")
+        val PENDING_AUTH_CREATED_AT = longPreferencesKey("pending_auth_created_at")
+        val UNIFIED_PUSH_ENABLED = booleanPreferencesKey("unified_push_enabled")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val THEME = stringPreferencesKey("theme")
+
+        const val DEFAULT_VIEW_CACHE_LIMIT_BYTES = 1024L * 1024L * 1024L
+
+        fun encodeAccount(account: Account): String = buildJsonObject {
+            put("userId", account.userId)
+            put("email", account.email)
+            put("username", account.username)
+            account.locale?.let { put("locale", it) }
+        }.toString()
+
+        fun decodeAccount(raw: String): Account? = runCatching {
+            val obj = Json.parseToJsonElement(raw).jsonObject
+            Account(
+                userId = obj.requiredLong("userId"),
+                email = obj.requiredString("email"),
+                username = obj.requiredString("username"),
+                locale = obj.optionalString("locale"),
+            )
+        }.getOrNull()
+
+        fun encodeServerInfoSnapshot(snapshot: ServerInfoSnapshot): String = buildJsonObject {
+            val info = snapshot.serverInfo
+            put("release", info.release)
+            put("version", info.version)
+            put("chunkSize", info.chunkSize)
+            put("maxUploadSize", info.maxUploadSize)
+            info.shareMaxTtlDays?.let { put("shareMaxTtlDays", it) }
+            put("searchEnabled", info.searchEnabled)
+            put("fetchedAt", snapshot.fetchedAt)
+        }.toString()
+
+        fun decodeServerInfoSnapshot(raw: String): ServerInfoSnapshot? = runCatching {
+            val obj = Json.parseToJsonElement(raw).jsonObject
+            ServerInfoSnapshot(
+                serverInfo = ServerInfo(
+                    release = obj.requiredString("release"),
+                    version = obj.requiredString("version"),
+                    chunkSize = obj.requiredLong("chunkSize"),
+                    maxUploadSize = obj.requiredLong("maxUploadSize"),
+                    shareMaxTtlDays = obj.optionalInt("shareMaxTtlDays"),
+                    searchEnabled = obj.requiredBoolean("searchEnabled"),
+                ),
+                fetchedAt = obj.requiredLong("fetchedAt"),
+            )
+        }.getOrNull()
+
+        fun JsonObject.requiredString(name: String): String =
+            (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: throw IllegalArgumentException("Missing string field")
+
+        fun JsonObject.optionalString(name: String): String? =
+            (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+        fun JsonObject.requiredLong(name: String): Long =
+            this[name]?.jsonPrimitive?.longOrNull ?: throw IllegalArgumentException("Missing long field")
+
+        fun JsonObject.optionalInt(name: String): Int? =
+            this[name]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
+
+        fun JsonObject.requiredBoolean(name: String): Boolean =
+            this[name]?.jsonPrimitive?.booleanOrNull ?: throw IllegalArgumentException("Missing boolean field")
+    }
+}
