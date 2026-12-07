@@ -352,7 +352,7 @@ class FilexClient(config: Config) : FilexApi {
             val builder = original.newBuilder()
                 .removeHeader(SKIP_AUTH_HEADER)
                 .header("User-Agent", userAgent)
-            if (authenticated) {
+            if (authenticated && original.header("Authorization") == null) {
                 tokenProvider()?.takeUnless { it.isEmpty() }?.let { token ->
                     builder.header("Authorization", "Bearer $token")
                 }
