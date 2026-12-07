@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root"
+
+if [[ -z "${JAVA_HOME:-}" && -f "$HOME/opt/android-env.sh" ]]; then
+  # shellcheck source=/dev/null
+  source "$HOME/opt/android-env.sh"
+fi
+
+exec flock /tmp/filex-android-gradle.lock ./gradlew "$@"

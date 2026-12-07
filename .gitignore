@@ -1,11 +1,12 @@
 # Android / Gradle
 .gradle/
-build/
-*/build/
+/build/
+**/build/
 local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+/.kotlin/
 *.apk
 *.aab
 *.jks
