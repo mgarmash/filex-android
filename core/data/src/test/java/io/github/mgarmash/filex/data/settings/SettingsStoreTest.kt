@@ -104,7 +104,7 @@ class SettingsStoreTest {
 
         store.setServerUrl(null)
         store.setAccount(null)
-        store.clearServerInfo()
+        store.setServerInfo(null)
         store.setPendingAuth(null)
 
         assertNull(store.serverUrl.first())

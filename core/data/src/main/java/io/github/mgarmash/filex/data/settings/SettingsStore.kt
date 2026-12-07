@@ -78,11 +78,15 @@ class SettingsStore internal constructor(
 
     suspend fun setAccount(value: Account?) = putOrRemove(ACCOUNT, value?.let(::encodeAccount))
 
-    suspend fun setServerInfo(serverInfo: ServerInfo, fetchedAt: Long) {
-        putOrRemove(SERVER_INFO, encodeServerInfoSnapshot(ServerInfoSnapshot(serverInfo, fetchedAt)))
+    suspend fun setServerInfo(value: ServerInfoSnapshot?) {
+        putOrRemove(SERVER_INFO, value?.let(::encodeServerInfoSnapshot))
     }
 
-    suspend fun clearServerInfo() = putOrRemove(SERVER_INFO, null)
+    suspend fun setServerInfo(serverInfo: ServerInfo, fetchedAt: Long) {
+        setServerInfo(ServerInfoSnapshot(serverInfo, fetchedAt))
+    }
+
+    suspend fun clearServerInfo() = setServerInfo(null)
 
     suspend fun setSyncInterval(value: SyncInterval) = putOrRemove(SYNC_INTERVAL, value.name)
 
