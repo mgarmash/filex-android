@@ -1,5 +1,10 @@
 package io.github.mgarmash.filex.api
 
+import io.github.mgarmash.filex.api.dto.filexJson
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.MediaType
@@ -72,10 +77,27 @@ private val sensitiveQueryParameter = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-internal fun redactSensitiveJson(text: String): String =
-    sensitiveJsonStringField.replace(text) { match ->
+internal fun redactSensitiveJson(text: String): String {
+    val parsed = runCatching { filexJson.parseToJsonElement(text) }.getOrNull()
+    if (parsed != null) {
+        return filexJson.encodeToString(JsonElement.serializer(), redactSensitiveFields(parsed))
+    }
+    return sensitiveJsonStringField.replace(text) { match ->
         match.groupValues[1] + "██" + match.groupValues[2]
     }
+}
+
+private fun redactSensitiveFields(element: JsonElement): JsonElement = when (element) {
+    is JsonObject -> JsonObject(
+        element.mapValues { (name, value) ->
+            if (name.lowercase() in SENSITIVE_JSON_FIELDS) JsonPrimitive("██") else redactSensitiveFields(value)
+        },
+    )
+    is JsonArray -> JsonArray(element.map(::redactSensitiveFields))
+    else -> element
+}
+
+private val SENSITIVE_JSON_FIELDS = setOf("token", "code", "verifier", "password", "totp")
 
 internal fun redactSensitiveUrl(url: String): String =
     sensitiveQueryParameter.replace(url) { match -> match.groupValues[1] + "██" }
