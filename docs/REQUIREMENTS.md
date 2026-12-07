@@ -174,6 +174,9 @@ issues, not here.
 
 ## Open questions for the decomposition agent
 
+All eight are resolved in [PLAN.md](PLAN.md#decisions-open-questions-of-requirementsmd)
+and the ADRs under [adr/](adr/); kept here for reference.
+
 1. Final application id, app name and repository package layout.
 2. `minSdk` confirmation and target SDK.
 3. Single account and single server in the MVP: confirm.
