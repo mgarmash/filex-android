@@ -1,0 +1,213 @@
+# Architecture
+
+The binding contracts between modules. Task specs (`docs/tasks/`) refer to the
+names here; change a contract only in a PR that updates this file too.
+Decisions and their reasons are in `docs/adr/`.
+
+## Modules and packages
+
+```
+:core:model   io.github.mgarmash.filex.model
+:core:api     io.github.mgarmash.filex.api          (+ .dto, .upload, .auth)
+:core:sync    io.github.mgarmash.filex.sync         (+ .plan, .engine, .local, .fake)
+:core:data    io.github.mgarmash.filex.data         (+ .db, .repo, .secure, .settings, .syncstore)
+:app          io.github.mgarmash.filex              (+ .ui.<feature>, .work, .provider, .notify, .nav)
+```
+
+```mermaid
+flowchart LR
+  app --> data
+  app --> api
+  app --> sync
+  app --> model
+  data --> api
+  data --> sync
+  data --> model
+  api --> model
+  sync --> model
+```
+
+`:core:sync` must not depend on `:core:api` or Android.
+
+## :core:model
+
+```kotlin
+/** `storage://rel`, port of filex cliclient/path.go. rel has no leading/trailing '/', never "..". */
+data class RemotePath(val storage: String, val rel: String) {
+    val isRoot: Boolean
+    val name: String            // last segment, "" at root
+    fun parent(): RemotePath    // root stays root
+    fun child(name: String): RemotePath
+    override fun toString(): String   // "storage://" + rel
+    companion object { fun parse(raw: String): RemotePath }  // throws IllegalArgumentException
+}
+enum class EntryType { FILE, DIR }
+data class RemoteEntry(
+    val path: RemotePath, val type: EntryType, val size: Long,
+    val lastModified: Long,      // Unix ms, 0 = unknown
+    val nodeId: Long,            // 0 = not catalogued
+    val mimeType: String?, val thumbUrl: String?,   // thumbUrl is server-relative, already signed
+)
+data class ServerInfo(val release: String, val version: String, val chunkSize: Long,
+    val maxUploadSize: Long, val shareMaxTtlDays: Int?, val searchEnabled: Boolean)
+data class Account(val userId: Long, val email: String, val username: String, val locale: String?)
+```
+
+## :core:api — `FilexClient`
+
+One instance per signed-in account. Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent, okHttp: OkHttpClient)`.
+`baseUrl` is normalised: scheme required (`https://` added if missing), no
+trailing `/`, path prefix kept (a server under `/filex` works).
+
+OkHttp: connect 15 s, read 60 s (per read, so long bodies are fine), write
+60 s, no call timeout; HTTP/2 ping interval 30 s; `Authorization: Bearer`
+added by an interceptor; `User-Agent: filex-android/<versionName> (Android <release>)`.
+A logging interceptor exists only in debug and redacts `Authorization`,
+`Cookie`, `Set-Cookie` and any `token`/`code`/`verifier`/`password` JSON field.
+
+Errors: every non-2xx becomes `FilexApiException(status, code, message, body)`
+(`code` = the envelope's `error` or `code` string, `message` = `message`, else
+`error`, else the first 200 chars of the body). Network failures stay
+`IOException`. `401` → `UnauthorizedException` (subclass).
+
+```kotlin
+interface FilexApi {
+    // server & auth
+    suspend fun health(): Boolean                                  // GET /healthz
+    suspend fun capabilities(): ServerInfo                         // GET /api/capabilities
+    suspend fun me(): Account                                      // GET /api/auth/me
+    suspend fun exchangeDesktopCode(state: String, code: String, verifier: String): String  // token
+    suspend fun passwordLogin(login: String, password: String, totp: String?): String       // session token, may throw TotpRequiredException / CaptchaRequiredException
+    // browse
+    suspend fun storages(): List<String>                           // GET manager?action=index (no path) → storages
+    suspend fun list(dir: RemotePath): Listing                     // GET manager?action=index&path= ; 404 → NotFoundException
+    suspend fun changes(dir: RemotePath, since: String?): ChangesResult  // {cursor, changed}; 501/no cursor → ChangesResult.Unsupported
+    suspend fun mkdir(path: RemotePath)                            // POST ?action=newfolder {path: parent, name}
+    suspend fun delete(path: RemotePath)                           // POST ?action=delete {path: parent, items:[{path}]} (server trash)
+    // transfer
+    suspend fun download(path: RemotePath, expectedSize: Long, offset: Long, sink: (InputStream) -> Unit): DownloadResult
+    suspend fun uploadMultipart(dir: RemotePath, name: String, source: UploadSource, expect: String?, progress: (Long) -> Unit): UploadResult
+    suspend fun stagedBegin(dir: RemotePath, name: String, size: Long, sha256Hex: String): StagedSession
+    suspend fun stagedStatus(id: String): StagedStatus
+    suspend fun stagedPut(id: String, source: UploadSource, offset: Long, length: Long, total: Long, progress: (Long) -> Unit): StagedStatus
+    suspend fun stagedCommit(id: String, expect: String?): StagedCommit       // 412 → PreconditionFailedException
+    suspend fun stagedAbort(id: String)
+    suspend fun op(id: Long): OpStatus                                         // GET /api/files/ops/{id}
+    // shares
+    suspend fun createShare(path: RemotePath, pin: Boolean, expiresAt: Instant?, maxDownloads: Int?): CreatedShare
+    suspend fun myShares(activeOnly: Boolean, limit: Int, offset: Int): SharePage   // GET /api/shares
+    suspend fun revokeShare(id: Long)                                          // DELETE /api/files/share/{id}
+    // notifications
+    suspend fun notifications(unreadOnly: Boolean, limit: Int, offset: Int): NotificationPage
+    suspend fun unreadCount(): Int
+    suspend fun markRead(id: Long)
+    suspend fun markAllRead()
+    suspend fun pushStatus(session: String): PushStatus                       // uses the given session, not the token
+    suspend fun pushSubscribe(session: String, endpoint: String, p256dh: String, auth: String, label: String): Long
+}
+```
+
+`Uploader` (in `:core:api`, `.upload`) is the high-level upload used by both
+transfers and sync: `suspend fun upload(dir, name, file: File, expect: String?, bookmarks: UploadBookmarkStore, progress): UploadResult`
+— files `< 8 MiB` (or when staged is unsupported) go multipart; larger ones go
+staged following filex `cliclient/staged.go`: sha-256 first, bookmark saved
+**before** the first chunk, the server's offset is the only resume point,
+5 attempts per chunk with status re-check, commit with `expect`, then poll
+`op` until `ok` (`failed`/`partial` → error, bookmark kept, commit retryable).
+
+```kotlin
+interface UploadBookmarkStore {        // implemented in :core:data (Room), in-memory fake in tests
+    suspend fun find(key: String): UploadBookmark?   // key = sha256(baseUrl|remote|localPath)
+    suspend fun save(b: UploadBookmark)              // id, remote, localPath, size, mtime, chunkSize, offset, hash
+    suspend fun delete(key: String)
+}
+```
+
+## :core:sync
+
+See ADR-0004 for the rules. Interfaces:
+
+```kotlin
+interface RemoteFs {
+    suspend fun walk(root: RemotePath, concurrency: Int, progress: (dirs: Int, items: Int) -> Unit): Snapshot  // NotFound for root → RemoteRootMissing
+    suspend fun changes(root: RemotePath, since: String?): ChangesAnswer   // Changed(cursor) | Unchanged(cursor) | Unsupported
+    suspend fun mkdir(path: RemotePath)
+    suspend fun delete(path: RemotePath)
+    suspend fun download(path: RemotePath, size: Long, dest: File, resumeFrom: Long, progress: (Long) -> Unit)
+    suspend fun upload(local: File, path: RemotePath, expect: String, progress: (Long) -> Unit): Node?  // null = server did not say; PreconditionFailed on 412
+    suspend fun list(dir: RemotePath): Snapshot            // one level, for resolvePending
+}
+interface LocalFs {                                        // JvmLocalFs(root: File) is the real one
+    fun walk(): Snapshot
+    fun signature(rel: String): String                     // "" absent, "dir", "size:mtime"
+    fun file(rel: String): File
+    fun tempFileIn(relDir: String): File                   // .filex-part-<random>
+    fun install(tmp: File, rel: String, remoteMod: Long)   // fsync + ATOMIC_MOVE + setLastModified
+    fun mkdirs(rel: String); fun delete(rel: String); fun exists(): Boolean
+    fun sameContent(a: File, b: File): Boolean
+}
+interface SyncStateStore {
+    suspend fun loadBaseline(pinId: Long): Baseline?       // null = never synced (first run)
+    suspend fun saveBaseline(pinId: Long, baseline: Baseline)   // full replace, one transaction
+    suspend fun loadPinState(pinId: Long): PinSyncState    // cursor, lastFullWalkAt, holding, heldCount
+    suspend fun savePinState(pinId: Long, state: PinSyncState)
+    suspend fun replaceIssues(pinId: Long, issues: List<SyncIssue>)
+}
+class SyncEngine(remote: RemoteFs, local: LocalFs, store: SyncStateStore, clock: Clock, zone: ZoneId,
+                 transfers: Int = 3, listeners: SyncListener) {
+    suspend fun run(pin: PinSpec, mode: RunMode /* SCHEDULED | MANUAL */): RunResult
+}
+```
+
+## :core:data — Room schema v1 (`FilexDatabase`)
+
+| Table | Columns (PK first) | Notes |
+| --- | --- | --- |
+| `remote_entries` | `path` TEXT PK (`storage://rel`), `parent` TEXT (indexed), `name`, `type`, `size`, `last_modified`, `node_id`, `mime`, `thumb_url`, `fetched_at` | folder cache, replaced per `parent` |
+| `folder_fetches` | `parent` PK, `fetched_at`, `read_only` | when a folder was last listed |
+| `pins` | `id` PK auto, `remote_path` UNIQUE, `kind` (FILE/DIR), `created_at`, `status`, `status_detail`, `last_success_at`, `last_run_json`, `cursor`, `last_full_walk_at`, `holding`, `held_count`, `local_bytes`, `has_baseline` (false until the first baseline save) | |
+| `baseline` | (`pin_id`, `rel`) PK, `local_sig`, `remote_sig`, `is_dir` | FK pins ON DELETE CASCADE |
+| `sync_issues` | `id` PK, `pin_id` FK, `rel`, `kind` (CONFLICT_COPY/MIXED/NAME_TOO_LONG/FAILED), `detail`, `created_at` | |
+| `transfers` | `id` PK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS) | user transfers only; sync has its own progress |
+| `upload_bookmarks` | `key` PK, `upload_id`, `remote`, `local_path`, `size`, `mtime`, `chunk_size`, `offset`, `hash`, `created_at` | `UploadBookmarkStore` |
+| `shares_cache` | `id` PK, `token`, `url`, `remote_path`, `has_pin`, `expires_at`, `max_downloads`, `download_count`, `state`, `created_at` | refreshed from `/api/shares` |
+| `notif_state` | `id` PK = 1, `last_seen_id`, `last_poll_at` | |
+| `shown_notifications` | `id` PK (server row id), `shown_at` | dedupe, pruned after 7 days |
+| `log_events` | `id` PK, `at`, `level`, `tag`, `message` | ring buffer, last 2 000 rows, already redacted |
+
+Schemas exported to `core/data/schemas/`; every schema change ships a
+migration and a migration test.
+
+Other `:core:data` pieces: `TokenStore` (ADR-0002), `SettingsStore`
+(DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
+category toggles, view-cache limit, theme, pending auth attempt, cached
+ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
+`PinRepository`, `TransferRepository`, `ShareRepository`,
+`NotificationRepository`, `DiagnosticsRepository`; `RoomSyncStateStore`,
+`ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`).
+
+## :app
+
+- `FilexApp : Application` builds `AppContainer` (OkHttpClient, FilexClient
+  factory, database, stores, repositories, WorkManager facade, notifier).
+- Single `MainActivity` (Compose, edge-to-edge). `AuthCallbackActivity` for
+  `filex://auth`. `ShareTargetActivity` for inbound `ACTION_SEND`/`SEND_MULTIPLE`.
+- Navigation (type-safe routes): `Onboarding`, `Storages`, `Folder(path: String)`,
+  `Offline`, `PinDetail(id)`, `Transfers`, `Shares`, `Notifications`,
+  `Settings`, `Diagnostics`, `Licenses`. Bottom bar: Files · Offline ·
+  Transfers · More.
+- Deep links (internal, from notifications): intent extras on `MainActivity`
+  `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`.
+- Workers (`.work`): `SyncAllWorker` (periodic), `SyncPinWorker` (unique
+  `sync-<pinId>`), `TransferWorker` (unique `transfer-<id>`),
+  `NotificationPollWorker` (periodic + one-time `notif-now`),
+  `CacheSweepWorker` (daily).
+- Foreground notifications: channel `progress` (low importance),
+  `foregroundServiceType="dataSync"` declared on WorkManager's
+  `SystemForegroundService` in the manifest with
+  `FOREGROUND_SERVICE_DATA_SYNC` permission; `POST_NOTIFICATIONS` requested on
+  Android 13+ from a settings toggle or the first pin, never at launch.
+- Providers: `FileProvider` (`${applicationId}.files`, paths `pins/`, `cache/open/`),
+  `PinsDocumentsProvider` (`${applicationId}.documents`, T-16).
+- Notification channels: `progress`, `incoming`, `comments`, `problems`,
+  `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).

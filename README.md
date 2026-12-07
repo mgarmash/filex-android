@@ -3,9 +3,8 @@
 Native Android client for [filex](https://github.com/BRF-Tech/filex), the
 self-hosted file manager. Kotlin + Jetpack Compose.
 
-**Status: planning.** This repository currently contains the product vision,
-requirements and high-level issues. Application code will be written after the
-MVP is decomposed into implementable tasks.
+**Status: implementation of MVP v0.1.** The plan, decisions and task list
+are in [docs/PLAN.md](docs/PLAN.md).
 
 ## MVP scope
 
@@ -23,8 +22,10 @@ Explicitly out of scope for the MVP:
 
 ## Planning
 
-The MVP is tracked as epic issues in this repository. The next agent starts
-with [#7 Decompose the MVP into implementable tasks](https://github.com/mgarmash/filex-android/issues/7).
+The MVP is tracked as epic issues with task issues under them (label
+`task`). The decomposition ([#7](https://github.com/mgarmash/filex-android/issues/7))
+is in [docs/PLAN.md](docs/PLAN.md); each task has a spec in
+[docs/tasks/](docs/tasks/).
 
 | Epic | Area |
 | --- | --- |
@@ -42,6 +43,11 @@ with [#7 Decompose the MVP into implementable tasks](https://github.com/mgarmash
 | [docs/VISION.md](docs/VISION.md) | Product problem, users, principles, success criteria |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Functional and non-functional requirements, acceptance scenarios, open questions |
 | [docs/FILEX-API-NOTES.md](docs/FILEX-API-NOTES.md) | Verified facts about the filex HTTP API and its gaps |
+| [docs/PLAN.md](docs/PLAN.md) | Decisions, task list, dependencies, waves, definition of done |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules and the contracts between them |
+| [docs/TEST-MATRIX.md](docs/TEST-MATRIX.md) | Requirements and scenarios mapped to test levels |
+| [docs/adr/](docs/adr/) | Architecture decision records |
+| [docs/tasks/](docs/tasks/) | Implementable task specs |
 | [AGENTS.md](AGENTS.md) | Rules for planning and implementation agents |
 
 ## Related projects
