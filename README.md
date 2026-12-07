@@ -21,6 +21,20 @@ Explicitly out of scope for the MVP:
 - iOS, web or desktop clients.
 - Document editing, Office preview, wiki/sdoc features.
 
+## Planning
+
+The MVP is tracked as epic issues in this repository. The next agent starts
+with [#7 Decompose the MVP into implementable tasks](https://github.com/mgarmash/filex-android/issues/7).
+
+| Epic | Area |
+| --- | --- |
+| [#1](https://github.com/mgarmash/filex-android/issues/1) | Foundation: auth, API client, browsing, transfers |
+| [#2](https://github.com/mgarmash/filex-android/issues/2) | Offline pins |
+| [#3](https://github.com/mgarmash/filex-android/issues/3) | Two-way sync engine |
+| [#4](https://github.com/mgarmash/filex-android/issues/4) | Share links |
+| [#5](https://github.com/mgarmash/filex-android/issues/5) | Push notifications |
+| [#6](https://github.com/mgarmash/filex-android/issues/6) | Release readiness: CI, signing, QA, distribution |
+
 ## Documents
 
 | File | Purpose |
