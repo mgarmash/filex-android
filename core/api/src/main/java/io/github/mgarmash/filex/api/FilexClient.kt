@@ -3,6 +3,8 @@ package io.github.mgarmash.filex.api
 
 import io.github.mgarmash.filex.api.dto.CapabilitiesDto
 import io.github.mgarmash.filex.api.dto.ChangesDto
+import io.github.mgarmash.filex.api.dto.CreateShareRequest
+import io.github.mgarmash.filex.api.dto.CreateShareResponse
 import io.github.mgarmash.filex.api.dto.DeleteItem
 import io.github.mgarmash.filex.api.dto.DeleteRequest
 import io.github.mgarmash.filex.api.dto.DesktopExchangeRequest
@@ -10,10 +12,31 @@ import io.github.mgarmash.filex.api.dto.HealthDto
 import io.github.mgarmash.filex.api.dto.ListingDto
 import io.github.mgarmash.filex.api.dto.MeDto
 import io.github.mgarmash.filex.api.dto.MkdirRequest
+import io.github.mgarmash.filex.api.dto.MySharesDto
+import io.github.mgarmash.filex.api.dto.NotificationPageDto
+import io.github.mgarmash.filex.api.dto.NotificationTargetDto
+import io.github.mgarmash.filex.api.dto.OkResponse
+import io.github.mgarmash.filex.api.dto.OpStatusDto
 import io.github.mgarmash.filex.api.dto.PasswordLoginRequest
 import io.github.mgarmash.filex.api.dto.PasswordLoginResponse
+import io.github.mgarmash.filex.api.dto.PushDeviceDto
+import io.github.mgarmash.filex.api.dto.PushKeysDto
+import io.github.mgarmash.filex.api.dto.PushStatusDto
+import io.github.mgarmash.filex.api.dto.PushSubscribeRequest
+import io.github.mgarmash.filex.api.dto.StagedBeginRequest
+import io.github.mgarmash.filex.api.dto.StagedCommitDto
+import io.github.mgarmash.filex.api.dto.StagedSessionDto
+import io.github.mgarmash.filex.api.dto.StagedStatusDto
 import io.github.mgarmash.filex.api.dto.TokenResponse
+import io.github.mgarmash.filex.api.dto.UnreadCountDto
 import io.github.mgarmash.filex.api.dto.filexJson
+import io.github.mgarmash.filex.api.upload.OpStatus
+import io.github.mgarmash.filex.api.upload.StagedCommit
+import io.github.mgarmash.filex.api.upload.StagedSession
+import io.github.mgarmash.filex.api.upload.StagedStatus
+import io.github.mgarmash.filex.api.upload.UploadResult
+import io.github.mgarmash.filex.api.upload.UploadSource
+import io.github.mgarmash.filex.api.upload.UploadSourceRequestBody
 import io.github.mgarmash.filex.model.Account
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
@@ -23,6 +46,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,6 +65,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -162,26 +188,7 @@ class FilexClient(config: Config) : FilexApi {
             ),
         )
         val dto = decode(body, ListingDto.serializer(), "listing")
-        val entries = dto.files.map { file ->
-            val entryPath = if (file.path.isNotEmpty()) {
-                RemotePath.parse(file.path)
-            } else {
-                dir.child(file.basename)
-            }
-            RemoteEntry(
-                path = entryPath,
-                type = when (file.type) {
-                    "file" -> EntryType.FILE
-                    "dir" -> EntryType.DIR
-                    else -> throw IOException("listing entry ${file.basename} has unknown type \"${file.type}\"")
-                },
-                size = file.size,
-                lastModified = file.last_modified,
-                nodeId = file.id,
-                mimeType = file.mime_type?.takeUnless { it.isEmpty() },
-                thumbUrl = file.thumb_url?.takeUnless { it.isEmpty() },
-            )
-        }
+        val entries = dto.files.map { file -> file.toRemoteEntry(dir) }
         return Listing(entries = entries, readOnly = dto.read_only)
     }
 
@@ -290,6 +297,244 @@ class FilexClient(config: Config) : FilexApi {
         }
     }
 
+    override suspend fun uploadMultipart(
+        dir: RemotePath,
+        name: String,
+        source: UploadSource,
+        expect: String?,
+        progress: (Long) -> Unit,
+    ): UploadResult {
+        require(name.isNotBlank()) { "upload name must not be blank" }
+        val fileBody = UploadSourceRequestBody(source, offset = 0, length = source.size, progress = progress)
+        val multipart = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("path", dir.toString())
+            .apply {
+                if (!expect.isNullOrEmpty()) addFormDataPart("expect", expect)
+            }
+            .addFormDataPart("file[]", name, fileBody)
+            .build()
+        val body = requestJson(
+            newRequest("POST", MANAGER_PATH, query = listOf("action" to "upload"), body = multipart),
+        )
+        val dto = decode(body, ListingDto.serializer(), "upload listing")
+        val entry = dto.files.firstOrNull { it.basename == name }?.toRemoteEntry(dir)
+        return UploadResult(path = dir.child(name), entry = entry, nodeId = entry?.nodeId ?: 0L)
+    }
+
+    override suspend fun stagedBegin(dir: RemotePath, name: String, size: Long, sha256Hex: String): StagedSession {
+        require(size >= 0) { "size must not be negative" }
+        val payload = filexJson.encodeToString(
+            StagedBeginRequest.serializer(),
+            StagedBeginRequest(path = dir.toString(), name = name, size = size, hash = "sha256:$sha256Hex"),
+        )
+        val body = requestJson(newRequest("POST", "/api/files/upload/begin", body = jsonBody(payload)))
+        val dto = decode(body, StagedSessionDto.serializer(), "staged upload begin")
+        return StagedSession(
+            id = dto.id,
+            chunkSize = dto.chunk_size,
+            offset = dto.offset,
+            totalSize = dto.total_size,
+            state = dto.state,
+        )
+    }
+
+    override suspend fun stagedStatus(id: String): StagedStatus {
+        val body = requestJson(newRequest("GET", "/api/files/upload/$id"))
+        return decode(body, StagedStatusDto.serializer(), "staged upload status").toStagedStatus()
+    }
+
+    override suspend fun stagedPut(
+        id: String,
+        source: UploadSource,
+        offset: Long,
+        length: Long,
+        total: Long,
+        progress: (Long) -> Unit,
+    ): StagedStatus {
+        require(offset >= 0) { "offset must not be negative" }
+        require(length > 0) { "length must be positive" }
+        require(offset + length <= total) { "chunk range is beyond the total size" }
+        val body = UploadSourceRequestBody(source, offset, length, progress)
+        val request = newRequest("PUT", "/api/files/upload/$id", body = body)
+            .newBuilder()
+            .header("Content-Type", "application/octet-stream")
+            .header("Content-Range", "bytes $offset-${offset + length - 1}/$total")
+            .build()
+        val responseBody = requestJson(request)
+        return decode(responseBody, StagedStatusDto.serializer(), "staged upload chunk").toStagedStatus()
+    }
+
+    override suspend fun stagedCommit(id: String, expect: String?): StagedCommit {
+        val query = if (expect.isNullOrEmpty()) emptyList() else listOf("expect" to expect)
+        val body = requestJson(
+            newRequest("POST", "/api/files/upload/$id/commit", query = query, body = emptyBody()),
+        )
+        val dto = decode(body, StagedCommitDto.serializer(), "staged upload commit")
+        return StagedCommit(
+            opId = dto.op_id,
+            nodeId = dto.node_id,
+            path = dto.path,
+            transferState = dto.transfer_state,
+        )
+    }
+
+    override suspend fun stagedAbort(id: String) {
+        requestJson(newRequest("DELETE", "/api/files/upload/$id"))
+    }
+
+    override suspend fun op(id: Long): OpStatus {
+        val body = requestJson(newRequest("GET", "/api/files/ops/$id"))
+        val dto = decode(body, OpStatusDto.serializer(), "operation status")
+        return OpStatus(
+            id = dto.id,
+            kind = dto.kind,
+            status = dto.status,
+            total = dto.total,
+            done = dto.done,
+            failed = dto.failed,
+            error = dto.error,
+        )
+    }
+
+    override suspend fun createShare(
+        path: RemotePath,
+        pin: Boolean,
+        expiresAt: Instant?,
+        maxDownloads: Int?,
+    ): CreatedShare {
+        require(!path.isRoot) { "share needs a file or folder path, not a storage root" }
+        val payload = filexJson.encodeToString(
+            CreateShareRequest.serializer(),
+            CreateShareRequest(
+                path = path.toString(),
+                password = if (pin) true else null,
+                expires_at = expiresAt?.toString(),
+                max_downloads = maxDownloads,
+            ),
+        )
+        val body = requestJson(newRequest("POST", "/api/files/share", body = jsonBody(payload)))
+        val dto = decode(body, CreateShareResponse.serializer(), "share creation")
+        val share = dto.share
+        return CreatedShare(
+            id = share.id,
+            token = share.token,
+            url = share.url,
+            kind = share.kind,
+            hasPin = share.has_pin,
+            passwordPin = share.password_pin,
+            expiresAt = parseInstant(share.expires_at),
+            maxDownloads = share.max_downloads,
+            expiryClamped = dto.expiry_clamped || share.expiry_clamped,
+        )
+    }
+
+    override suspend fun myShares(activeOnly: Boolean, limit: Int, offset: Int): SharePage {
+        val query = mutableListOf("limit" to limit.toString(), "offset" to offset.toString())
+        if (activeOnly) query += "active" to "true"
+        val body = requestJson(newRequest("GET", "/api/shares", query = query))
+        val dto = decode(body, MySharesDto.serializer(), "my shares")
+        return SharePage(
+            items = dto.items.map { item ->
+                val share = item.share
+                MyShare(
+                    id = share.id,
+                    token = share.token,
+                    url = item.url,
+                    kind = share.kind,
+                    nodePath = item.node_path,
+                    storageName = item.storage_name,
+                    hasPin = share.has_pin,
+                    expiresAt = parseInstant(share.expires_at),
+                    maxDownloads = share.max_downloads,
+                    downloadCount = share.download_count,
+                    state = share.state,
+                    createdAt = parseInstant(share.created_at),
+                )
+            },
+            total = dto.total,
+        )
+    }
+
+    override suspend fun revokeShare(id: Long) {
+        require(id > 0) { "bad share id $id" }
+        val body = requestJson(newRequest("DELETE", "/api/files/share/$id"))
+        if (!decode(body, OkResponse.serializer(), "share revocation").ok) {
+            throw IOException("share revocation answer did not confirm success")
+        }
+    }
+
+    override suspend fun notifications(unreadOnly: Boolean, limit: Int, offset: Int): NotificationPage {
+        val query = listOf(
+            "unread" to unreadOnly.toString(),
+            "limit" to limit.toString(),
+            "offset" to offset.toString(),
+        )
+        val body = requestJson(newRequest("GET", "/api/notifications", query = query))
+        val dto = decode(body, NotificationPageDto.serializer(), "notifications")
+        return NotificationPage(
+            items = dto.items.map { item ->
+                BellNotification(
+                    id = item.id,
+                    event = item.event,
+                    severity = item.severity,
+                    title = item.title,
+                    body = item.body,
+                    meta = item.meta,
+                    target = item.target.toNotificationTarget(),
+                    opens = item.opens ?: false,
+                    createdAt = parseInstant(item.created_at),
+                    readAt = parseInstant(item.read_at),
+                )
+            },
+            total = dto.total,
+        )
+    }
+
+    override suspend fun unreadCount(): Int {
+        val body = requestJson(newRequest("GET", "/api/notifications/unread-count"))
+        return decode(body, UnreadCountDto.serializer(), "unread notification count").count
+    }
+
+    override suspend fun markRead(id: Long) {
+        require(id > 0) { "bad notification id $id" }
+        requestJson(newRequest("POST", "/api/notifications/$id/read", body = emptyBody()))
+    }
+
+    override suspend fun markAllRead() {
+        requestJson(newRequest("POST", "/api/notifications/read-all", body = emptyBody()))
+    }
+
+    override suspend fun pushStatus(session: String): PushStatus {
+        val body = requestJson(withSession(newRequest("GET", "/api/notifications/push"), session))
+        val dto = decode(body, PushStatusDto.serializer(), "push status")
+        return PushStatus(
+            available = dto.available,
+            reason = dto.reason,
+            publicKey = dto.public_key,
+            devices = dto.devices.map(PushDeviceDto::toPushDevice),
+        )
+    }
+
+    override suspend fun pushSubscribe(
+        session: String,
+        endpoint: String,
+        p256dh: String,
+        auth: String,
+        label: String,
+    ): Long {
+        val payload = filexJson.encodeToString(
+            PushSubscribeRequest.serializer(),
+            PushSubscribeRequest(endpoint = endpoint, keys = PushKeysDto(p256dh = p256dh, auth = auth), label = label),
+        )
+        val body = requestJson(
+            withSession(newRequest("POST", "/api/notifications/push/subscriptions", body = jsonBody(payload)), session),
+        )
+        val id = decode(body, PushDeviceDto.serializer(), "push subscription").id
+        if (id <= 0) throw IOException("push subscription answer carried no device id")
+        return id
+    }
+
     private fun newRequest(
         method: String,
         path: String,
@@ -342,6 +587,15 @@ class FilexClient(config: Config) : FilexApi {
 
     private fun jsonBody(payload: String): RequestBody = payload.toRequestBody(JSON_MEDIA_TYPE)
 
+    private fun emptyBody(): RequestBody = ByteArray(0).toRequestBody(null)
+
+    private fun withSession(request: Request, session: String): Request {
+        require(session.isNotBlank()) { "push session must not be blank" }
+        return request.newBuilder()
+            .header("Authorization", "Bearer $session")
+            .build()
+    }
+
     private class AuthAndUserAgentInterceptor(
         private val tokenProvider: () -> String?,
         private val userAgent: String,
@@ -382,6 +636,69 @@ class FilexClient(config: Config) : FilexApi {
             return normalized
         }
     }
+}
+
+private fun io.github.mgarmash.filex.api.dto.FileNodeDto.toRemoteEntry(fallbackDir: RemotePath): RemoteEntry {
+    val entryPath = if (path.isNotEmpty()) RemotePath.parse(path) else fallbackDir.child(basename)
+    return RemoteEntry(
+        path = entryPath,
+        type = when (type) {
+            "file" -> EntryType.FILE
+            "dir" -> EntryType.DIR
+            else -> throw IOException("listing entry $basename has unknown type \"$type\"")
+        },
+        size = size,
+        lastModified = last_modified,
+        nodeId = id,
+        mimeType = mime_type?.takeUnless { it.isEmpty() },
+        thumbUrl = thumb_url?.takeUnless { it.isEmpty() },
+    )
+}
+
+private fun StagedStatusDto.toStagedStatus(): StagedStatus =
+    StagedStatus(
+        id = id,
+        offset = offset,
+        received = received,
+        totalSize = total_size,
+        chunkSize = chunk_size,
+        state = state,
+        complete = complete,
+        error = error,
+        opId = op_id,
+        nodeId = node_id,
+    )
+
+private fun NotificationTargetDto?.toNotificationTarget(): NotificationTarget {
+    val kind = when (this?.kind) {
+        "file" -> NotificationTargetKind.FILE
+        "dir" -> NotificationTargetKind.DIR
+        "share" -> NotificationTargetKind.SHARE
+        "trash" -> NotificationTargetKind.TRASH
+        "app" -> NotificationTargetKind.APP
+        else -> NotificationTargetKind.NONE
+    }
+    return NotificationTarget(
+        kind = kind,
+        storage = this?.storage?.takeUnless { it.isEmpty() },
+        path = this?.path?.takeUnless { it.isEmpty() },
+        id = this?.id?.takeUnless { it.isEmpty() },
+    )
+}
+
+private fun PushDeviceDto.toPushDevice(): PushDevice =
+    PushDevice(
+        id = id,
+        endpointHash = endpoint_hash,
+        label = label,
+        service = service,
+        createdAt = parseInstant(created_at),
+        lastOkAt = parseInstant(last_ok_at),
+    )
+
+private fun parseInstant(value: String?): Instant? {
+    val text = value?.takeUnless { it.isBlank() } ?: return null
+    return runCatching { OffsetDateTime.parse(text).toInstant() }.getOrNull()
 }
 
 private data class ContentRange(val start: Long, val end: Long, val total: Long)
@@ -427,7 +744,7 @@ internal class CountingChunkedInputStream(
     }
 }
 
-private data class ErrorDetails(val code: String, val message: String, val totpRequired: Boolean, val captchaRequired: Boolean)
+private data class ErrorDetails(val code: String, val message: String, val totpRequired: Boolean, val captchaRequired: Boolean, val reason: String)
 
 private fun parseErrorDetails(body: String): ErrorDetails {
     val json = runCatching { filexJson.parseToJsonElement(body) }.getOrNull() as? JsonObject
@@ -440,6 +757,7 @@ private fun parseErrorDetails(body: String): ErrorDetails {
         message = messageField ?: error ?: clippedBody,
         totpRequired = (json?.get("totp_required") as? JsonPrimitive)?.booleanOrNull == true,
         captchaRequired = hasNonEmptyCaptcha(json?.get("captcha")),
+        reason = stringField(json?.get("reason")).orEmpty(),
     )
 }
 
@@ -456,6 +774,9 @@ private fun hasNonEmptyCaptcha(element: JsonElement?): Boolean = when (element) 
 private fun apiException(status: Int, body: String): FilexApiException {
     val details = parseErrorDetails(body)
     return when {
+        details.code == "push_endpoint_refused" -> PushEndpointRefusedException(status, details.code, details.message, body)
+        details.code == "push_keys_invalid" -> PushKeysInvalidException(status, details.code, details.message, body)
+        details.code == "push_unavailable" -> PushUnavailableException(status, details.code, details.message, body, details.reason)
         details.totpRequired -> TotpRequiredException(status, details.code, details.message, body)
         details.captchaRequired -> CaptchaRequiredException(status, details.code, details.message, body)
         status == 401 -> UnauthorizedException(status, details.code, details.message, body)
