@@ -1,4 +1,5 @@
-// Portions ported from BRF-Tech/filex v0.62.1 backend/internal/cliclient/staged.go and api.go (MIT)
+// Ported from BRF-Tech/filex v0.62.1 backend/internal/cliclient/staged.go (MIT)
+// Ported from BRF-Tech/filex v0.62.1 backend/internal/cliclient/api.go (MIT)
 package io.github.mgarmash.filex.api.upload
 
 import io.github.mgarmash.filex.api.FilexApi

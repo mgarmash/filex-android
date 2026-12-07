@@ -324,6 +324,36 @@ class FilexClientTest {
     }
 
 
+
+    @Test
+    fun stagedAbortDeletesTheSession() = runTest {
+        server.enqueue(json("""{"ok":true}"""))
+
+        client().stagedAbort("upload-1")
+
+        val request = server.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/api/files/upload/upload-1", request.path)
+    }
+
+    @Test
+    fun operationStatusMapsTheWholeAnswer() = runTest {
+        server.enqueue(json("""{"id":7,"kind":"upload","status":"running","total":10,"done":4,"failed":0,"error":"warning"}"""))
+
+        val op = client().op(7)
+
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/api/files/ops/7", request.path)
+        assertEquals(7L, op.id)
+        assertEquals("upload", op.kind)
+        assertEquals("running", op.status)
+        assertEquals(10L, op.total)
+        assertEquals(4L, op.done)
+        assertEquals(0L, op.failed)
+        assertEquals("warning", op.error)
+    }
+
     @Test
     fun debugLoggingOmitsDownloadFileContent() = runTest {
         val lines = mutableListOf<String>()

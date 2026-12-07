@@ -1,3 +1,4 @@
+// Ported from BRF-Tech/filex v0.62.1 backend/internal/cliclient/staged.go (MIT)
 package io.github.mgarmash.filex.api.upload
 
 import java.io.EOFException

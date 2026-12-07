@@ -1,4 +1,4 @@
-// Portions ported from BRF-Tech/filex v0.62.1 backend/internal/cliclient/api.go (MIT)
+// Ported from BRF-Tech/filex v0.62.1 backend/internal/cliclient/api.go (MIT)
 package io.github.mgarmash.filex.api
 
 import io.github.mgarmash.filex.api.dto.CapabilitiesDto
