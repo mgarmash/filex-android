@@ -1,0 +1,44 @@
+package io.github.mgarmash.filex.data.settings
+
+import io.github.mgarmash.filex.model.ServerInfo
+
+enum class SyncInterval { M15, M30, H1, H6, MANUAL }
+
+enum class Theme { SYSTEM, LIGHT, DARK }
+
+enum class NotificationCategory(val id: String) {
+    INCOMING_FILES("incoming"),
+    COMMENTS("comments"),
+    PROBLEMS("problems"),
+    SHARES("shares"),
+    MY_FILE_ACTIVITY("activity"),
+    SERVER("server"),
+    SYNC("sync"),
+    TRANSFERS("transfers"),
+    ;
+
+    companion object {
+        fun fromId(id: String): NotificationCategory? = entries.firstOrNull { it.id == id }
+    }
+}
+
+data class PendingAuth(
+    val state: String,
+    val verifier: String,
+    val serverUrl: String,
+    val createdAt: Long,
+)
+
+data class ServerInfoSnapshot(
+    val serverInfo: ServerInfo,
+    val fetchedAt: Long,
+)
+
+val DEFAULT_NOTIFICATION_CATEGORIES: Set<NotificationCategory> = setOf(
+    NotificationCategory.INCOMING_FILES,
+    NotificationCategory.COMMENTS,
+    NotificationCategory.PROBLEMS,
+    NotificationCategory.SERVER,
+    NotificationCategory.SYNC,
+    NotificationCategory.TRANSFERS,
+)
