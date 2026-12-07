@@ -55,7 +55,7 @@ data class Account(val userId: Long, val email: String, val username: String, va
 
 ## :core:api — `FilexClient`
 
-One instance per signed-in account. Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent, okHttp: OkHttpClient)`.
+One instance per signed-in account. Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent, okHttp: OkHttpClient, debugLogging: Boolean = false, logger: (String) -> Unit = {})`.
 `baseUrl` is normalised: scheme required (`https://` added if missing), no
 trailing `/`, path prefix kept (a server under `/filex` works).
 
@@ -69,6 +69,23 @@ Errors: every non-2xx becomes `FilexApiException(status, code, message, body)`
 (`code` = the envelope's `error` or `code` string, `message` = `message`, else
 `error`, else the first 200 chars of the body). Network failures stay
 `IOException`. `401` → `UnauthorizedException` (subclass).
+
+Result and helper types used by the interface:
+
+```kotlin
+data class Listing(val entries: List<RemoteEntry>, val readOnly: Boolean)
+sealed interface ChangesResult {
+    data class Changed(val cursor: String) : ChangesResult
+    data class Unchanged(val cursor: String) : ChangesResult
+    data object Unsupported : ChangesResult
+}
+data class DownloadResult(val bytesWritten: Long)   // bytes of this response body
+
+data class PkceAttempt(val state: String, val verifier: String) {  // .auth
+    val challenge: String
+    fun loginUrl(baseUrl: String): String
+}
+```
 
 ```kotlin
 interface FilexApi {
