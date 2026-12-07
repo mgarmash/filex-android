@@ -11,6 +11,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
 /**
@@ -43,6 +44,7 @@ class FakeRemoteFs : RemoteFs {
     var beforeUpload: (suspend (String) -> Unit)? = null
     var uploadError: ((String) -> Throwable?)? = null
     var onNamedPoint: (suspend (String) -> Unit)? = null
+    var operationDelayMillis: (Operation, String) -> Long = { _, _ -> 0 }
 
     val servedBodies = HashMap<String, ByteArray>()
     var completedDownloads = 0
@@ -131,12 +133,14 @@ class FakeRemoteFs : RemoteFs {
 
     override suspend fun changes(root: RemotePath, since: String?): ChangesAnswer {
         recordOperation(Operation.CHANGES)
+        latency(Operation.CHANGES, cleanRel(root.rel))
         val handler = changesHandler
         return if (handler != null) handler(root, since) else changesAnswer
     }
 
     override suspend fun mkdir(path: RemotePath) {
         recordOperation(Operation.MKDIR)
+        latency(Operation.MKDIR, cleanRel(path.rel))
         synchronized(lock) {
             val rel = cleanRel(path.rel)
             if (files.containsKey(rel)) throw IOException("refusing to write a folder onto the file $rel")
@@ -147,6 +151,7 @@ class FakeRemoteFs : RemoteFs {
 
     override suspend fun delete(path: RemotePath) {
         recordOperation(Operation.DELETE)
+        latency(Operation.DELETE, cleanRel(path.rel))
         synchronized(lock) {
             val rel = cleanRel(path.rel)
             if (files.remove(rel) != null) {
@@ -163,6 +168,7 @@ class FakeRemoteFs : RemoteFs {
     override suspend fun download(path: RemotePath, size: Long, dest: File, resumeFrom: Long, progress: (Long) -> Unit) {
         recordOperation(Operation.DOWNLOAD)
         val rel = cleanRel(path.rel)
+        latency(Operation.DOWNLOAD, rel)
         val original = synchronized(lock) {
             val data = files[rel] ?: throw IOException("no such file: $rel")
             servedBodies[rel]?.copyOf() ?: data.bytes.copyOf()
@@ -194,6 +200,7 @@ class FakeRemoteFs : RemoteFs {
     override suspend fun upload(local: File, path: RemotePath, expect: String, progress: (Long) -> Unit): Node? {
         recordOperation(Operation.UPLOAD)
         val rel = cleanRel(path.rel)
+        latency(Operation.UPLOAD, rel)
         beforeUpload?.invoke(rel)
         synchronized(lock) {
             val existing = files[rel]
@@ -250,6 +257,7 @@ class FakeRemoteFs : RemoteFs {
 
     override suspend fun list(dir: RemotePath): Snapshot {
         recordOperation(Operation.LIST)
+        latency(Operation.LIST, cleanRel(dir.rel))
         listError?.let { throw it }
         val rel = cleanRel(dir.rel)
         val out = linkedMapOf<String, Node>()
@@ -267,6 +275,11 @@ class FakeRemoteFs : RemoteFs {
             }
         }
         return out.toSortedMap()
+    }
+
+    private suspend fun latency(operation: Operation, rel: String) {
+        val millis = operationDelayMillis(operation, rel)
+        if (millis > 0) delay(millis)
     }
 
     private fun recordOperation(operation: Operation) {

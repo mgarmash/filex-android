@@ -75,6 +75,7 @@ class SyncEngine(
         var failed = 0
         var status = RunStatus.SUCCESS
         var completedPass = false
+        var successfulPass = false
         var fullWalk = false
         var shortcutInStep = false
         var authFailure = false
@@ -113,8 +114,9 @@ class SyncEngine(
             progress.onPhase(SyncPhase.INVENTORY, localBefore.size, localBefore.size, 0, 0)
 
             var useShortcut = false
-            if (!pin.isFile && mode == RunMode.SCHEDULED) {
-                when (val answer = remote.changes(pin.remotePath, pinState.cursor)) {
+            if (mode == RunMode.SCHEDULED) {
+                val watchRoot = if (pin.isFile) effectiveRemoteRoot else pin.remotePath
+                when (val answer = remote.changes(watchRoot, pinState.cursor)) {
                     is ChangesAnswer.Changed -> {
                         haveCursorFromChanges = true
                         cursorFromChanges = answer.cursor
@@ -134,6 +136,7 @@ class SyncEngine(
             if (useShortcut) {
                 ledger = newLedger(pin.id, base, remotePathFor)
                 completedPass = true
+                successfulPass = true
                 shortcutInStep = true
                 status = RunStatus.IN_STEP
             } else {
@@ -202,6 +205,7 @@ class SyncEngine(
                     pinState = pinState.copy(holding = true, heldCount = held)
                 }
                 completedPass = true
+                successfulPass = failed == 0 && !authFailure
                 status = when {
                     authFailure -> RunStatus.AUTH_REQUIRED
                     failed > 0 -> RunStatus.ERROR
@@ -228,6 +232,7 @@ class SyncEngine(
         } finally {
             val finalLedger = ledger
             val finalCompletedPass = completedPass
+            val finalSuccessfulPass = successfulPass
             val finalFullWalk = fullWalk
             val finalCursor = if (haveCursorFromChanges) cursorFromChanges else null
             try {
@@ -239,8 +244,8 @@ class SyncEngine(
                         }
                         if (finalCompletedPass) {
                             pinState = pinState.copy(
-                                cursor = finalCursor ?: pinState.cursor,
-                                lastFullWalkAt = if (finalFullWalk) clock.millis() else pinState.lastFullWalkAt,
+                                cursor = if (finalSuccessfulPass) finalCursor ?: pinState.cursor else pinState.cursor,
+                                lastFullWalkAt = if (finalSuccessfulPass && finalFullWalk) clock.millis() else pinState.lastFullWalkAt,
                             )
                             store.savePinState(pin.id, pinState)
                         }
@@ -373,19 +378,17 @@ class SyncEngine(
 
         if (!counters.authFailure && transferActions.isNotEmpty()) {
             val semaphore = Semaphore(transfers.coerceAtLeast(1))
-            for (batch in transferActions.chunked(transfers.coerceAtLeast(1))) {
-                if (counters.authFailure) break
-                coroutineScope {
-                    val deferred = batch.map { action ->
-                        async {
-                            semaphore.withPermit {
-                                performAction(pin, action, remote, madeRemote, mkdirMutex, remotePathFor)
-                            }
+            coroutineScope {
+                val deferred = transferActions.map { action ->
+                    async {
+                        semaphore.withPermit {
+                            performAction(pin, action, remote, madeRemote, mkdirMutex, remotePathFor)
                         }
                     }
-                    for (waiting in deferred) {
-                        settleOne(waiting.await())
-                    }
+                }
+                for (waiting in deferred) {
+                    if (counters.authFailure) break
+                    settleOne(waiting.await())
                 }
             }
         }
