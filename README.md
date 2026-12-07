@@ -6,6 +6,30 @@ self-hosted file manager. Kotlin + Jetpack Compose.
 **Status: implementation of MVP v0.1.** The plan, decisions and task list
 are in [docs/PLAN.md](docs/PLAN.md).
 
+
+## Build
+
+Requirements: JDK 17 and an Android SDK with platform `android-37.0` and
+build-tools. On the shared build machine `~/opt/android-env.sh` provides both;
+`scripts/gradlew-locked` sources it automatically when `JAVA_HOME` is unset and
+serializes Gradle runs.
+
+```sh
+scripts/gradlew-locked assembleDebug testDebugUnitTest test lintDebug
+scripts/gradlew-locked licenseeDebug
+```
+
+A release APK is built with:
+
+```sh
+scripts/gradlew-locked :app:assembleRelease
+```
+
+It is unsigned unless `FILEX_KEYSTORE_FILE`, `FILEX_KEYSTORE_PASSWORD`,
+`FILEX_KEY_ALIAS` and `FILEX_KEY_PASSWORD` are set. Pass
+`-PfilexVersion=0.1.0` to set the release version name and derived version
+code; local builds default to `0.0.0-dev`/1.
+
 ## MVP scope
 
 - Offline pins - keep selected files and folders on the device.
