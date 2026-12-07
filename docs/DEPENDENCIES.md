@@ -29,7 +29,7 @@ dependency is used now, or which later task is expected to add the usage.
 | AndroidX Browser | 1.10.0 | Apache-2.0 | catalog only, T-07 | Custom Tab browser sign-in |
 | Robolectric | 4.18.1 | MIT | catalog only, Android tests | JVM tests for Android framework-facing code |
 | Turbine | 1.2.1 | Apache-2.0 | catalog only, tests | Flow assertions |
-| JUnit 4 | 4.13.2 | EPL-1.0 | `:core:model` tests | JVM test runner; test-only, not shipped in the app |
+| JUnit 4 | 4.13.2 | EPL-1.0 | `:core:model`, `:core:sync` tests | JVM test runner; test-only, not shipped in the app |
 
 Licensee intentionally does not allow EPL-1.0 because it validates the shipped
 application dependency graph; JUnit 4 is used only in test classpaths. No
