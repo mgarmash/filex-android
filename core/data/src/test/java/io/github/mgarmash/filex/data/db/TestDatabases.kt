@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.data.db
 
 import android.content.Context
 import androidx.room.Room
+import io.github.mgarmash.filex.model.EntryType
 
 fun newTestDatabase(context: Context): FilexDatabase =
     Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java)
@@ -21,7 +22,7 @@ fun testPin(
 fun testRemoteEntry(
     parent: String,
     name: String,
-    type: RemoteEntryType = RemoteEntryType.FILE,
+    type: EntryType = EntryType.FILE,
     fetchedAt: Long = 1_000L,
 ): RemoteEntryRow {
     val path = if (parent.endsWith("/")) parent + name else "$parent/$name"

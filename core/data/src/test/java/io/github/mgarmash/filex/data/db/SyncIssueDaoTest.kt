@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.data.db
 
 import org.robolectric.RuntimeEnvironment
 import app.cash.turbine.test
+import io.github.mgarmash.filex.sync.SyncIssueKind
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals

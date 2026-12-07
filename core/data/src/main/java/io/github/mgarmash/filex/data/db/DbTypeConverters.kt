@@ -1,13 +1,15 @@
 package io.github.mgarmash.filex.data.db
 
 import androidx.room.TypeConverter
+import io.github.mgarmash.filex.model.EntryType
+import io.github.mgarmash.filex.sync.SyncIssueKind
 
 class DbTypeConverters {
     @TypeConverter
-    fun remoteEntryTypeToString(value: RemoteEntryType): String = value.name
+    fun remoteEntryTypeToString(value: EntryType): String = value.name
 
     @TypeConverter
-    fun stringToRemoteEntryType(value: String): RemoteEntryType = RemoteEntryType.valueOf(value)
+    fun stringToEntryType(value: String): EntryType = EntryType.valueOf(value)
 
     @TypeConverter
     fun pinKindToString(value: PinKind): String = value.name

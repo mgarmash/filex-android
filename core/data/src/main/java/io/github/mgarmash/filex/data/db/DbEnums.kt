@@ -1,7 +1,5 @@
 package io.github.mgarmash.filex.data.db
 
-enum class RemoteEntryType { FILE, DIR }
-
 enum class PinKind { FILE, DIR }
 
 enum class PinStatus {
@@ -14,8 +12,6 @@ enum class PinStatus {
     HOLDING,
     AUTH_REQUIRED,
 }
-
-enum class SyncIssueKind { CONFLICT_COPY, MIXED, NAME_TOO_LONG, FAILED }
 
 enum class TransferDirection { UP, DOWN }
 

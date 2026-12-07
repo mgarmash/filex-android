@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.data.db
 
 import org.robolectric.RuntimeEnvironment
 import app.cash.turbine.test
+import io.github.mgarmash.filex.model.EntryType
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,9 +35,9 @@ class RemoteEntryDaoTest {
             parent,
             listOf(
                 testRemoteEntry(parent, "zeta"),
-                testRemoteEntry(parent, "zdir", RemoteEntryType.DIR),
+                testRemoteEntry(parent, "zdir", EntryType.DIR),
                 testRemoteEntry(parent, "Alpha"),
-                testRemoteEntry(parent, "adir", RemoteEntryType.DIR),
+                testRemoteEntry(parent, "adir", EntryType.DIR),
                 testRemoteEntry(parent, "aa"),
                 testRemoteEntry(parent, "Beta"),
             ),

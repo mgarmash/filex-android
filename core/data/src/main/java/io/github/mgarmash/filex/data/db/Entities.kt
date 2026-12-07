@@ -5,6 +5,8 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import io.github.mgarmash.filex.model.EntryType
+import io.github.mgarmash.filex.sync.SyncIssueKind
 
 @Entity(
     tableName = "remote_entries",
@@ -14,7 +16,7 @@ data class RemoteEntryRow(
     @PrimaryKey val path: String,
     val parent: String,
     val name: String,
-    val type: RemoteEntryType,
+    val type: EntryType,
     val size: Long,
     @ColumnInfo(name = "last_modified") val lastModified: Long,
     @ColumnInfo(name = "node_id") val nodeId: Long,
