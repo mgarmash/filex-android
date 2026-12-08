@@ -187,6 +187,27 @@ class UnifiedPushControllerTest {
     }
 
     @Test
+    fun disableUnregistersAndClearsRegistration() = runTest {
+        val harness = Harness(testScheduler)
+        harness.storage.registrationFlow.value = UnifiedPushRegistration(
+            enabled = true,
+            distributor = FakeUnifiedPushGateway.DISTRIBUTOR,
+            endpointHash = UnifiedPushController.sha256Hex(endpoint().url),
+            deviceId = 41L,
+            registeredAt = 1L,
+        )
+        advanceUntilIdle()
+
+        harness.controller.disable()
+        advanceUntilIdle()
+
+        assertEquals(1, harness.gateway.unregisterCalls)
+        assertFalse(harness.storage.registrationFlow.value.enabled)
+        assertEquals(UnifiedPushPhase.IDLE, harness.controller.state.value.phase)
+        harness.close()
+    }
+
+    @Test
     fun onMessageEnqueuesExpeditedNotificationPoll() = runTest {
         val harness = Harness(testScheduler)
 
