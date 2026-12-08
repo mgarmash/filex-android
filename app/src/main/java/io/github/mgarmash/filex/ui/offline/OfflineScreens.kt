@@ -2,7 +2,6 @@
 
 package io.github.mgarmash.filex.ui.offline
 
-import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,19 +63,40 @@ import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.repo.UnpinResult
+import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.db.SyncIssueRow
-import io.github.mgarmash.filex.sync.RunResult
 import io.github.mgarmash.filex.sync.SyncIssueKind
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.work.SyncPinExecutor
 import io.github.mgarmash.filex.work.SyncPinWorker
-import java.text.DateFormat
-import java.util.Date
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 private val json = Json { ignoreUnknownKeys = true }
+
+@Serializable
+internal data class PinRunSummary(
+    val planned: Int = 0,
+    val applied: Int = 0,
+    val uploaded: Int = 0,
+    val downloaded: Int = 0,
+    val removedHere: Int = 0,
+    val removedServer: Int = 0,
+    val conflicts: Int = 0,
+    val identical: Int = 0,
+    val held: Int = 0,
+    val failed: Int = 0,
+    val durationMs: Long = 0,
+    val status: String = "",
+)
+
+internal fun decodePinRunSummary(raw: String?): PinRunSummary? =
+    raw?.let { runCatching { json.decodeFromString<PinRunSummary>(it) }.getOrNull() }
+
+private const val FRESHNESS_TICK_MS = 30_000L
 
 @Composable
 fun OfflineRoute(
@@ -90,6 +110,7 @@ fun OfflineRoute(
             context = LocalContext.current,
             pinRepository = container.pinRepository,
             syncScheduler = container.syncScheduler,
+            settingsStore = container.settingsStore,
             workManager = container.workManager,
         ),
     )
@@ -182,6 +203,7 @@ fun OfflineContent(
         items(state.pins, key = { it.pin.id }) { item ->
             PinListRow(
                 item = item,
+                networkAvailable = state.networkAvailable,
                 onClick = { onOpenPin(item.pin.id) },
                 onSync = { onSyncNow(item.pin.id) },
                 onOpen = {
@@ -227,7 +249,14 @@ private fun OfflineSummaryCard(
 }
 
 @Composable
-fun PinListRow(item: PinListItem, onClick: () -> Unit, onSync: () -> Unit, onOpen: () -> Unit, onRemove: () -> Unit) {
+fun PinListRow(
+    item: PinListItem,
+    networkAvailable: Boolean,
+    onClick: () -> Unit,
+    onSync: () -> Unit,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+) {
     val pin = item.pin
     ListItem(
         modifier = Modifier
@@ -253,10 +282,30 @@ fun PinListRow(item: PinListItem, onClick: () -> Unit, onSync: () -> Unit, onOpe
         supportingContent = {
             Column {
                 Text(pin.remotePath, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(pinStatusText(pin), style = MaterialTheme.typography.bodySmall)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    PinFreshnessChip(
+                        freshness = item.freshness,
+                        lastSuccessAt = pin.lastSuccessAt,
+                        networkAvailable = networkAvailable,
+                    )
+                    Text(pinStatusText(pin), style = MaterialTheme.typography.bodySmall)
+                }
+                pin.statusDetail?.takeIf { it.isNotBlank() }?.let { detail ->
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(stringResource(R.string.local_size_format, Formatter.formatShortFileSize(LocalContext.current, pin.localBytes)), style = MaterialTheme.typography.bodySmall)
                 Text(
-                    pin.lastSuccessAt?.let { stringResource(R.string.last_success_format, DateFormat.getDateTimeInstance().format(Date(it))) }
+                    pin.lastSuccessAt?.let { stringResource(R.string.last_success_format, formatLastSyncRelative(it)) }
                         ?: stringResource(R.string.never_synced),
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -343,6 +392,17 @@ fun PinDetailRoute(
         .collectAsStateWithLifecycle(initialValue = null)
     val issues by remember(container, pinId) { container.database.syncIssueDao().observeForPin(pinId) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val context = LocalContext.current
+    val syncInterval by container.settingsStore.syncInterval.collectAsStateWithLifecycle(initialValue = SyncInterval.H1)
+    val networkAvailable by remember(context) { networkAvailableFlow(context.applicationContext) }
+        .collectAsStateWithLifecycle(initialValue = isNetworkAvailable(context))
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(pinId) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(FRESHNESS_TICK_MS)
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     var decision by remember { mutableStateOf<UnpinResult.NeedsDecision?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -380,8 +440,11 @@ fun PinDetailRoute(
             PinDetailContent(
                 pin = row,
                 issues = issues,
+                freshness = classifyPinFreshness(row, syncInterval, nowMillis),
+                networkAvailable = networkAvailable,
                 onSyncNow = {
                     scopeLaunch(scope) {
+                        if (row.status != PinStatus.SYNCING) container.pinRepository.markQueued(pinId)
                         container.syncScheduler.enqueuePin(
                             pinId,
                             io.github.mgarmash.filex.sync.RunMode.MANUAL,
@@ -415,6 +478,9 @@ fun PinDetailRoute(
             onSyncNow = {
                 decision = null
                 scopeLaunch(scope) {
+                    pin?.let { row ->
+                        if (row.status != PinStatus.SYNCING) container.pinRepository.markQueued(pinId)
+                    }
                     container.syncScheduler.enqueuePin(pinId, io.github.mgarmash.filex.sync.RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
                 }
             },
@@ -434,6 +500,8 @@ private fun scopeLaunch(scope: kotlinx.coroutines.CoroutineScope, block: suspend
 private fun PinDetailContent(
     pin: PinRow,
     issues: List<SyncIssueRow>,
+    freshness: PinFreshness,
+    networkAvailable: Boolean,
     onSyncNow: () -> Unit,
     onUploadHeld: () -> Unit,
     onOpen: () -> Unit,
@@ -442,19 +510,32 @@ private fun PinDetailContent(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val run = pin.lastRunJson?.let { runCatching { json.decodeFromString<RunResult>(it) }.getOrNull() }
+    val run = decodePinRunSummary(pin.lastRunJson)
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(pin.remotePath.substringAfterLast('/').ifEmpty { pin.remotePath }, style = MaterialTheme.typography.headlineSmall)
         Text(pin.remotePath, style = MaterialTheme.typography.bodyMedium)
-        Text(pinStatusText(pin))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PinFreshnessChip(
+                freshness = freshness,
+                lastSuccessAt = pin.lastSuccessAt,
+                networkAvailable = networkAvailable,
+            )
+            Text(pinStatusText(pin))
+        }
+        pin.statusDetail?.takeIf { it.isNotBlank() }?.let { detail ->
+            Text(detail, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
         Text(stringResource(R.string.local_size_format, Formatter.formatShortFileSize(context, pin.localBytes)))
         val lastSuccessAt = pin.lastSuccessAt
         Text(
             if (lastSuccessAt != null) {
-                stringResource(R.string.last_success_format, DateFormat.getDateTimeInstance().format(Date(lastSuccessAt)))
+                stringResource(R.string.last_success_format, formatLastSyncRelative(lastSuccessAt))
             } else {
                 stringResource(R.string.never_synced)
             },

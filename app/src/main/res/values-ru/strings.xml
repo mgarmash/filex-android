@@ -394,6 +394,14 @@
     <string name="availability_syncing">Синхронизируется</string>
     <string name="availability_online">Только онлайн</string>
     <string name="availability_issue">Проблема синхронизации</string>
+    <string name="pin_freshness_in_sync">Синхронизировано</string>
+    <string name="pin_freshness_in_sync_at_format">Синхронизировано, последняя синхронизация %1$s</string>
+    <string name="pin_freshness_queued">В очереди на синхронизацию</string>
+    <string name="pin_freshness_syncing">Синхронизация</string>
+    <string name="pin_freshness_stale_error">Устарело или есть проблема синхронизации</string>
+    <string name="pin_freshness_stale_error_short">Устарело / ошибка</string>
+    <string name="pin_freshness_offline_unknown">Офлайн-копия, актуальность неизвестна</string>
+    <string name="pin_freshness_unknown_short">Офлайн · неизвестно</string>
 
     <string name="offline_summary_title">Офлайн-хранилище</string>
     <string name="offline_pins_size_format">Закрепления: %1$s</string>

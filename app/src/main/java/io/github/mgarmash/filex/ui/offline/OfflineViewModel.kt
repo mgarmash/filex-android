@@ -11,11 +11,14 @@ import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.repo.UnpinResult
+import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.work.SyncPinWorker
 import io.github.mgarmash.filex.work.SyncScheduler
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -31,6 +35,7 @@ import kotlinx.coroutines.withContext
 data class PinListItem(
     val pin: PinRow,
     val progress: WorkInfo? = null,
+    val freshness: PinFreshness = PinFreshness.OFFLINE_UNKNOWN,
 )
 
 data class OfflineUiState(
@@ -38,6 +43,13 @@ data class OfflineUiState(
     val pinsBytes: Long = 0,
     val cacheBytes: Long = 0,
     val actionInProgress: Boolean = false,
+    val networkAvailable: Boolean = true,
+)
+
+private data class FreshnessContext(
+    val interval: SyncInterval,
+    val nowMillis: Long,
+    val networkAvailable: Boolean,
 )
 
 sealed interface OfflineEvent {
@@ -51,6 +63,7 @@ class OfflineViewModel(
     private val context: Context,
     private val pinRepository: PinRepository,
     private val syncScheduler: SyncScheduler,
+    private val settingsStore: SettingsStore,
     workManager: WorkManager,
 ) : ViewModel() {
     private val cacheBytes = MutableStateFlow(0L)
@@ -62,12 +75,26 @@ class OfflineViewModel(
         WorkQuery.Builder.fromTags(listOf(SyncScheduler.TAG_SYNC_PIN)).build(),
     )
 
+    private val freshnessClock = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(FRESHNESS_TICK_MS)
+        }
+    }
+    private val networkAvailable = networkAvailableFlow(context)
+    private val freshnessContext = combine(
+        settingsStore.syncInterval,
+        freshnessClock,
+        networkAvailable,
+    ) { interval, now, available -> FreshnessContext(interval, now, available) }
+
     val uiState: StateFlow<OfflineUiState> = combine(
         pinRepository.observePins(),
         workInfos,
         cacheBytes,
         actionInProgress,
-    ) { pins, infos, cache, acting ->
+        freshnessContext,
+    ) { pins, infos, cache, acting, freshness ->
         val progressByPin = infos.mapNotNull { info ->
             val pinId = info.progress.getLong(SyncPinWorker.KEY_PIN_ID, -1L)
             if (pinId >= 0 && (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED)) {
@@ -77,10 +104,17 @@ class OfflineViewModel(
             }
         }.toMap()
         OfflineUiState(
-            pins = pins.map { PinListItem(it, progressByPin[it.id]) },
+            pins = pins.map { pin ->
+                PinListItem(
+                    pin = pin,
+                    progress = progressByPin[pin.id],
+                    freshness = classifyPinFreshness(pin, freshness.interval, freshness.nowMillis),
+                )
+            },
             pinsBytes = pins.sumOf { it.localBytes },
             cacheBytes = cache,
             actionInProgress = acting,
+            networkAvailable = freshness.networkAvailable,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OfflineUiState())
 
@@ -112,6 +146,7 @@ class OfflineViewModel(
     fun syncAll() {
         viewModelScope.launch {
             pinRepository.observePins().first().forEach { pin ->
+                if (pin.status != PinStatus.SYNCING) pinRepository.markQueued(pin.id)
                 syncScheduler.enqueuePin(pin.id, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
             }
         }
@@ -119,6 +154,8 @@ class OfflineViewModel(
 
     fun syncNow(pinId: Long) {
         viewModelScope.launch {
+            val pin = pinRepository.observePins().first().firstOrNull { it.id == pinId }
+            if (pin?.status != PinStatus.SYNCING) pinRepository.markQueued(pinId)
             syncScheduler.enqueuePin(pinId, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
         }
     }
@@ -149,10 +186,15 @@ class OfflineViewModel(
         private val context: Context,
         private val pinRepository: PinRepository,
         private val syncScheduler: SyncScheduler,
+        private val settingsStore: SettingsStore,
         private val workManager: WorkManager,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            OfflineViewModel(context.applicationContext, pinRepository, syncScheduler, workManager) as T
+            OfflineViewModel(context.applicationContext, pinRepository, syncScheduler, settingsStore, workManager) as T
+    }
+
+    companion object {
+        private const val FRESHNESS_TICK_MS = 30_000L
     }
 }
