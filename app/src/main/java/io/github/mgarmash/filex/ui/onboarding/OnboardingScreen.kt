@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.ui.onboarding
 
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -231,6 +232,7 @@ private fun SignInStepContent(
         OutlinedButton(
             onClick = { showTokenEntry = !showTokenEntry },
             enabled = !signingIn,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
