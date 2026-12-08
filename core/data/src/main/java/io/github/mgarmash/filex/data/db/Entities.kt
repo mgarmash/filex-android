@@ -6,11 +6,9 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.sync.SyncIssueKind
 
-// TODO(T-21/T-22): accountId constructor defaults are temporary migration shims; remove them with legacy callers.
 @Entity(
     tableName = "accounts",
     indices = [Index(value = ["server_url", "user_id"], unique = true)],
@@ -41,7 +39,7 @@ data class AccountRow(
     ],
 )
 data class PushRegistrationRow(
-    @PrimaryKey @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @PrimaryKey @ColumnInfo(name = "account_id") val accountId: AccountId,
     val enabled: Boolean,
     val distributor: String?,
     @ColumnInfo(name = "endpoint_hash") val endpointHash: String?,
@@ -63,7 +61,7 @@ data class PushRegistrationRow(
     indices = [Index(value = ["account_id", "parent"])],
 )
 data class RemoteEntryRow(
-    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "account_id") val accountId: AccountId,
     val path: String,
     val parent: String,
     val name: String,
@@ -87,7 +85,7 @@ data class RemoteEntryRow(
         )],
 )
 data class FolderFetchRow(
-    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "account_id") val accountId: AccountId,
     val parent: String,
     @ColumnInfo(name = "fetched_at") val fetchedAt: Long,
     @ColumnInfo(name = "read_only") val readOnly: Boolean,
@@ -108,7 +106,7 @@ data class FolderFetchRow(
 )
 data class PinRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "account_id") val accountId: AccountId,
     @ColumnInfo(name = "remote_path") val remotePath: String,
     val kind: PinKind,
     @ColumnInfo(name = "created_at") val createdAt: Long,
@@ -144,7 +142,7 @@ data class PinRow(
     indices = [Index(value = ["account_id", "pin_id"])],
 )
 data class BaselineRow(
-    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "account_id") val accountId: AccountId,
     @ColumnInfo(name = "pin_id") val pinId: Long,
     val rel: String,
     @ColumnInfo(name = "local_sig") val localSig: String,
@@ -172,7 +170,7 @@ data class BaselineRow(
 )
 data class SyncIssueRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "account_id") val accountId: AccountId,
     @ColumnInfo(name = "pin_id") val pinId: Long,
     val rel: String,
     val kind: SyncIssueKind,
@@ -192,7 +190,7 @@ data class SyncIssueRow(
 )
 data class TransferRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "account_id") val accountId: AccountId,
     val direction: TransferDirection,
     @ColumnInfo(name = "remote_path") val remotePath: String,
     @ColumnInfo(name = "local_uri") val localUri: String,
@@ -221,7 +219,7 @@ data class TransferRow(
         )],
 )
 data class UploadBookmarkRow(
-    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "account_id") val accountId: AccountId,
     @ColumnInfo(name = "key") val key: String,
     @ColumnInfo(name = "upload_id") val uploadId: String,
     val remote: String,
@@ -245,7 +243,7 @@ data class UploadBookmarkRow(
         )],
 )
 data class ShareCacheRow(
-    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "account_id") val accountId: AccountId,
     val id: Long,
     val token: String,
     val url: String,
@@ -265,7 +263,7 @@ data class ShareCacheRow(
             onDelete = ForeignKey.CASCADE,
         )])
 data class NotifStateRow(
-    @PrimaryKey @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @PrimaryKey @ColumnInfo(name = "account_id") val accountId: AccountId,
     @ColumnInfo(name = "last_seen_id") val lastSeenId: Long,
     @ColumnInfo(name = "last_poll_at") val lastPollAt: Long,
 )
@@ -281,7 +279,7 @@ data class NotifStateRow(
         )],
 )
 data class ShownNotificationRow(
-    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "account_id") val accountId: AccountId,
     val id: Long,
     @ColumnInfo(name = "shown_at") val shownAt: Long,
 )

@@ -13,7 +13,8 @@ import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.PendingAuth
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.model.Account
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
+import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.model.ServerInfo
 import java.io.IOException
 import java.net.ConnectException
@@ -22,23 +23,30 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.cert.CertPathValidatorException
 import java.security.cert.X509Certificate
+import java.util.UUID
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 typealias FilexApiFactory = (baseUrl: String, tokenProvider: () -> String?) -> FilexApi
 
 sealed interface AuthState {
     data object SignedOut : AuthState
-    data class SignedIn(val account: Account, val serverInfo: ServerInfo) : AuthState
-    data class Reauthenticate(val account: Account) : AuthState
+    data class SignedIn(val accountId: AccountId, val account: Account, val serverInfo: ServerInfo) : AuthState
+    data class Reauthenticate(val accountId: AccountId, val account: Account) : AuthState
 }
 
 enum class ServerCheckErrorKind {
@@ -75,113 +83,156 @@ sealed interface AuthResult {
     data class Failed(val detail: String?) : AuthResult
 }
 
+private data class CredentialState(
+    val hasToken: Boolean,
+    val reauthenticate: Boolean,
+)
+
+/** Account directory and authentication facade. Every credential and server operation is account-scoped. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AccountRepository(
     private val settingsStore: SettingsStore,
     private val tokenStore: TokenStore,
     private val apiFactory: FilexApiFactory,
-    private val tokenProvider: () -> String?,
-    private val cancelWork: suspend () -> Unit = {},
-    private val wipeLocalData: suspend () -> Unit = {},
-    private val beforeSignOut: suspend () -> Unit = {},
-    private val onSignedIn: suspend (FilexApi) -> Unit = {},
-    private val legacyAccountDaoProvider: (() -> AccountDao)? = null,
+    private val accountDaoProvider: () -> AccountDao,
+    private val cancelWork: suspend (AccountId) -> Unit = {},
+    private val wipeLocalData: suspend (AccountId) -> Unit = {},
+    private val beforeSignOut: suspend (AccountId) -> Unit = {},
+    private val onSignedIn: suspend (AccountId, FilexApi) -> Unit = { _, _ -> },
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val accountIdGenerator: () -> AccountId = { AccountId(UUID.randomUUID().toString()) },
     scope: CoroutineScope,
 ) {
-    // TODO(T-21): replace this single-account credential shim with account-scoped authentication state.
-    private val legacyAccountId = LEGACY_ACCOUNT_ID
+    private val credentialStates = MutableStateFlow<Map<AccountId, CredentialState>>(emptyMap())
 
-    private val _authState = MutableStateFlow<AuthState>(AuthState.SignedOut)
-    val authState: StateFlow<AuthState> = _authState.asStateFlow()
-
-    private val _serverUrl = MutableStateFlow<String?>(null)
-    val serverUrl: StateFlow<String?> = _serverUrl.asStateFlow()
-
-    private val _onboardingDone = MutableStateFlow(false)
-    val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
-
-    private val _serverInfo = MutableStateFlow<ServerInfo?>(null)
-    val serverInfo: StateFlow<ServerInfo?> = _serverInfo.asStateFlow()
+    private val accountRows = accountDaoProvider().observeAll()
+        .map { rows -> rows.map(AccountRow::toServerAccount) }
 
     private val _initialized = MutableStateFlow(false)
     val initialized: StateFlow<Boolean> = _initialized.asStateFlow()
 
+    val activeAccountId: StateFlow<AccountId?> = settingsStore.activeAccountId
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    val onboardingDone: StateFlow<Boolean> = settingsStore.onboardingDone
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
     val pendingAuth: Flow<PendingAuth?> = settingsStore.pendingAuth
+
+    val authState: StateFlow<AuthState> = combine(
+        accountRows,
+        settingsStore.activeAccountId,
+        credentialStates,
+    ) { accounts, activeAccountId, credentials ->
+        val account = accounts.firstOrNull { it.id == activeAccountId }
+        authStateFor(account, credentials[account?.id])
+    }.stateIn(scope, SharingStarted.Eagerly, AuthState.SignedOut)
+
+    val serverUrl: StateFlow<String?> = combine(
+        accountRows,
+        settingsStore.activeAccountId,
+    ) { accounts, activeAccountId ->
+        accounts.firstOrNull { it.id == activeAccountId }?.serverUrl
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    val serverInfo: StateFlow<ServerInfo?> = combine(
+        accountRows,
+        settingsStore.activeAccountId,
+    ) { accounts, activeAccountId ->
+        accounts.firstOrNull { it.id == activeAccountId }?.serverInfo
+    }.stateIn(scope, SharingStarted.Eagerly, null)
 
     init {
         scope.launch {
-            val storedAccount = legacyAccountDaoProvider?.invoke()?.get(legacyAccountId)?.toServerAccount()
-            val account = storedAccount?.let { Account(it.userId, it.email, it.username, it.locale) }
-                ?: settingsStore.account.first()
-            val serverInfo = storedAccount?.serverInfo ?: settingsStore.serverInfo.first()?.serverInfo
-            val storedServerUrl = storedAccount?.serverUrl?.takeUnless { it.isEmpty() } ?: settingsStore.serverUrl.first()
-            val done = settingsStore.onboardingDone.first()
-            val token = tokenStore.read(legacyAccountId)
-
-            _serverUrl.value = storedServerUrl
-            _onboardingDone.value = done
-            _serverInfo.value = serverInfo
-            _authState.value = when {
-                !done || account == null || serverInfo == null -> AuthState.SignedOut
-                token == null -> AuthState.Reauthenticate(account)
-                else -> AuthState.SignedIn(account, serverInfo)
+            val accounts = accountDaoProvider().observeAll().first()
+            ensureActiveAccount(accounts.map(AccountRow::toServerAccount))
+            credentialStates.value = accounts.associate { row ->
+                row.id to CredentialState(
+                    hasToken = tokenStore.read(row.id) != null,
+                    reauthenticate = false,
+                )
             }
             _initialized.value = true
-            if (_authState.value is AuthState.SignedIn) {
-                scope.launch { refreshServerInfo() }
+            val active = settingsStore.activeAccountId.first()
+            if (active != null && credentialStates.value[active]?.hasToken == true) {
+                launch { refreshServerInfo(active) }
             }
         }
     }
 
-    fun onUnauthorizedResponse() {
-        _authState.update { current ->
-            when (current) {
-                is AuthState.SignedIn -> AuthState.Reauthenticate(current.account)
-                else -> current
-            }
+    fun observeAccounts(): Flow<List<ServerAccount>> = accountRows
+
+    fun observeActiveAccount(): Flow<ServerAccount?> = combine(
+        accountRows,
+        settingsStore.activeAccountId,
+    ) { accounts, activeAccountId ->
+        accounts.firstOrNull { it.id == activeAccountId }
+    }
+
+    fun observeAuthState(accountId: AccountId): Flow<AuthState> = combine(
+        accountRows,
+        credentialStates,
+    ) { accounts, credentials ->
+        authStateFor(accounts.firstOrNull { it.id == accountId }, credentials[accountId])
+    }
+
+    suspend fun selectActive(accountId: AccountId) {
+        val row = accountDaoProvider().get(accountId) ?: throw IllegalArgumentException("account does not exist")
+        settingsStore.setActiveAccount(accountId)
+        accountDaoProvider().upsert(row.copy(lastUsedAt = nowMillis()))
+    }
+
+    suspend fun rename(accountId: AccountId, displayName: String?) {
+        val row = accountDaoProvider().get(accountId) ?: throw IllegalArgumentException("account does not exist")
+        accountDaoProvider().upsert(row.copy(displayName = displayName?.trim()?.takeUnless { it.isEmpty() }))
+    }
+
+    suspend fun markUnauthorized(accountId: AccountId) {
+        credentialStates.update { current ->
+            val existing = current[accountId] ?: CredentialState(hasToken = true, reauthenticate = false)
+            current + (accountId to existing.copy(reauthenticate = true))
         }
     }
 
-    suspend fun refreshServerInfo() {
-        val baseUrl = _serverUrl.value ?: return
+    suspend fun refreshServerInfo(accountId: AccountId) {
+        val row = accountDaoProvider().get(accountId) ?: return
         try {
-            val serverInfo = apiFactory(baseUrl, tokenProvider).capabilities()
-            settingsStore.setServerInfo(serverInfo, nowMillis())
-            _serverInfo.value = serverInfo
-            _authState.update { current ->
-                when (current) {
-                    is AuthState.SignedIn -> current.copy(serverInfo = serverInfo)
-                    else -> current
-                }
-            }
+            val serverInfo = apiFactory(row.serverUrl, tokenProvider(accountId)).capabilities()
+            accountDaoProvider().upsert(
+                row.copy(
+                    serverInfoJson = encodeServerInfoJson(serverInfo),
+                    serverInfoFetchedAt = nowMillis(),
+                ),
+            )
         } catch (error: CancellationException) {
             throw error
         } catch (error: UnauthorizedException) {
-            onUnauthorizedResponse()
+            markUnauthorized(accountId)
         } catch (error: IOException) {
             // Capabilities are refreshed opportunistically; the cached copy remains authoritative.
         }
     }
 
-    suspend fun refreshAccount() {
-        val baseUrl = _serverUrl.value ?: return
+    suspend fun refreshAccount(accountId: AccountId) {
+        val row = accountDaoProvider().get(accountId) ?: return
         try {
-            val client = apiFactory(baseUrl, tokenProvider)
-            val account = client.me()
+            val client = apiFactory(row.serverUrl, tokenProvider(accountId))
+            val profile = client.me()
             val serverInfo = client.capabilities()
-            settingsStore.setAccount(account)
-            settingsStore.setServerInfo(serverInfo, nowMillis())
-            _serverInfo.value = serverInfo
-            _authState.update { current ->
-                when (current) {
-                    is AuthState.SignedIn -> AuthState.SignedIn(account, serverInfo)
-                    else -> current
-                }
-            }
+            accountDaoProvider().upsert(
+                row.copy(
+                    userId = profile.userId,
+                    email = profile.email,
+                    username = profile.username,
+                    locale = profile.locale,
+                    serverInfoJson = encodeServerInfoJson(serverInfo),
+                    serverInfoFetchedAt = nowMillis(),
+                ),
+            )
         } catch (error: CancellationException) {
             throw error
         } catch (error: UnauthorizedException) {
-            onUnauthorizedResponse()
+            markUnauthorized(accountId)
         } catch (error: IOException) {
             // A pull-to-refresh network failure leaves the cached account visible.
         }
@@ -228,18 +279,27 @@ class AccountRepository(
         )
     }
 
-    suspend fun startBrowserSignIn(serverUrl: String): String {
+    suspend fun beginAddAccount(serverUrl: String): PendingAuth {
         val normalized = FilexClient.normalizeBaseUrl(serverUrl)
+        return beginBrowserAuth(normalized, accountId = null)
+    }
+
+    suspend fun beginReauthenticate(accountId: AccountId): PendingAuth {
+        val row = accountDaoProvider().get(accountId) ?: throw IllegalArgumentException("account does not exist")
+        return beginBrowserAuth(row.serverUrl, accountId)
+    }
+
+    private suspend fun beginBrowserAuth(serverUrl: String, accountId: AccountId?): PendingAuth {
         val attempt = PkceAttempt.generate()
-        settingsStore.setPendingAuth(
-            PendingAuth(
-                state = attempt.state,
-                verifier = attempt.verifier,
-                serverUrl = normalized,
-                createdAt = nowMillis(),
-            ),
+        val pending = PendingAuth(
+            state = attempt.state,
+            verifier = attempt.verifier,
+            serverUrl = serverUrl,
+            createdAt = nowMillis(),
+            accountId = accountId,
         )
-        return attempt.loginUrl(normalized)
+        settingsStore.setPendingAuth(pending)
+        return pending
     }
 
     suspend fun completeBrowserSignIn(state: String, code: String): AuthResult {
@@ -253,7 +313,7 @@ class AccountRepository(
         return try {
             val token = apiFactory(pending.serverUrl) { null }
                 .exchangeDesktopCode(state = state, code = code.trim(), verifier = pending.verifier)
-            validateAndSaveToken(pending.serverUrl, token)
+            validateAndSaveToken(pending.serverUrl, token, pending.accountId)
         } catch (error: CancellationException) {
             throw error
         } catch (error: IOException) {
@@ -263,10 +323,10 @@ class AccountRepository(
         }
     }
 
-    suspend fun signInWithToken(serverUrl: String, token: String): AuthResult =
-        validateAndSaveToken(serverUrl, token.trim())
+    suspend fun signInWithToken(serverUrl: String, token: String, reauthenticateAccountId: AccountId? = null): AuthResult =
+        validateAndSaveToken(serverUrl, token.trim(), reauthenticateAccountId)
 
-    private suspend fun validateAndSaveToken(serverUrl: String, token: String): AuthResult {
+    private suspend fun validateAndSaveToken(serverUrl: String, token: String, reauthenticateAccountId: AccountId?): AuthResult {
         if (token.isEmpty()) return AuthResult.TokenRejected
         val check = checkServer(serverUrl)
         val success = when (check) {
@@ -275,7 +335,7 @@ class AccountRepository(
         }
 
         val client = apiFactory(success.serverUrl) { token }
-        val account = try {
+        val profile = try {
             client.me()
         } catch (error: CancellationException) {
             throw error
@@ -285,52 +345,49 @@ class AccountRepository(
             return AuthResult.Failed(error.message)
         }
 
-        val current = _authState.value
-        if (current is AuthState.Reauthenticate && current.account.userId != account.userId) {
+        val dao = accountDaoProvider()
+        val existingForReauth = reauthenticateAccountId?.let { dao.get(it) }
+        if (reauthenticateAccountId != null && existingForReauth == null) {
+            return AuthResult.Failed("account does not exist")
+        }
+        if (existingForReauth != null && existingForReauth.userId != profile.userId) {
             return AuthResult.DifferentUser
         }
 
-        settingsStore.setServerUrl(success.serverUrl)
-        settingsStore.setAccount(account)
-        settingsStore.setServerInfo(success.serverInfo, nowMillis())
-        settingsStore.setOnboardingDone(true)
-        upsertLegacyAccount(success.serverUrl, account, success.serverInfo)
-        tokenStore.save(legacyAccountId, token)
-        try {
-            onSignedIn(client)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: IOException) {
-            // Notification baseline setup must not turn a valid sign-in into a failure.
-        }
-
-        _serverUrl.value = success.serverUrl
-        _onboardingDone.value = true
-        _serverInfo.value = success.serverInfo
-        _authState.value = AuthState.SignedIn(account, success.serverInfo)
-        return AuthResult.Success
-    }
-
-
-    private suspend fun upsertLegacyAccount(serverUrl: String, account: Account, serverInfo: ServerInfo) {
-        val dao = legacyAccountDaoProvider?.invoke() ?: return
+        val existingIdentity = dao.getByServerAndUser(success.serverUrl, profile.userId)
+        val accountId = reauthenticateAccountId ?: existingIdentity?.id ?: accountIdGenerator()
+        val existing = existingForReauth ?: existingIdentity
         val now = nowMillis()
-        val existing = dao.get(legacyAccountId)
         dao.upsert(
             AccountRow(
-                id = legacyAccountId,
-                serverUrl = serverUrl,
-                userId = account.userId,
-                email = account.email,
-                username = account.username,
-                locale = account.locale,
+                id = accountId,
+                serverUrl = success.serverUrl,
+                userId = profile.userId,
+                email = profile.email,
+                username = profile.username,
+                locale = profile.locale,
                 displayName = existing?.displayName,
-                serverInfoJson = encodeServerInfoJson(serverInfo),
+                serverInfoJson = encodeServerInfoJson(success.serverInfo),
                 serverInfoFetchedAt = now,
                 createdAt = existing?.createdAt?.takeIf { it > 0L } ?: now,
                 lastUsedAt = now,
             ),
         )
+        tokenStore.save(accountId, token)
+        credentialStates.update { current ->
+            current + (accountId to CredentialState(hasToken = true, reauthenticate = false))
+        }
+        settingsStore.setOnboardingDone(true)
+        settingsStore.setActiveAccount(accountId)
+
+        try {
+            onSignedIn(accountId, client)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: IOException) {
+            // Notification baseline setup must not turn a valid sign-in into a failure.
+        }
+        return AuthResult.Success
     }
 
     suspend fun clearPendingAuth() {
@@ -340,25 +397,56 @@ class AccountRepository(
     fun isPendingAuthExpired(pendingAuth: PendingAuth): Boolean =
         nowMillis() - pendingAuth.createdAt >= PENDING_AUTH_TTL_MILLIS
 
-    suspend fun signOut() {
+    suspend fun signOut(accountId: AccountId) {
         try {
-            beforeSignOut()
+            beforeSignOut(accountId)
         } finally {
             try {
-                cancelWork()
+                cancelWork(accountId)
             } finally {
                 try {
-                    wipeLocalData()
+                    tokenStore.clear(accountId)
+                    wipeLocalData(accountId)
                 } finally {
-                    tokenStore.clear(legacyAccountId)
-                    settingsStore.clear()
-                    _serverUrl.value = null
-                    _onboardingDone.value = false
-                    _serverInfo.value = null
-                    _authState.value = AuthState.SignedOut
+                    if (settingsStore.activeAccountId.first() == accountId) {
+                        settingsStore.setActiveAccount(null)
+                    }
+                    if (settingsStore.lastShareAccountId.first() == accountId) {
+                        settingsStore.setLastShareAccount(null)
+                    }
+                    credentialStates.update { current -> current - accountId }
                 }
             }
         }
+    }
+
+    private suspend fun ensureActiveAccount(accounts: List<ServerAccount>) {
+        val active = settingsStore.activeAccountId.first()
+        if (active != null && accounts.any { it.id == active }) return
+        val replacement = accounts.firstOrNull()?.id
+        if (replacement != active) {
+            settingsStore.setActiveAccount(replacement)
+        }
+    }
+
+    private fun authStateFor(account: ServerAccount?, credentialState: CredentialState?): AuthState {
+        if (account == null) return AuthState.SignedOut
+        val profile = Account(
+            userId = account.userId,
+            email = account.email,
+            username = account.username,
+            locale = account.locale,
+        )
+        val serverInfo = account.serverInfo
+        return if (serverInfo != null && credentialState?.hasToken == true && !credentialState.reauthenticate) {
+            AuthState.SignedIn(account.id, profile, serverInfo)
+        } else {
+            AuthState.Reauthenticate(account.id, profile)
+        }
+    }
+
+    private fun tokenProvider(accountId: AccountId): () -> String? = {
+        runBlocking { tokenStore.read(accountId) }
     }
 
     private fun classifyServerFailure(error: IOException, serverUrl: String): ServerCheckFailure {

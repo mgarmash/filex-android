@@ -7,7 +7,6 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -54,12 +53,5 @@ abstract class RemoteEntryDao {
 
     @Upsert
     protected abstract suspend fun upsertFolderFetch(row: FolderFetchRow)
-    // TODO(T-22): remove legacy single-account DAO shims when all callers pass AccountId.
-    fun observeChildren(parent: String): Flow<List<RemoteEntryRow>> = observeChildren(LEGACY_ACCOUNT_ID, parent)
-    suspend fun replaceChildren(parent: String, rows: List<RemoteEntryRow>, fetchedAt: Long, readOnly: Boolean = false) =
-        replaceChildren(LEGACY_ACCOUNT_ID, parent, rows, fetchedAt, readOnly)
-    suspend fun get(path: String): RemoteEntryRow? = get(LEGACY_ACCOUNT_ID, path)
-    suspend fun getFolderFetch(parent: String): FolderFetchRow? = getFolderFetch(LEGACY_ACCOUNT_ID, parent)
-    fun observeFolderFetch(parent: String): Flow<FolderFetchRow?> = observeFolderFetch(LEGACY_ACCOUNT_ID, parent)
 
 }

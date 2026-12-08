@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -73,21 +72,4 @@ interface TransferDao {
     @Query("UPDATE transfers SET size = :size, remote_sig = :remoteSig, updated_at = :updatedAt WHERE account_id = :accountId AND id = :id")
     suspend fun updateRemoteMetadata(accountId: AccountId, id: Long, size: Long, remoteSig: String?, updatedAt: Long)
 
-    // TODO(T-22): remove legacy single-account DAO shims when all callers pass AccountId.
-    suspend fun get(id: Long): TransferRow? = get(LEGACY_ACCOUNT_ID, id)
-    suspend fun nextQueued(): TransferRow? = nextQueued(LEGACY_ACCOUNT_ID)
-    suspend fun unfinishedManagedDownloads(): List<TransferRow> = unfinishedManagedDownloads(LEGACY_ACCOUNT_ID)
-    suspend fun updateProgress(id: Long, bytesDone: Long, updatedAt: Long) = updateProgress(LEGACY_ACCOUNT_ID, id, bytesDone, updatedAt)
-    suspend fun updateState(id: Long, state: TransferState, bytesDone: Long, error: String?, updatedAt: Long): Int =
-        updateState(LEGACY_ACCOUNT_ID, id, state, bytesDone, error, updatedAt)
-    suspend fun attachWork(id: Long, workId: String?, updatedAt: Long) = attachWork(LEGACY_ACCOUNT_ID, id, workId, updatedAt)
-    suspend fun resetManagedDownloadTarget(id: Long, localUri: String, updatedAt: Long) =
-        resetManagedDownloadTarget(LEGACY_ACCOUNT_ID, id, localUri, updatedAt)
-    suspend fun delete(id: Long) = delete(LEGACY_ACCOUNT_ID, id)
-    suspend fun clearFinished() = clearFinished(LEGACY_ACCOUNT_ID)
-    suspend fun requeueFinished(id: Long, updatedAt: Long): Int = requeueFinished(LEGACY_ACCOUNT_ID, id, updatedAt)
-    suspend fun markCancelled(id: Long, updatedAt: Long): Int = markCancelled(LEGACY_ACCOUNT_ID, id, updatedAt)
-    suspend fun requeueRunning(id: Long, updatedAt: Long): Int = requeueRunning(LEGACY_ACCOUNT_ID, id, updatedAt)
-    suspend fun updateRemoteMetadata(id: Long, size: Long, remoteSig: String?, updatedAt: Long) =
-        updateRemoteMetadata(LEGACY_ACCOUNT_ID, id, size, remoteSig, updatedAt)
 }

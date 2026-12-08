@@ -8,7 +8,7 @@ import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.settings.SettingsStore
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.AuthFailure
 import io.github.mgarmash.filex.sync.PinSpec
@@ -45,12 +45,10 @@ class SyncRunner(
     private val listener: SyncListener = SyncListener.None,
     private val remoteOverride: RemoteFs? = null,
 ) {
-    // TODO(T-22): run() will receive the worker's explicit account id; this shim is the migrated legacy account.
-    private val legacyAccountId = LEGACY_ACCOUNT_ID
     private val pinDao = database.pinDao()
 
-    suspend fun run(pinId: Long, mode: RunMode = RunMode.SCHEDULED): RunResult {
-        val pin = pinDao.get(legacyAccountId, pinId) ?: throw IllegalArgumentException("pin $pinId does not exist")
+    suspend fun run(accountId: AccountId, pinId: Long, mode: RunMode = RunMode.SCHEDULED): RunResult {
+        val pin = pinDao.get(accountId, pinId) ?: throw IllegalArgumentException("pin $pinId does not exist")
         pinDao.updateStatus(pin.accountId, pinId, PinStatus.SYNCING, null)
         return try {
             val remotePath = RemotePath.parse(pin.remotePath)

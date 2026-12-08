@@ -5,7 +5,6 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -100,18 +99,4 @@ interface PinDao {
     @Query("UPDATE pins SET has_baseline = :hasBaseline WHERE account_id = :accountId AND id = :pinId")
     suspend fun setHasBaseline(accountId: AccountId, pinId: Long, hasBaseline: Boolean)
 
-    // TODO(T-22): remove legacy single-account DAO shims when all callers pass AccountId.
-    suspend fun get(pinId: Long): PinRow? = get(LEGACY_ACCOUNT_ID, pinId)
-    fun observeById(pinId: Long): Flow<PinRow?> = observeById(LEGACY_ACCOUNT_ID, pinId)
-    suspend fun getByPath(path: String): PinRow? = getByPath(LEGACY_ACCOUNT_ID, path)
-    suspend fun findCovering(path: String): PinRow? = findCovering(LEGACY_ACCOUNT_ID, path)
-    suspend fun findInside(prefix: String): List<PinRow> = findInside(LEGACY_ACCOUNT_ID, prefix)
-    suspend fun updateStatus(pinId: Long, status: PinStatus, statusDetail: String?) = updateStatus(LEGACY_ACCOUNT_ID, pinId, status, statusDetail)
-    suspend fun updateRunResult(pinId: Long, lastSuccessAt: Long?, lastRunJson: String?) = updateRunResult(LEGACY_ACCOUNT_ID, pinId, lastSuccessAt, lastRunJson)
-    suspend fun updateSyncState(pinId: Long, cursor: String?, lastFullWalkAt: Long?, holding: Boolean, heldCount: Int) =
-        updateSyncState(LEGACY_ACCOUNT_ID, pinId, cursor, lastFullWalkAt, holding, heldCount)
-    suspend fun updateHold(pinId: Long, holding: Boolean, heldCount: Int) = updateHold(LEGACY_ACCOUNT_ID, pinId, holding, heldCount)
-    suspend fun updateLocalBytes(pinId: Long, localBytes: Long) = updateLocalBytes(LEGACY_ACCOUNT_ID, pinId, localBytes)
-    suspend fun setHasBaseline(pinId: Long, hasBaseline: Boolean) = setHasBaseline(LEGACY_ACCOUNT_ID, pinId, hasBaseline)
-    suspend fun deleteById(pinId: Long) = deleteById(LEGACY_ACCOUNT_ID, pinId)
 }

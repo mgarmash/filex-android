@@ -6,8 +6,8 @@ import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.syncstore.PinRoots
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.EntryType
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.local.JvmLocalFs
@@ -51,13 +51,11 @@ class PinRepository(
     private val clock: Clock = Clock.systemDefaultZone(),
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    // TODO(T-21): replace this single-account shim with an explicit account on every repository operation.
-    private val accountId = LEGACY_ACCOUNT_ID
     private val pinDao = database.pinDao()
     private val baselineDao = database.baselineDao()
     private val syncIssueDao = database.syncIssueDao()
 
-    suspend fun pin(entry: RemoteEntry): PinResult = withContext(workDispatcher) {
+    suspend fun pin(accountId: AccountId, entry: RemoteEntry): PinResult = withContext(workDispatcher) {
         val path = entry.path
         val isFile = entry.type == EntryType.FILE
         if (isFile && path.isRoot) {
@@ -105,7 +103,7 @@ class PinRepository(
         }
     }
 
-    suspend fun unpin(pinId: Long, discardLocalChanges: Boolean): UnpinResult = withContext(workDispatcher) {
+    suspend fun unpin(accountId: AccountId, pinId: Long, discardLocalChanges: Boolean): UnpinResult = withContext(workDispatcher) {
         val pin = pinDao.get(accountId, pinId) ?: return@withContext UnpinResult.Missing
         if (!discardLocalChanges) {
             val changes = try {
@@ -136,40 +134,40 @@ class PinRepository(
         UnpinResult.Removed
     }
 
-    fun observePins(): Flow<List<PinRow>> = pinDao.observeForAccount(accountId)
+    fun observePins(accountId: AccountId): Flow<List<PinRow>> = pinDao.observeForAccount(accountId)
 
-    fun observePin(pinId: Long): Flow<PinRow?> = pinDao.observeById(accountId, pinId)
+    fun observePin(accountId: AccountId, pinId: Long): Flow<PinRow?> = pinDao.observeById(accountId, pinId)
 
-    suspend fun exactPin(path: String): PinRow? = withContext(workDispatcher) {
+    suspend fun exactPin(accountId: AccountId, path: String): PinRow? = withContext(workDispatcher) {
         val canonical = runCatching { RemotePath.parse(path).toString() }.getOrDefault(path)
         pinDao.getByPath(accountId, canonical)
     }
 
-    suspend fun coveringPin(path: String): PinRow? = withContext(workDispatcher) {
+    suspend fun coveringPin(accountId: AccountId, path: String): PinRow? = withContext(workDispatcher) {
         val remote = runCatching { RemotePath.parse(path) }.getOrNull() ?: return@withContext null
         pinDao.findCovering(accountId, remote.toString())?.takeIf { row ->
             rowCovers(row.remotePath, row.kind, remote)
         }
     }
 
-    suspend fun localFile(path: String): File? = withContext(workDispatcher) {
+    suspend fun localFile(accountId: AccountId, path: String): File? = withContext(workDispatcher) {
         val remote = runCatching { RemotePath.parse(path) }.getOrNull() ?: return@withContext null
-        val pin = coveringPin(path) ?: return@withContext null
+        val pin = coveringPin(accountId, path) ?: return@withContext null
         val rel = relativeToPin(RemotePath.parse(pin.remotePath), pin.kind, remote) ?: return@withContext null
         val root = PinRoots.localRoot(filesDir, pin.accountId, RemotePath.parse(pin.remotePath), pin.kind == PinKind.FILE)
         val file = JvmLocalFs(root).file(rel)
         file.takeIf { it.isFile }
     }
 
-    suspend fun markQueued(pinId: Long) = withContext(workDispatcher) {
+    suspend fun markQueued(accountId: AccountId, pinId: Long) = withContext(workDispatcher) {
         pinDao.updateStatus(accountId, pinId, PinStatus.QUEUED, null)
     }
 
-    suspend fun clearHold(pinId: Long) = withContext(workDispatcher) {
+    suspend fun clearHold(accountId: AccountId, pinId: Long) = withContext(workDispatcher) {
         pinDao.updateHold(accountId, pinId, holding = false, heldCount = 0)
     }
 
-    suspend fun recomputeLocalBytes(pinId: Long): Long = withContext(workDispatcher) {
+    suspend fun recomputeLocalBytes(accountId: AccountId, pinId: Long): Long = withContext(workDispatcher) {
         val pin = pinDao.get(accountId, pinId) ?: return@withContext 0L
         val bytes = computeLocalBytes(filesDir, pin.accountId, RemotePath.parse(pin.remotePath), pin.kind == PinKind.FILE)
         pinDao.updateLocalBytes(accountId, pinId, bytes)
@@ -178,15 +176,15 @@ class PinRepository(
 
 
     /** Availability for a caller that already has the current pin snapshot. */
-    suspend fun availabilityFor(path: String, pins: List<PinRow>): Availability = withContext(workDispatcher) {
+    suspend fun availabilityFor(accountId: AccountId, path: String, pins: List<PinRow>): Availability = withContext(workDispatcher) {
         val remote = runCatching { RemotePath.parse(path) }.getOrNull() ?: return@withContext Availability.ONLINE
         computeAvailability(remote, pins)
     }
 
     /** Direct local children of a folder inside a pin, including not-yet-uploaded local files. */
-    suspend fun localChildren(path: String): List<RemoteEntry>? = withContext(workDispatcher) {
+    suspend fun localChildren(accountId: AccountId, path: String): List<RemoteEntry>? = withContext(workDispatcher) {
         val remote = runCatching { RemotePath.parse(path) }.getOrNull() ?: return@withContext null
-        val pin = coveringPin(path) ?: return@withContext null
+        val pin = coveringPin(accountId, path) ?: return@withContext null
         val pinPath = RemotePath.parse(pin.remotePath)
         val rel = relativeToPin(pinPath, pin.kind, remote) ?: return@withContext null
         if (pin.kind == PinKind.FILE) return@withContext null
@@ -207,7 +205,7 @@ class PinRepository(
         }
     }
 
-    fun availability(path: String): Flow<Availability> {
+    fun availability(accountId: AccountId, path: String): Flow<Availability> {
         val remote = runCatching { RemotePath.parse(path) }.getOrNull() ?: return flowOf(Availability.ONLINE)
         return pinDao.observeForAccount(accountId)
             .map { pins -> computeAvailability(remote, pins) }
@@ -385,7 +383,7 @@ class PinRepository(
             return path.rel.substring(pinPath.rel.length + 1)
         }
 
-        fun computeLocalBytes(filesDir: File, accountId: io.github.mgarmash.filex.model.AccountId, remotePath: RemotePath, isFile: Boolean): Long {
+        fun computeLocalBytes(filesDir: File, accountId: AccountId, remotePath: RemotePath, isFile: Boolean): Long {
             val target = PinRoots.pinnedFile(filesDir, accountId, remotePath, isFile)
             if (!target.exists()) return 0L
             if (target.isFile) return target.length()

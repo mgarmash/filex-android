@@ -1,5 +1,6 @@
 package io.github.mgarmash.filex.data.settings
 
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.ServerInfo
 
 enum class SyncInterval { M15, M30, H1, H6, MANUAL }
@@ -36,6 +37,7 @@ data class PendingAuth(
     val verifier: String,
     val serverUrl: String,
     val createdAt: Long,
+    val accountId: AccountId? = null,
 )
 
 data class UnifiedPushRegistration(

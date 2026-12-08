@@ -8,7 +8,7 @@ import io.github.mgarmash.filex.data.db.ShownNotificationDao
 import io.github.mgarmash.filex.data.db.ShownNotificationRow
 import io.github.mgarmash.filex.data.settings.NotificationCategory
 import io.github.mgarmash.filex.data.settings.SettingsStore
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
+import io.github.mgarmash.filex.model.AccountId
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -46,13 +46,10 @@ class NotificationRepository(
     private val notifStateDaoProvider: () -> NotifStateDao,
     private val shownNotificationDaoProvider: () -> ShownNotificationDao,
     private val settingsStore: SettingsStore,
-    private val apiProvider: suspend () -> FilexApi?,
+    private val apiProvider: suspend (AccountId) -> FilexApi?,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    // TODO(T-21): replace this single-account shim with per-account notification repositories.
-    private val accountId = LEGACY_ACCOUNT_ID
-
     private val pollMutex = Mutex()
     private val bellMutex = Mutex()
 
@@ -64,19 +61,19 @@ class NotificationRepository(
 
     fun observeBell(): StateFlow<BellState> = bellState
 
-    suspend fun setSignInBaseline(api: FilexApi) = withContext(workDispatcher) {
+    suspend fun setSignInBaseline(accountId: AccountId, api: FilexApi) = withContext(workDispatcher) {
         pollMutex.withLock {
-            saveBaselineLocked(api)
+            saveBaselineLocked(accountId, api)
         }
     }
 
-    suspend fun poll(): List<CategorizedNotification> = withContext(workDispatcher) {
+    suspend fun poll(accountId: AccountId): List<CategorizedNotification> = withContext(workDispatcher) {
         pollMutex.withLock {
-            val api = apiProvider() ?: return@withLock emptyList()
+            val api = apiProvider(accountId) ?: return@withLock emptyList()
             val stateDao = notifStateDaoProvider()
             val state = stateDao.get(accountId)
             if (state == null) {
-                saveBaselineLocked(api)
+                saveBaselineLocked(accountId, api)
                 return@withLock emptyList()
             }
 
@@ -108,11 +105,11 @@ class NotificationRepository(
         }
     }
 
-    suspend fun refreshBell() {
+    suspend fun refreshBell(accountId: AccountId) {
         bellMutex.withLock {
             _bellState.update { it.copy(refreshing = true, error = false) }
             try {
-                val api = apiProvider() ?: throw IOException("not signed in")
+                val api = apiProvider(accountId) ?: throw IOException("not signed in")
                 val page = api.notifications(unreadOnly = false, limit = BELL_PAGE_SIZE, offset = 0)
                 _bellState.value = BellState(
                     items = page.items.distinctBy { it.id },
@@ -129,13 +126,13 @@ class NotificationRepository(
         }
     }
 
-    suspend fun loadMoreBell() {
+    suspend fun loadMoreBell(accountId: AccountId) {
         bellMutex.withLock {
             val current = _bellState.value
             if (!current.canLoadMore) return
             _bellState.update { it.copy(loadingMore = true, error = false) }
             try {
-                val api = apiProvider() ?: throw IOException("not signed in")
+                val api = apiProvider(accountId) ?: throw IOException("not signed in")
                 val page = api.notifications(
                     unreadOnly = false,
                     limit = BELL_PAGE_SIZE,
@@ -157,8 +154,8 @@ class NotificationRepository(
         }
     }
 
-    suspend fun markRead(id: Long) = withContext(workDispatcher) {
-        val api = apiProvider() ?: return@withContext
+    suspend fun markRead(accountId: AccountId, id: Long) = withContext(workDispatcher) {
+        val api = apiProvider(accountId) ?: return@withContext
         api.markRead(id)
         val readAt = Instant.now()
         var wasUnread = false
@@ -179,8 +176,8 @@ class NotificationRepository(
         }
     }
 
-    suspend fun markAllRead() = withContext(workDispatcher) {
-        val api = apiProvider() ?: return@withContext
+    suspend fun markAllRead(accountId: AccountId) = withContext(workDispatcher) {
+        val api = apiProvider(accountId) ?: return@withContext
         api.markAllRead()
         val readAt = Instant.now()
         _bellState.update { state ->
@@ -189,9 +186,9 @@ class NotificationRepository(
         _unreadCount.value = 0
     }
 
-    suspend fun refreshUnreadCount(): Boolean {
+    suspend fun refreshUnreadCount(accountId: AccountId): Boolean {
         return try {
-            val api = apiProvider() ?: return false
+            val api = apiProvider(accountId) ?: return false
             _unreadCount.value = api.unreadCount()
             true
         } catch (error: CancellationException) {
@@ -201,7 +198,7 @@ class NotificationRepository(
         }
     }
 
-    private suspend fun saveBaselineLocked(api: FilexApi) {
+    private suspend fun saveBaselineLocked(accountId: AccountId, api: FilexApi) {
         val page = api.notifications(unreadOnly = false, limit = 1, offset = 0)
         val newest = page.items.maxOfOrNull { it.id } ?: 0L
         val current = notifStateDaoProvider().get(accountId)

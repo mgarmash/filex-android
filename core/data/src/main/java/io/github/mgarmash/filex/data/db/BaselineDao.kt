@@ -6,7 +6,6 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 
 @Dao
 abstract class BaselineDao {
@@ -52,13 +51,6 @@ abstract class BaselineDao {
     protected abstract suspend fun insertBatch(rows: List<BaselineRow>)
 
 
-    // TODO(T-22): remove legacy single-account DAO shims when all callers pass AccountId.
-    suspend fun load(pinId: Long): List<BaselineRow> = load(LEGACY_ACCOUNT_ID, pinId)
-    suspend fun replaceAll(pinId: Long, rows: List<BaselineRow>) = replaceAll(LEGACY_ACCOUNT_ID, pinId, rows)
-    suspend fun count(pinId: Long): Long = count(LEGACY_ACCOUNT_ID, pinId)
-    suspend fun loadSubtree(pinId: Long, rel: String): List<BaselineRow> = loadSubtree(LEGACY_ACCOUNT_ID, pinId, rel)
-    suspend fun rekey(fromPinId: Long, toPinId: Long, prefix: String): Int = rekey(LEGACY_ACCOUNT_ID, fromPinId, toPinId, prefix)
-    suspend fun deleteForPin(pinId: Long) = deleteForPin(LEGACY_ACCOUNT_ID, pinId)
 
     private companion object {
         const val INSERT_BATCH_SIZE = 500

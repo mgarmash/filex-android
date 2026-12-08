@@ -9,7 +9,7 @@ import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.settings.SettingsStore
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import java.io.File
@@ -23,8 +23,8 @@ import kotlinx.coroutines.withContext
 /** App-side enqueue/cancel operations implemented by the WorkManager facade in `:app`. */
 interface TransferScheduler {
     /** Returns the durable work id attached to the transfer row. */
-    fun enqueueTransfer(id: Long, wifiOnly: Boolean): String
-    fun cancelTransfer(id: Long)
+    fun enqueueTransfer(accountId: AccountId, id: Long, wifiOnly: Boolean): String
+    fun cancelTransfer(accountId: AccountId, id: Long)
     fun enqueueCacheSweep()
 }
 
@@ -40,8 +40,6 @@ class TransferRepository(
     private val scheduler: TransferScheduler,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    // TODO(T-21): replace this single-account shim with an explicit account on every mutation.
-    private val accountId = LEGACY_ACCOUNT_ID
     private val dao = db.transferDao()
     private val appContext = context.applicationContext
 
@@ -60,6 +58,7 @@ class TransferRepository(
      * OPEN, SHARE and USER downloads are stored in the managed view cache.
      */
     suspend fun enqueueDownload(
+        accountId: AccountId,
         entry: RemoteEntry,
         purpose: TransferPurpose,
         destinationUri: String? = null,
@@ -73,7 +72,7 @@ class TransferRepository(
             TransferPurpose.OPEN,
             TransferPurpose.SHARE,
             TransferPurpose.USER,
-            -> viewCacheFile(entry.path, entry.path.name).absolutePath
+            -> viewCacheFile(accountId, entry.path, entry.path.name).absolutePath
         }
         val now = clock()
         val id = dao.insert(
@@ -95,7 +94,7 @@ class TransferRepository(
                 remoteSig = remoteSignature(entry.size, entry.lastModified),
             ),
         )
-        schedule(id)
+        schedule(accountId, id)
         id
     }
 
@@ -104,6 +103,7 @@ class TransferRepository(
      * by the caller; [replacedSignature] is the listed server signature for REPLACE.
      */
     suspend fun enqueueUpload(
+        accountId: AccountId,
         dir: RemotePath,
         uri: Uri,
         displayName: String,
@@ -143,37 +143,37 @@ class TransferRepository(
                 },
             ),
         )
-        schedule(id)
+        schedule(accountId, id)
         id
     }
 
-    suspend fun cancel(id: Long) {
+    suspend fun cancel(accountId: AccountId, id: Long) {
         val now = clock()
         if (dao.markCancelled(accountId, id, now) > 0) {
-            scheduler.cancelTransfer(id)
+            scheduler.cancelTransfer(accountId, id)
         }
     }
 
-    suspend fun retry(id: Long) {
+    suspend fun retry(accountId: AccountId, id: Long) {
         val now = clock()
         if (dao.requeueFinished(accountId, id, now) > 0) {
-            schedule(id)
+            schedule(accountId, id)
         }
     }
 
-    suspend fun clearFinished() {
+    suspend fun clearFinished(accountId: AccountId) {
         dao.clearFinished(accountId)
     }
 
     /** Leaves a worker-owned RUNNING row queued when Android stops the worker for retry. */
-    suspend fun requeueRunning(id: Long) {
+    suspend fun requeueRunning(accountId: AccountId, id: Long) {
         dao.requeueRunning(accountId, id, clock())
     }
 
-    suspend fun get(id: Long): TransferRow? = dao.get(accountId, id)
+    suspend fun get(accountId: AccountId, id: Long): TransferRow? = dao.get(accountId, id)
 
-    private suspend fun schedule(id: Long) {
-        val workId = scheduler.enqueueTransfer(id, settingsStore.wifiOnly.first())
+    private suspend fun schedule(accountId: AccountId, id: Long) {
+        val workId = scheduler.enqueueTransfer(accountId, id, settingsStore.wifiOnly.first())
         dao.attachWork(accountId, id, workId, clock())
     }
 
@@ -195,7 +195,7 @@ class TransferRepository(
 
         fun remoteSignature(size: Long, lastModified: Long): String = "$size:$lastModified"
 
-        fun viewCacheFile(cacheDir: File, accountId: io.github.mgarmash.filex.model.AccountId, path: RemotePath, name: String): File {
+        fun viewCacheFile(cacheDir: File, accountId: AccountId, path: RemotePath, name: String): File {
             val digest = MessageDigest.getInstance("SHA-1")
                 .digest(path.toString().toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
@@ -216,6 +216,6 @@ class TransferRepository(
         }
     }
 
-    private fun viewCacheFile(path: RemotePath, name: String): File =
+    private fun viewCacheFile(accountId: AccountId, path: RemotePath, name: String): File =
         viewCacheFile(appContext.cacheDir, accountId, path, name)
 }
