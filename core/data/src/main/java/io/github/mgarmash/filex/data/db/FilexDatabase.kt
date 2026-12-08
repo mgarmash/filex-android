@@ -20,7 +20,7 @@ import androidx.room.TypeConverters
         ShownNotificationRow::class,
         LogEventRow::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(DbTypeConverters::class)
@@ -47,7 +47,9 @@ abstract class FilexDatabase : RoomDatabase() {
                 context.applicationContext,
                 FilexDatabase::class.java,
                 NAME,
-            ).build().also { instance = it }
+            )
+                .addMigrations(FilexMigrations.MIGRATION_1_2)
+                .build().also { instance = it }
         }
 
         internal fun closeInstance() {

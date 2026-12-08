@@ -82,6 +82,7 @@ import io.github.mgarmash.filex.ui.settings.SettingsRoute
 import io.github.mgarmash.filex.ui.share.SharesRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationSettingsRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationsRoute
+import io.github.mgarmash.filex.ui.transfers.TransfersScreen
 import kotlinx.coroutines.launch
 
 @Composable
@@ -239,7 +240,10 @@ private fun SignedInNavHost(
                     ComingSoonScreen(stringResource(R.string.nav_offline))
                 }
                 composable<Transfers> {
-                    ComingSoonScreen(stringResource(R.string.nav_transfers))
+                    TransfersScreen(
+                        repository = container.transferRepository,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 composable<More> {
                     MoreScreen(

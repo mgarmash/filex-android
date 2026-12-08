@@ -1,9 +1,12 @@
 package io.github.mgarmash.filex
 
+import android.app.Activity
+import android.app.Application.ActivityLifecycleCallbacks
 import android.content.Context
 import android.os.Build
-import androidx.work.WorkManager
+import android.os.Bundle
 import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import androidx.work.WorkQuery
 import coil3.ImageLoader
 import coil3.disk.DiskCache
@@ -12,20 +15,28 @@ import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.data.Wipe
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.logging.AppLog
-import io.github.mgarmash.filex.data.repo.DiagnosticsRepository
-import io.github.mgarmash.filex.data.repo.WorkStateSummary
 import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.BrowseRepository
+import io.github.mgarmash.filex.data.repo.DiagnosticsRepository
 import io.github.mgarmash.filex.data.repo.FilexApiFactory
 import io.github.mgarmash.filex.data.repo.NotificationRepository
+import io.github.mgarmash.filex.data.repo.RoomUploadBookmarkStore
 import io.github.mgarmash.filex.data.repo.ShareRepository
+import io.github.mgarmash.filex.data.repo.TransferRepository
+import io.github.mgarmash.filex.data.repo.WorkStateSummary
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.Notifier
+import io.github.mgarmash.filex.notify.TransferNotifier
 import io.github.mgarmash.filex.work.NotificationPollWorker
+import io.github.mgarmash.filex.work.OpenFileBus
+import io.github.mgarmash.filex.work.ServerConnectionFactory
 import io.github.mgarmash.filex.work.SyncScheduler
+import io.github.mgarmash.filex.work.TransferExecutor
+import io.github.mgarmash.filex.work.WorkManagerTransferScheduler
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +70,26 @@ class AppContainer(private val context: Context) {
             scope = applicationScope,
             debugBuild = BuildConfig.DEBUG,
         )
+    }
+    val transferNotifier: TransferNotifier by lazy { TransferNotifier(context) }
+    val openFileBus: OpenFileBus by lazy { OpenFileBus() }
+    val bookmarkStore: RoomUploadBookmarkStore by lazy { RoomUploadBookmarkStore(database.uploadBookmarkDao()) }
+    val workManagerScheduler: WorkManagerTransferScheduler by lazy { WorkManagerTransferScheduler(context) }
+
+    private val startedActivities = AtomicInteger(0)
+    val isForeground: () -> Boolean = { startedActivities.get() > 0 }
+    val activityVisibilityCallbacks = object : ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            startedActivities.incrementAndGet()
+        }
+        override fun onActivityStopped(activity: Activity) {
+            startedActivities.decrementAndGet()
+        }
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
     private val storedTokenProvider: () -> String? = {
@@ -165,6 +196,26 @@ class AppContainer(private val context: Context) {
         },
     )
 
+    val connectionFactory: ServerConnectionFactory by lazy {
+        ServerConnectionFactory(
+            settingsStore = settingsStore,
+            tokenProvider = storedTokenProvider,
+            okHttp = okHttpClient,
+            userAgent = "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
+            debugBuild = BuildConfig.DEBUG,
+            logger = { message -> appLog.d("FilexClient", message) },
+        )
+    }
+
+    val transferRepository: TransferRepository by lazy {
+        TransferRepository(
+            context = context,
+            db = database,
+            settingsStore = settingsStore,
+            scheduler = workManagerScheduler,
+        )
+    }
+
     val diagnosticsRepository = DiagnosticsRepository(
         context = context,
         databaseProvider = { database },
@@ -173,6 +224,19 @@ class AppContainer(private val context: Context) {
         appVersionName = BuildConfig.VERSION_NAME,
         appVersionCode = BuildConfig.VERSION_CODE,
         buildType = BuildConfig.BUILD_TYPE,
+    )
+
+    fun newTransferExecutor(): TransferExecutor = TransferExecutor(
+        context = context,
+        database = database,
+        connectionFactory = connectionFactory,
+        bookmarks = bookmarkStore,
+        notifier = transferNotifier,
+        localNotifier = notifier,
+        openFileBus = openFileBus,
+        onUnauthorized = accountRepository::onUnauthorizedResponse,
+        enqueueCacheSweep = workManagerScheduler::enqueueCacheSweep,
+        isForeground = isForeground,
     )
 
     private suspend fun loadWorkStateSummaries(): List<WorkStateSummary> = withContext(Dispatchers.IO) {

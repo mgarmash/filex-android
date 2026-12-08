@@ -55,7 +55,7 @@ data class Account(val userId: Long, val email: String, val username: String, va
 
 ## :core:api — `FilexClient`
 
-Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent, okHttp: OkHttpClient, debugLogging: Boolean = false, logger: (String) -> Unit = {})`. `AppContainer` does not cache a long-lived client; repositories construct clients lazily for server operations, so the diagnostics logging gate below is evaluated for each new client.
+Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent, okHttp: OkHttpClient, debugLogging: Boolean = false, logger: (String) -> Unit = {})`. `AppContainer` does not cache a long-lived client for repository operations; repositories construct clients lazily for server operations, so the diagnostics logging gate below is evaluated for each new client. The transfer `ServerConnectionFactory` may reuse its connection only while both the server URL and diagnostics logging state are unchanged; changing the setting rebuilds it for the next transfer.
 `baseUrl` is normalised: scheme required (`https://` added if missing), no
 trailing `/`, path prefix kept (a server under `/filex` works).
 
@@ -127,8 +127,9 @@ interface FilexApi {
 ```
 
 `Uploader` (in `:core:api`, `.upload`) is the high-level upload used by both
-transfers and sync: `suspend fun upload(dir, name, file: File, expect: String?, bookmarks: UploadBookmarkStore, progress): UploadResult`
-— files `< 8 MiB` (or when staged is unsupported) go multipart; larger ones go
+transfers and sync: `suspend fun upload(dir, name, source: UploadSource, localId, mtime, expect: String?, bookmarks: UploadBookmarkStore, progress): UploadResult`
+(a `File` convenience overload pins the local id to the file path) — files
+`< 8 MiB` (or when staged is unsupported) go multipart; larger ones go
 staged following filex `cliclient/staged.go`: sha-256 first, bookmark saved
 **before** the first chunk, the server's offset is the only resume point,
 5 attempts per chunk with status re-check, commit with `expect`, then poll
@@ -205,7 +206,7 @@ interface SyncListener {
 }
 ```
 
-## :core:data — Room schema v1 (`FilexDatabase`)
+## :core:data — Room schema v2 (`FilexDatabase`, migrated from v1)
 
 | Table | Columns (PK first) | Notes |
 | --- | --- | --- |
@@ -214,7 +215,7 @@ interface SyncListener {
 | `pins` | `id` PK auto, `remote_path` UNIQUE, `kind` (FILE/DIR), `created_at`, `status`, `status_detail`, `last_success_at`, `last_run_json`, `cursor`, `last_full_walk_at`, `holding`, `held_count`, `local_bytes`, `has_baseline` (false until the first baseline save) | |
 | `baseline` | (`pin_id`, `rel`) PK, `local_sig`, `remote_sig`, `is_dir` | FK pins ON DELETE CASCADE |
 | `sync_issues` | `id` PK, `pin_id` FK, `rel`, `kind` (CONFLICT_COPY/MIXED/NAME_TOO_LONG/FAILED), `detail`, `created_at` | |
-| `transfers` | `id` PK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS) | user transfers only; sync has its own progress |
+| `transfers` | `id` PK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS), `mime`, `remote_sig`, `expect` | user transfers only; sync has its own progress. `remote_sig` (`size:lastModified`) guards partial-download resume; `expect` is the conditional upload precondition |
 | `upload_bookmarks` | `key` PK, `upload_id`, `remote`, `local_path`, `size`, `mtime`, `chunk_size`, `offset`, `hash`, `created_at` | `UploadBookmarkStore` |
 | `shares_cache` | `id` PK, `token`, `url`, `remote_path`, `has_pin`, `expires_at`, `max_downloads`, `download_count`, `state`, `created_at` | refreshed from `/api/shares` |
 | `notif_state` | `id` PK = 1, `last_seen_id`, `last_poll_at` | |
@@ -232,9 +233,17 @@ ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
 `NotificationRepository`, `DiagnosticsRepository` (writes redacted text reports
 to `cacheDir/diag/`); `AppLog` (redacting logger backed by `log_events`);
-`RoomSyncStateStore`,
+`RoomSyncStateStore`, `RoomUploadBookmarkStore` (implements `UploadBookmarkStore`),
 `ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`), and
-`SyncRunner`. `SyncRunner` runs one pin with its mirror under
+`SyncRunner`.
+
+`TransferRepository` is the durable user-transfer facade: `enqueueDownload(entry, purpose, destinationUri?)`,
+`enqueueUpload(dir, uri, displayName, decision, replacedSignature?)`, `cancel(id)`,
+`retry(id)`, `observeQueue()` and `clearFinished()`. Rows are enqueued before
+WorkManager starts; upload collision choices are collected by the caller and
+stored as `expect` (`none` for keep-both, the listed `remote_sig` for replace).
+
+`SyncRunner` runs one pin with its mirror under
 `filesDir/pins/<storage>/<path>` (for a file pin, the parent directory is the
 engine root), writes `SYNCING` before the pass and the terminal `RunStatus`
 afterwards (`SUCCESS`/`IN_STEP` become `IDLE`), stores the first failure detail
@@ -300,14 +309,21 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `foregroundServiceType="dataSync"` declared on WorkManager's
   `SystemForegroundService` in the manifest with
   `FOREGROUND_SERVICE_DATA_SYNC` permission; `POST_NOTIFICATIONS` requested on
-  Android 13+ from a settings toggle or the first pin, never at launch.
-- Providers: `FileProvider` (`${applicationId}.files`; T-15 exposes
-  `cache/diag/` for exported diagnostics, and transfer/viewer tasks add
-  `pins/` or `cache/open/` only when they need them), `PinsDocumentsProvider`
-  (`${applicationId}.documents`, T-16).
+  Android 13+ when the user first starts a transfer (or from later settings/pin
+  flows), never at launch.
+- Providers: `FileProvider` (`${applicationId}.files`, paths `cache/diag/` for
+  exported diagnostics plus `pins/` and `cache/open/` for transfer/viewer files),
+  `PinsDocumentsProvider` (`${applicationId}.documents`, T-16).
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).
 - `Notifier` (`.notify`) is the single Android-notification surface for server
-  bell rows and local transfer/sync events. `NotificationRepository.poll()`
+  bell rows and local transfer/sync completion events. `NotificationRepository.poll()`
   returns categorized rows to show and `Notifier.notifyBell(rows)` posts them;
   deep links use the extras listed above and `NotificationDeepLinkRouter`.
+  `TransferNotifier` only builds the specialized foreground progress and
+  open-ready notifications needed by transfer workers.
+- Browse transfer entry points: the file details sheet wires Open and Save to
+  device (`ACTION_CREATE_DOCUMENT` + SAVE_AS), and the writable-folder FAB wires
+  multi-file `ACTION_OPEN_DOCUMENT` uploads with replace/keep-both/cancel
+  collision prompts. `ShareTargetActivity` provides the share-sheet folder
+  picker and enqueues into the chosen writable folder.

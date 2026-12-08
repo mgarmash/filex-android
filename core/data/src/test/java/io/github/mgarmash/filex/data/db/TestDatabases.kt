@@ -57,4 +57,7 @@ fun testTransfer(
     updatedAt = createdAt,
     workId = null,
     purpose = TransferPurpose.USER,
+    mime = null,
+    remoteSig = null,
+    expect = null,
 )
