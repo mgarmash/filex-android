@@ -141,6 +141,7 @@ jobs:
         shell: bash
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          PUBLISH: ${{ inputs.publish == true && 'true' || 'false' }}
         run: |
           set -euo pipefail
           awk -v version="$RELEASE_VERSION" '
@@ -149,8 +150,12 @@ jobs:
             found { print }
           ' CHANGELOG.md > release-notes.md
           if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "CHANGELOG.md has no notes section for [$RELEASE_VERSION]." >&2
-            exit 1
+            if [[ "$GITHUB_REF" == refs/tags/v* || "$PUBLISH" == "true" ]]; then
+              echo "CHANGELOG.md has no notes section for [$RELEASE_VERSION]." >&2
+              exit 1
+            fi
+            echo "No CHANGELOG.md section for [$RELEASE_VERSION]; using placeholder notes for this artifact-only dry run." >&2
+            printf 'Artifact-only signing dry run for %s. Not a release.\n' "$RELEASE_VERSION" > release-notes.md
           fi
 
       - name: Upload signed APK artifact
