@@ -58,8 +58,8 @@ class BookmarkShareNotificationDaoTest {
     @Test
     fun sharesCanBeReplacedObservedFetchedAndDeleted() = runTest {
         val dao = db.shareDao()
-        val older = ShareCacheRow(2L, "token2", "https://s/2", "a://b", false, null, null, 0, ShareCacheState.ACTIVE, 20L)
-        val newer = ShareCacheRow(1L, "token1", "https://s/1", "a://a", true, 100L, 3, 1, ShareCacheState.EXPIRED, 10L)
+        val older = ShareCacheRow(id = 2L, token = "token2", url = "https://s/2", remotePath = "a://b", hasPin = false, expiresAt = null, maxDownloads = null, downloadCount = 0, state = ShareCacheState.ACTIVE, createdAt = 20L)
+        val newer = ShareCacheRow(id = 1L, token = "token1", url = "https://s/1", remotePath = "a://a", hasPin = true, expiresAt = 100L, maxDownloads = 3, downloadCount = 1, state = ShareCacheState.EXPIRED, createdAt = 10L)
         dao.upsertAll(listOf(older, newer))
         assertEquals(2L, dao.count())
         assertEquals(newer, dao.get(1L))
@@ -86,10 +86,10 @@ class BookmarkShareNotificationDaoTest {
         assertNull(dao.get())
 
         dao.save(NotifStateRow(lastSeenId = 10L, lastPollAt = 20L))
-        assertEquals(NotifStateRow(1L, 10L, 20L), dao.get())
+        assertEquals(NotifStateRow(lastSeenId = 10L, lastPollAt = 20L), dao.get())
 
         dao.update(lastSeenId = 11L, lastPollAt = 21L)
-        assertEquals(NotifStateRow(1L, 11L, 21L), dao.get())
+        assertEquals(NotifStateRow(lastSeenId = 11L, lastPollAt = 21L), dao.get())
 
         dao.clear()
         assertNull(dao.get())
@@ -98,10 +98,10 @@ class BookmarkShareNotificationDaoTest {
     @Test
     fun shownNotificationsInsertOrIgnoreAndPruneOlderThanCutoff() = runTest {
         val dao = db.shownNotificationDao()
-        assertTrue(dao.insertIfAbsent(ShownNotificationRow(1L, 100L)) >= 0L)
-        assertEquals(-1L, dao.insertIfAbsent(ShownNotificationRow(1L, 200L)))
-        dao.insertIfAbsent(ShownNotificationRow(2L, 300L))
-        dao.insertIfAbsent(ShownNotificationRow(3L, 400L))
+        assertTrue(dao.insertIfAbsent(ShownNotificationRow(id = 1L, shownAt = 100L)) >= 0L)
+        assertEquals(-1L, dao.insertIfAbsent(ShownNotificationRow(id = 1L, shownAt = 200L)))
+        dao.insertIfAbsent(ShownNotificationRow(id = 2L, shownAt = 300L))
+        dao.insertIfAbsent(ShownNotificationRow(id = 3L, shownAt = 400L))
 
         assertTrue(dao.exists(1L))
         assertFalse(dao.exists(99L))

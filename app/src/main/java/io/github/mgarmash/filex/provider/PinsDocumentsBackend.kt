@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.mgarmash.filex.FilexApp
 import io.github.mgarmash.filex.data.db.BaselineRow
 import io.github.mgarmash.filex.data.db.PinRow
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.sync.RunMode
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -41,11 +42,11 @@ internal class ContainerPinsDocumentsBackend(context: Context) : PinsDocumentsBa
     }
 
     override fun getPin(pinId: Long): PinRow? = runBlocking {
-        container.database.pinDao().get(pinId)
+        container.database.pinDao().get(LEGACY_ACCOUNT_ID, pinId)
     }
 
     override fun loadBaseline(pinId: Long): List<BaselineRow> = runBlocking {
-        container.database.baselineDao().load(pinId)
+        container.database.baselineDao().load(LEGACY_ACCOUNT_ID, pinId)
     }
 
     override fun scheduleSyncAfterEdit(pinId: Long) {

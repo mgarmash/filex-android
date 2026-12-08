@@ -8,6 +8,7 @@ import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.AuthFailure
 import io.github.mgarmash.filex.sync.PinSpec
@@ -44,17 +45,19 @@ class SyncRunner(
     private val listener: SyncListener = SyncListener.None,
     private val remoteOverride: RemoteFs? = null,
 ) {
+    // TODO(T-22): run() will receive the worker's explicit account id; this shim is the migrated legacy account.
+    private val legacyAccountId = LEGACY_ACCOUNT_ID
     private val pinDao = database.pinDao()
 
     suspend fun run(pinId: Long, mode: RunMode = RunMode.SCHEDULED): RunResult {
-        val pin = pinDao.get(pinId) ?: throw IllegalArgumentException("pin $pinId does not exist")
-        pinDao.updateStatus(pinId, PinStatus.SYNCING, null)
+        val pin = pinDao.get(legacyAccountId, pinId) ?: throw IllegalArgumentException("pin $pinId does not exist")
+        pinDao.updateStatus(pin.accountId, pinId, PinStatus.SYNCING, null)
         return try {
             val remotePath = RemotePath.parse(pin.remotePath)
             val isFile = pin.kind == PinKind.FILE
             val engine = SyncEngine(
                 remote = remoteOverride ?: ApiRemoteFs(api, uploader, bookmarks),
-                local = JvmLocalFs(localRoot(filesDir, remotePath, isFile)),
+                local = JvmLocalFs(localRoot(filesDir, pin.accountId, remotePath, isFile)),
                 store = RoomSyncStateStore(database),
                 clock = clock,
                 zone = zone,
@@ -65,29 +68,30 @@ class SyncRunner(
                 PinSpec(id = pinId, remoteRoot = pin.remotePath, isFile = isFile),
                 mode,
             )
-            updateLocalBytesSafely(pinId, remotePath, isFile)
-            pinDao.updateStatus(pinId, pinStatusFor(result.status), statusDetail(result))
+            updateLocalBytesSafely(pin.accountId, pinId, remotePath, isFile)
+            pinDao.updateStatus(pin.accountId, pinId, pinStatusFor(result.status), statusDetail(result))
             pinDao.updateRunResult(
+                accountId = pin.accountId,
                 pinId = pinId,
                 lastSuccessAt = if (countsAsSuccessfulPass(result.status)) clock.millis() else pin.lastSuccessAt,
                 lastRunJson = runResultJson(result),
             )
             result
         } catch (error: CancellationException) {
-            updateLocalBytesSafely(pinId, RemotePath.parse(pin.remotePath), pin.kind == PinKind.FILE)
-            pinDao.updateStatus(pinId, PinStatus.ERROR, "sync cancelled")
+            updateLocalBytesSafely(pin.accountId, pinId, RemotePath.parse(pin.remotePath), pin.kind == PinKind.FILE)
+            pinDao.updateStatus(pin.accountId, pinId, PinStatus.ERROR, "sync cancelled")
             throw error
         } catch (error: Exception) {
-            updateLocalBytesSafely(pinId, RemotePath.parse(pin.remotePath), pin.kind == PinKind.FILE)
-            pinDao.updateStatus(pinId, pinStatusFor(error), error.message ?: error.javaClass.simpleName)
+            updateLocalBytesSafely(pin.accountId, pinId, RemotePath.parse(pin.remotePath), pin.kind == PinKind.FILE)
+            pinDao.updateStatus(pin.accountId, pinId, pinStatusFor(error), error.message ?: error.javaClass.simpleName)
             throw error
         }
     }
 
 
-    private suspend fun updateLocalBytesSafely(pinId: Long, remotePath: RemotePath, isFile: Boolean) {
+    private suspend fun updateLocalBytesSafely(accountId: io.github.mgarmash.filex.model.AccountId, pinId: Long, remotePath: RemotePath, isFile: Boolean) {
         runCatching {
-            pinDao.updateLocalBytes(pinId, PinRepository.computeLocalBytes(filesDir, remotePath, isFile))
+            pinDao.updateLocalBytes(accountId, pinId, PinRepository.computeLocalBytes(filesDir, accountId, remotePath, isFile))
         }
     }
 
@@ -145,8 +149,8 @@ class SyncRunner(
         private const val MAX_TRANSFERS = 4
 
         /** The local mirror root used by [JvmLocalFs], confined to `filesDir/pins`. */
-        fun localRoot(filesDir: File, remotePath: RemotePath, isFile: Boolean): File =
-            PinRoots.localRoot(filesDir, remotePath, isFile)
+        fun localRoot(filesDir: File, accountId: io.github.mgarmash.filex.model.AccountId, remotePath: RemotePath, isFile: Boolean): File =
+            PinRoots.localRoot(filesDir, accountId, remotePath, isFile)
 
     }
 }

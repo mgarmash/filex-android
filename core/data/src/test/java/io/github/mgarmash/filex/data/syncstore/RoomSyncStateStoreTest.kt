@@ -66,7 +66,7 @@ class RoomSyncStateStoreTest {
         val pinId = db.pinDao().insert(testPin("Files://docs"))
         db.baselineDao().replaceAll(
             pinId,
-            listOf(BaselineRow(pinId, "orphaned", "l", "r", isDir = false)),
+            listOf(BaselineRow(pinId = pinId, rel = "orphaned", localSig = "l", remoteSig = "r", isDir = false)),
         )
 
         assertNull(store.loadBaseline(pinId))

@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.work
 
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.TransferState
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,13 +19,13 @@ class TransferFileJanitor(
         cacheDir.walkBottomUp().forEach { file ->
             if (!file.isFile || !file.name.startsWith(".filex-part-") || file.lastModified() >= cutoff) return@forEach
             val id = file.name.removePrefix(".filex-part-").toLongOrNull()
-            val row = id?.let { database.transferDao().get(it) }
+            val row = id?.let { database.transferDao().get(LEGACY_ACCOUNT_ID, it) }
             val active = row?.state == TransferState.QUEUED || row?.state == TransferState.RUNNING
             if (!active && file.delete()) deleted++
         }
         File(cacheDir, "upload").listFiles()?.forEach { file ->
             if (!file.isFile || file.name.startsWith(".filex-part-")) return@forEach
-            val row = file.name.toLongOrNull()?.let { database.transferDao().get(it) }
+            val row = file.name.toLongOrNull()?.let { database.transferDao().get(LEGACY_ACCOUNT_ID, it) }
             val retryable = row != null && row.state != TransferState.DONE
             if (!retryable && file.delete()) deleted++
         }

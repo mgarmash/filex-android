@@ -33,10 +33,10 @@ class SyncIssueDaoTest {
     fun insertLoadObserveReplaceCountAndDeleteIssues() = runTest {
         val pinId = pins.insert(testPin("a://docs"))
         val otherPinId = pins.insert(testPin("a://other"))
-        val first = SyncIssueRow(0, pinId, "b.txt", SyncIssueKind.FAILED, "write failed", 2L)
-        val second = SyncIssueRow(0, pinId, "a.txt", SyncIssueKind.CONFLICT_COPY, "copy created", 1L)
+        val first = SyncIssueRow(id = 0, pinId = pinId, rel = "b.txt", kind = SyncIssueKind.FAILED, detail = "write failed", createdAt = 2L)
+        val second = SyncIssueRow(id = 0, pinId = pinId, rel = "a.txt", kind = SyncIssueKind.CONFLICT_COPY, detail = "copy created", createdAt = 1L)
         dao.insert(first)
-        dao.insertAll(listOf(second, SyncIssueRow(0, otherPinId, "other", SyncIssueKind.MIXED, "mixed", 3L)))
+        dao.insertAll(listOf(second, SyncIssueRow(id = 0, pinId = otherPinId, rel = "other", kind = SyncIssueKind.MIXED, detail = "mixed", createdAt = 3L)))
 
         assertEquals(2L, dao.count(pinId))
         assertEquals(listOf("a.txt", "b.txt"), dao.loadForPin(pinId).map { it.rel })
@@ -45,7 +45,7 @@ class SyncIssueDaoTest {
             cancelAndIgnoreRemainingEvents()
         }
 
-        dao.replaceForPin(pinId, listOf(SyncIssueRow(0, 999L, "new.txt", SyncIssueKind.NAME_TOO_LONG, "too long", 4L)))
+        dao.replaceForPin(pinId, listOf(SyncIssueRow(id = 0, pinId = 999L, rel = "new.txt", kind = SyncIssueKind.NAME_TOO_LONG, detail = "too long", createdAt = 4L)))
         assertEquals(listOf("new.txt"), dao.loadForPin(pinId).map { it.rel })
         assertEquals(pinId, dao.loadForPin(pinId).single().pinId)
         assertEquals(1L, dao.count(otherPinId))

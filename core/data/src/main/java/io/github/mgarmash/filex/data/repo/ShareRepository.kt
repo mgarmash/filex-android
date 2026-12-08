@@ -9,6 +9,7 @@ import io.github.mgarmash.filex.api.UnauthorizedException
 import io.github.mgarmash.filex.data.db.ShareCacheRow
 import io.github.mgarmash.filex.data.db.ShareCacheState
 import io.github.mgarmash.filex.data.db.ShareDao
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.RemotePath
 import java.io.IOException
 import java.time.Instant
@@ -61,6 +62,9 @@ class ShareRepository(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    // TODO(T-21): replace this single-account shim with an explicit account on every share operation.
+    private val accountId = LEGACY_ACCOUNT_ID
+
     suspend fun create(path: RemotePath, options: ShareLinkOptions): ShareCreateResult {
         require(options.maxDownloads == null || options.maxDownloads in 1..MAX_DOWNLOADS) {
             "maxDownloads must be empty or in 1..$MAX_DOWNLOADS"
@@ -95,7 +99,7 @@ class ShareRepository(
                 offset += page.items.size
                 if (page.items.isEmpty() || offset >= page.total || page.items.size < PAGE_SIZE) break
             }
-            shareDaoProvider().replaceAll(shares.map(::toRow))
+            shareDaoProvider().replaceAll(accountId, shares.map(::toRow))
             ShareOperationResult.Success
         } catch (error: CancellationException) {
             throw error
@@ -105,13 +109,13 @@ class ShareRepository(
     }
 
     fun observeMine(): Flow<List<ShareLink>> =
-        shareDaoProvider().observeMine().map { rows -> rows.map(::toShareLink) }
+        shareDaoProvider().observeMine(accountId).map { rows -> rows.map(::toShareLink) }
 
     suspend fun revoke(id: Long): ShareOperationResult = withContext(workDispatcher) {
         val api = apiProvider() ?: return@withContext ShareOperationResult.Failure(ShareError.OFFLINE)
         try {
             api.revokeShare(id)
-            shareDaoProvider().delete(id)
+            shareDaoProvider().delete(accountId, id)
             ShareOperationResult.Success
         } catch (error: CancellationException) {
             throw error
@@ -121,6 +125,7 @@ class ShareRepository(
     }
 
     private fun toRow(share: MyShare): ShareCacheRow = ShareCacheRow(
+        accountId = accountId,
         id = share.id,
         token = share.token,
         url = share.url,

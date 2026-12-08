@@ -37,6 +37,9 @@ class SettingsStore internal constructor(
     val serverInfo: Flow<ServerInfoSnapshot?> = dataStore.data.map { preferences ->
         preferences[SERVER_INFO]?.let(::decodeServerInfoSnapshot)
     }
+    val accountMigrationCompleted: Flow<Boolean> = dataStore.data.map { it[ACCOUNT_MIGRATION_COMPLETED] ?: false }
+    val accountMigrationCleanupDone: Flow<Boolean> = dataStore.data.map { it[ACCOUNT_MIGRATION_CLEANUP_DONE] ?: false }
+    val accountMigrationFailure: Flow<String?> = dataStore.data.map { it[ACCOUNT_MIGRATION_FAILURE] }
     val syncInterval: Flow<SyncInterval> = dataStore.data.map { preferences ->
         preferences[SYNC_INTERVAL]?.let { value ->
             runCatching { SyncInterval.valueOf(value) }.getOrNull()
@@ -109,6 +112,26 @@ class SettingsStore internal constructor(
     }
 
     suspend fun clearServerInfo() = setServerInfo(null)
+
+    suspend fun markAccountMigrationCompleted() = putOrRemove(ACCOUNT_MIGRATION_COMPLETED, true)
+
+    suspend fun markAccountMigrationCleanupDone() = putOrRemove(ACCOUNT_MIGRATION_CLEANUP_DONE, true)
+
+    suspend fun setAccountMigrationFailure(reason: String?) = putOrRemove(ACCOUNT_MIGRATION_FAILURE, reason)
+
+    suspend fun clearLegacyAccountMigrationInputs() {
+        dataStore.edit { preferences ->
+            preferences.remove(SERVER_URL)
+            preferences.remove(ACCOUNT)
+            preferences.remove(SERVER_INFO)
+            preferences.remove(UNIFIED_PUSH_ENABLED)
+            preferences.remove(UNIFIED_PUSH_DISTRIBUTOR)
+            preferences.remove(UNIFIED_PUSH_ENDPOINT_HASH)
+            preferences.remove(UNIFIED_PUSH_DEVICE_ID)
+            preferences.remove(UNIFIED_PUSH_REGISTERED_AT)
+            preferences.remove(UNIFIED_PUSH_REAUTH_REQUIRED)
+        }
+    }
 
     suspend fun setSyncInterval(value: SyncInterval) = putOrRemove(SYNC_INTERVAL, value.name)
 
@@ -208,6 +231,9 @@ class SettingsStore internal constructor(
         val SERVER_URL = stringPreferencesKey("server_url")
         val ACCOUNT = stringPreferencesKey("account")
         val SERVER_INFO = stringPreferencesKey("server_info")
+        val ACCOUNT_MIGRATION_COMPLETED = booleanPreferencesKey("account_migration_completed")
+        val ACCOUNT_MIGRATION_CLEANUP_DONE = booleanPreferencesKey("account_migration_cleanup_done")
+        val ACCOUNT_MIGRATION_FAILURE = stringPreferencesKey("account_migration_failure")
         val SYNC_INTERVAL = stringPreferencesKey("sync_interval")
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val CHARGING_ONLY = booleanPreferencesKey("charging_only")

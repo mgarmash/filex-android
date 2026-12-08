@@ -2,11 +2,22 @@ package io.github.mgarmash.filex.data.db
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.mgarmash.filex.model.EntryType
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 
 fun newTestDatabase(context: Context): FilexDatabase =
     Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java)
         .allowMainThreadQueries()
+        .addCallback(object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "INSERT INTO accounts (id, server_url, user_id, email, username, locale, display_name, server_info_json, server_info_fetched_at, created_at, last_used_at) " +
+                        "VALUES ('${LEGACY_ACCOUNT_ID.value}', '', 0, '', '', NULL, NULL, NULL, NULL, 0, 0)",
+                )
+            }
+        })
         .build()
 
 fun testPin(

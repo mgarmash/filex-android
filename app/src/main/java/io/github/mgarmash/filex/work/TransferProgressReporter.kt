@@ -19,7 +19,7 @@ class TransferProgressReporter(
         if (!force && bytes == lastBytes) return
         val now = clock()
         if (force || now - lastDbAt >= DB_PROGRESS_INTERVAL_MS) {
-            dao.updateProgress(transferId, bytes, now)
+            dao.updateProgress(row.accountId, transferId, bytes, now)
             lastDbAt = now
         }
         if (force || now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS) {

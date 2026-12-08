@@ -7,6 +7,7 @@ import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.PinDao
 import io.github.mgarmash.filex.data.db.SyncIssueDao
 import io.github.mgarmash.filex.data.db.SyncIssueRow
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.sync.PinSyncState
 import io.github.mgarmash.filex.sync.SyncIssue
 import io.github.mgarmash.filex.sync.SyncStateStore
@@ -20,17 +21,22 @@ class RoomSyncStateStore(
     private val baselineDao: BaselineDao = database.baselineDao(),
     private val syncIssueDao: SyncIssueDao = database.syncIssueDao(),
 ) : SyncStateStore {
+    // TODO(T-22): SyncStateStore will carry the account explicitly; this shim is always the migrated legacy account.
+    private val legacyAccountId = LEGACY_ACCOUNT_ID
+
     override suspend fun loadBaseline(pinId: Long): Baseline? {
-        val pin = pinDao.get(pinId) ?: return null
+        val pin = pinDao.get(legacyAccountId, pinId) ?: return null
         if (!pin.hasBaseline) return null
-        return baselineDao.load(pinId).associate { row ->
+        return baselineDao.load(pin.accountId, pinId).associate { row ->
             row.rel to BaselineEntry(local = row.localSig, remote = row.remoteSig, isDir = row.isDir)
         }
     }
 
     override suspend fun saveBaseline(pinId: Long, baseline: Baseline) {
+        val pin = pinDao.get(legacyAccountId, pinId) ?: throw IllegalArgumentException("pin $pinId does not exist")
         val baselineRows = baseline.toSortedMap().map { (rel, entry) ->
             BaselineRow(
+                accountId = pin.accountId,
                 pinId = pinId,
                 rel = rel,
                 localSig = entry.local,
@@ -39,13 +45,13 @@ class RoomSyncStateStore(
             )
         }
         database.withTransaction {
-            baselineDao.replaceAll(pinId, baselineRows)
-            pinDao.setHasBaseline(pinId, true)
+            baselineDao.replaceAll(pin.accountId, pinId, baselineRows)
+            pinDao.setHasBaseline(pin.accountId, pinId, true)
         }
     }
 
     override suspend fun loadPinState(pinId: Long): PinSyncState {
-        val pin = pinDao.get(pinId) ?: return PinSyncState()
+        val pin = pinDao.get(legacyAccountId, pinId) ?: return PinSyncState()
         return PinSyncState(
             cursor = pin.cursor,
             lastFullWalkAt = pin.lastFullWalkAt ?: 0L,
@@ -55,7 +61,9 @@ class RoomSyncStateStore(
     }
 
     override suspend fun savePinState(pinId: Long, state: PinSyncState) {
+        val pin = pinDao.get(legacyAccountId, pinId) ?: throw IllegalArgumentException("pin $pinId does not exist")
         pinDao.updateSyncState(
+            accountId = pin.accountId,
             pinId = pinId,
             cursor = state.cursor,
             lastFullWalkAt = state.lastFullWalkAt,
@@ -65,10 +73,13 @@ class RoomSyncStateStore(
     }
 
     override suspend fun replaceIssues(pinId: Long, issues: List<SyncIssue>) {
+        val pin = pinDao.get(legacyAccountId, pinId) ?: throw IllegalArgumentException("pin $pinId does not exist")
         syncIssueDao.replaceForPin(
+            pin.accountId,
             pinId,
             issues.map { issue ->
                 SyncIssueRow(
+                    accountId = pin.accountId,
                     pinId = pinId,
                     rel = issue.rel,
                     kind = issue.kind,

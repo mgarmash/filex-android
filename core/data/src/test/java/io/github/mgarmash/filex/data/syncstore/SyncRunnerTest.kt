@@ -91,7 +91,7 @@ class SyncRunnerTest {
         db.pinDao().setHasBaseline(pinId, true)
         db.baselineDao().replaceAll(
             pinId,
-            listOf(io.github.mgarmash.filex.data.db.BaselineRow(pinId, "kept.txt", "4:1", "4:1", isDir = false)),
+            listOf(io.github.mgarmash.filex.data.db.BaselineRow(pinId = pinId, rel = "kept.txt", localSig = "4:1", remoteSig = "4:1", isDir = false)),
         )
         val runner = newRunner(filesDir, this)
 
