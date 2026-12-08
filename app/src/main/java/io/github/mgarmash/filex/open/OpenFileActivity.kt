@@ -1,7 +1,6 @@
 package io.github.mgarmash.filex.open
 
 import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -19,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.ui.theme.FilexTheme
+import io.github.mgarmash.filex.work.OpenFileAction
 import io.github.mgarmash.filex.work.OpenFileRequest
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -44,22 +44,19 @@ class OpenFileActivity : ComponentActivity() {
         }
 
         val resolved = OpenFileMimeTypes.resolve(request.mimeType, request.file.name)
+        if (request.action == OpenFileAction.SHARE) {
+            share(request.file, resolved.value)
+            return
+        }
+        val edit = request.action == OpenFileAction.EDIT
         val open = try {
-            OpenFileIntents.viewIntent(this, request.file, resolved.value, request.edit)
+            OpenFileIntents.viewIntent(this, request.file, resolved.value, edit)
         } catch (_: IllegalArgumentException) {
             finish()
             return
         }
         val hasHandler = packageManager.queryIntentActivities(open, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
-        val launch = if (hasHandler) {
-            Intent.createChooser(open, null).apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                if (request.edit) addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                clipData = open.clipData
-            }
-        } else {
-            open
-        }
+        val launch = if (hasHandler) OpenFileIntents.chooser(open, null) else open
         try {
             startActivity(launch)
             finish()
@@ -91,16 +88,16 @@ class OpenFileActivity : ComponentActivity() {
 
     private fun share(failure: OpenFailure) {
         val mimeType = failure.mimeType ?: OpenFileMimeTypes.resolve(failure.request.mimeType, failure.request.file.name).value
-        val share = OpenFileIntents.shareIntent(this, failure.request.file, mimeType)
-        val chooser = Intent.createChooser(share, getString(R.string.share)).apply {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            clipData = share.clipData
-        }
+        share(failure.request.file, mimeType)
+    }
+
+    private fun share(file: File, mimeType: String) {
+        val share = OpenFileIntents.shareIntent(this, file, mimeType)
         try {
-            startActivity(chooser)
+            startActivity(OpenFileIntents.chooser(share, getString(R.string.share_file_chooser_title)))
             finish()
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.action_failed, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.share_error, Toast.LENGTH_LONG).show()
         }
     }
 

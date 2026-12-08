@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.open
 
 import android.content.Context
 import android.content.Intent
+import io.github.mgarmash.filex.work.OpenFileAction
 import io.github.mgarmash.filex.work.OpenFileRequest
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -57,12 +58,18 @@ class OpenFileIntentsTest {
         assertEquals(stream, share.clipData?.getItemAt(0)?.uri)
         assertNotEquals(0, share.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
         assertEquals(0, share.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+
+        val chooser = OpenFileIntents.chooser(share, "Share file")
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        assertEquals(stream, chooser.clipData?.getItemAt(0)?.uri)
+        assertNotEquals(0, chooser.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        assertEquals(0, chooser.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }
 
     @Test
     fun internalActivityIntentRoundTripsTheOpenRequest() {
         val file = cacheFile("photo.webp")
-        val request = OpenFileRequest(file, "image/webp", edit = true)
+        val request = OpenFileRequest(file, "image/webp", OpenFileAction.EDIT)
 
         val intent = OpenFileIntents.activityIntent(context, request)
         val restored = OpenFileIntents.requestFrom(intent)
@@ -70,7 +77,11 @@ class OpenFileIntentsTest {
         assertEquals(OpenFileActivity::class.java.name, intent.component?.className)
         assertEquals(file.absolutePath, restored?.file?.absolutePath)
         assertEquals("image/webp", restored?.mimeType)
-        assertTrue(restored?.edit == true)
+        assertEquals(OpenFileAction.EDIT, restored?.action)
+
+        val shareRequest = OpenFileRequest(file, "image/webp", OpenFileAction.SHARE)
+        val restoredShare = OpenFileIntents.requestFrom(OpenFileIntents.activityIntent(context, shareRequest))
+        assertEquals(OpenFileAction.SHARE, restoredShare?.action)
     }
 
     private fun cacheFile(name: String): File =

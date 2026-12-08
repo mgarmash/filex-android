@@ -17,6 +17,7 @@ import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.TransferDirection
 import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.open.OpenFileIntents
+import io.github.mgarmash.filex.work.OpenFileAction
 import io.github.mgarmash.filex.work.OpenFileRequest
 import io.github.mgarmash.filex.work.TransferCancelReceiver
 import java.io.File
@@ -90,21 +91,38 @@ class TransferNotifier(
 
     @SuppressLint("MissingPermission")
     fun showOpenReady(row: TransferRow, file: File, mimeType: String?) {
+        showActionReady(row, file, mimeType, OpenFileAction.VIEW, R.string.tap_to_open)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showShareReady(row: TransferRow, file: File, mimeType: String?) {
+        showActionReady(row, file, mimeType, OpenFileAction.SHARE, R.string.tap_to_share)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun showActionReady(
+        row: TransferRow,
+        file: File,
+        mimeType: String?,
+        action: OpenFileAction,
+        textRes: Int,
+    ) {
         if (!canPostNotifications()) return
-        val open = OpenFileIntents.activityIntent(context, OpenFileRequest(file, mimeType))
+        val open = OpenFileIntents.activityIntent(context, OpenFileRequest(file, mimeType, action))
         val pending = PendingIntent.getActivity(
             context,
             (row.id xor OPEN_REQUEST_OFFSET).toInt(),
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val builder = NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
+        val notification = NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(row.displayName)
-            .setContentText(context.getString(R.string.tap_to_open))
+            .setContentText(context.getString(textRes))
             .setAutoCancel(true)
             .setContentIntent(pending)
-        runCatching { manager.notify(finishedNotificationId(row.id), builder.build()) }
+            .build()
+        runCatching { manager.notify(finishedNotificationId(row.id), notification) }
     }
 
     private fun canPostNotifications(): Boolean =

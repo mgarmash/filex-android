@@ -11,12 +11,15 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import coil3.ImageLoader
 import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.ui.theme.FilexTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,6 +62,7 @@ class FolderBrowseContentTest {
                         imageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
                         onRefresh = {},
                         onOpenFolder = {},
+                        onOpenFile = {},
                         onShowDetails = {},
                     )
                 }
@@ -79,6 +83,50 @@ class FolderBrowseContentTest {
         val alphaAfter = topOf("Files://docs/alpha.txt")
         val zetaAfter = topOf("Files://docs/zeta.txt")
         assertTrue(zetaAfter < alphaAfter)
+    }
+
+    @Test
+    fun fileTapOpensAndLongPressOrOverflowShowsDetails() {
+        val file = entry("report.pdf", size = 10L, modified = 300L)
+        var opened: RemoteEntry? = null
+        var details: RemoteEntry? = null
+
+        composeRule.setContent {
+            FilexTheme {
+                FolderBrowseContent(
+                    state = BrowseUiState(
+                        entries = listOf(file),
+                        fetchedAt = 1_000L,
+                        loaded = true,
+                    ),
+                    serverBaseUrl = null,
+                    imageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
+                    onRefresh = {},
+                    onOpenFolder = {},
+                    onOpenFile = { opened = it },
+                    onShowDetails = { details = it },
+                )
+            }
+        }
+
+        val row = composeRule.onNodeWithTag("browse-row-${file.path}")
+        row.performClick()
+        composeRule.waitForIdle()
+        assertEquals(file, opened)
+        assertNull(details)
+
+        row.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(file, details)
+
+        details = null
+        composeRule.onNodeWithTag("entry-details-${file.path}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(file, details)
     }
 
     private fun entry(name: String, size: Long, modified: Long): RemoteEntry = RemoteEntry(

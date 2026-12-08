@@ -5,10 +5,12 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
+enum class OpenFileAction { VIEW, EDIT, SHARE }
+
 data class OpenFileRequest(
     val file: File,
     val mimeType: String?,
-    val edit: Boolean = false,
+    val action: OpenFileAction = OpenFileAction.VIEW,
 )
 
 /** In-process signal used when an OPEN transfer finishes while the app is in the foreground. */

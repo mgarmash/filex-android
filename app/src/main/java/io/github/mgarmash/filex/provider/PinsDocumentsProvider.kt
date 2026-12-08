@@ -9,10 +9,10 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsProvider
-import android.webkit.MimeTypeMap
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
+import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.model.RemotePath
 import java.io.File
 import java.io.FileNotFoundException
@@ -387,9 +387,7 @@ open class PinsDocumentsProvider : DocumentsProvider() {
 
     private fun mimeType(displayName: String, directory: Boolean): String {
         if (directory) return DocumentsContract.Document.MIME_TYPE_DIR
-        val extension = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        if (extension.isEmpty()) return "application/octet-stream"
-        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+        return OpenFileMimeTypes.resolve(null, displayName).value
     }
 
     private fun MatrixCursor.addDocumentRow(

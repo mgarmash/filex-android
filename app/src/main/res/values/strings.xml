@@ -99,6 +99,8 @@
     <string name="node_id_label">Server node id</string>
     <string name="actions_label">Actions</string>
     <string name="open">Open</string>
+    <string name="open_in_another_app">Open in another app</string>
+    <string name="share_file">Share…</string>
     <string name="save_to_device">Save to device</string>
     <string name="pin">Pin</string>
     <string name="share_link">Share link</string>
@@ -305,6 +307,8 @@
     <string name="download_finished">Download finished</string>
     <string name="upload_finished">Upload finished</string>
     <string name="tap_to_open">Tap to open</string>
+    <string name="tap_to_share">Tap to share</string>
+    <string name="share_file_chooser_title">Share file</string>
     <string name="no_app_can_open">No app can open this file</string>
     <string name="state_queued">Queued</string>
     <string name="state_running">Running</string>
@@ -325,6 +329,8 @@
     <string name="uploads_enqueued">Uploads added to the queue</string>
     <string name="transfer_speed">%1$s/s</string>
     <string name="open_error">No app can open this file</string>
+    <string name="share_error">No app can share this file</string>
+
     <string name="close">Close</string>
     <string name="open_failed_title_format">Could not open %1$s</string>
     <string name="open_file_missing">The cached copy was removed before it could be opened. Go back and open the file again to download a fresh copy.</string>

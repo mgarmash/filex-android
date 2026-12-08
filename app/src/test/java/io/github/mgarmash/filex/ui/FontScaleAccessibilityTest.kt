@@ -72,6 +72,7 @@ class FontScaleAccessibilityTest {
                         imageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
                         onRefresh = {},
                         onOpenFolder = {},
+                        onOpenFile = {},
                         onShowDetails = {},
                         modifier = Modifier.fillMaxSize(),
                     )

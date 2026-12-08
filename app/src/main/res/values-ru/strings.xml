@@ -101,6 +101,8 @@
     <string name="node_id_label">ID узла на сервере</string>
     <string name="actions_label">Действия</string>
     <string name="open">Открыть</string>
+    <string name="open_in_another_app">Открыть в другом приложении</string>
+    <string name="share_file">Поделиться…</string>
     <string name="save_to_device">Сохранить на устройство</string>
     <string name="pin">Закрепить</string>
     <string name="share_link">Ссылка доступа</string>
@@ -315,6 +317,8 @@
     <string name="download_finished">Загрузка завершена</string>
     <string name="upload_finished">Отправка завершена</string>
     <string name="tap_to_open">Нажмите, чтобы открыть</string>
+    <string name="tap_to_share">Нажмите, чтобы поделиться</string>
+    <string name="share_file_chooser_title">Поделиться файлом</string>
     <string name="no_app_can_open">Нет приложения для открытия файла</string>
     <string name="state_queued">В очереди</string>
     <string name="state_running">Выполняется</string>
@@ -335,6 +339,8 @@
     <string name="uploads_enqueued">Отправки добавлены в очередь</string>
     <string name="transfer_speed">%1$s/с</string>
     <string name="open_error">Нет приложения для открытия файла</string>
+    <string name="share_error">Нет приложения для отправки файла</string>
+
     <string name="close">Закрыть</string>
     <string name="open_failed_title_format">Не удалось открыть %1$s</string>
     <string name="open_file_missing">Кэшированная копия была удалена до открытия. Вернитесь и откройте файл ещё раз, чтобы скачать новую копию.</string>

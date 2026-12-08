@@ -19,6 +19,8 @@ import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.TransferNotifier
 import java.io.File
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -30,7 +32,6 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -96,6 +97,23 @@ class TransferWorkerTest {
     }
 
     @Test
+    fun shareDownloadEmitsShareRequestWhenForeground() = runTest {
+        fakeServer.fileBytes = byteArrayOf(1, 2, 3, 4, 5)
+        val destination = File(context.cacheDir, "worker-test-share-${System.nanoTime()}/file.bin")
+        val id = insertDownload(destination, TransferPurpose.SHARE)
+        val bus = OpenFileBus()
+        val requestJob = async { bus.requests.first() }
+
+        val result = worker(id, newExecutor(openFileBus = bus, isForeground = { true })).doWork()
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        val request = requestJob.await()
+        assertEquals(OpenFileAction.SHARE, request.action)
+        assertEquals(destination.absolutePath, request.file.absolutePath)
+        assertEquals("application/octet-stream", request.mimeType)
+    }
+
+    @Test
     fun uploadMultipartCompletesAndDeletesNoBookmarkBecauseNoneIsNeeded() = runTest {
         val source = File(context.cacheDir, "multipart-${System.nanoTime()}.bin")
         source.writeBytes(byteArrayOf(9, 8, 7))
@@ -157,7 +175,10 @@ class TransferWorkerTest {
         assertTrue(unauthorizedReported)
     }
 
-    private suspend fun insertDownload(destination: File): Long = db.transferDao().insert(
+    private suspend fun insertDownload(
+        destination: File,
+        purpose: TransferPurpose = TransferPurpose.USER,
+    ): Long = db.transferDao().insert(
         TransferRow(
             direction = TransferDirection.DOWN,
             remotePath = "Files://docs/file.bin",
@@ -170,7 +191,7 @@ class TransferWorkerTest {
             createdAt = 1,
             updatedAt = 1,
             workId = null,
-            purpose = TransferPurpose.USER,
+            purpose = purpose,
             mime = "application/octet-stream",
             remoteSig = "5:20",
         ),
@@ -195,7 +216,11 @@ class TransferWorkerTest {
         ),
     )
 
-    private fun newExecutor(bookmarks: UploadBookmarkStore = RoomUploadBookmarkStore(db.uploadBookmarkDao())): TransferExecutor {
+    private fun newExecutor(
+        bookmarks: UploadBookmarkStore = RoomUploadBookmarkStore(db.uploadBookmarkDao()),
+        openFileBus: OpenFileBus = OpenFileBus(),
+        isForeground: () -> Boolean = { false },
+    ): TransferExecutor {
         val api = FilexClient(
             FilexClient.Config(
                 baseUrl = fakeServer.url(),
@@ -219,9 +244,10 @@ class TransferWorkerTest {
             bookmarks = bookmarks,
             notifier = TransferNotifier(context),
             localNotifier = FilexNotifier(context, notificationsEnabled = { false }),
-            openFileBus = OpenFileBus(),
+            openFileBus = openFileBus,
             onUnauthorized = { unauthorizedReported = true },
             enqueueCacheSweep = {},
+            isForeground = isForeground,
         )
     }
 

@@ -82,4 +82,52 @@ class OpenFileMimeTypesTest {
         assertEquals(OpenFileMimeTypes.GENERIC_BINARY, resolved.value)
         assertEquals(MimeTypeSource.FALLBACK, resolved.source)
     }
+    @Test
+    fun lowConfidenceServerTypesUseTheExtensionWhenAvailable() {
+        assertEquals(
+            "text/x-kotlin",
+            OpenFileMimeTypes.resolve("text/plain", "main.kt").value,
+        )
+        assertEquals(
+            "application/epub+zip",
+            OpenFileMimeTypes.resolve("application/zip", "book.epub").value,
+        )
+    }
+
+    @Test
+    fun familiesCoverTheBrowseIconTypes() {
+        val expected = mapOf(
+            "photo.jpg" to FileTypeFamily.IMAGE,
+            "video.mp4" to FileTypeFamily.VIDEO,
+            "song.flac" to FileTypeFamily.AUDIO,
+            "report.pdf" to FileTypeFamily.PDF,
+            "notes.docx" to FileTypeFamily.TEXT_DOCUMENT,
+            "table.xlsx" to FileTypeFamily.SPREADSHEET,
+            "slides.pptx" to FileTypeFamily.PRESENTATION,
+            "archive.7z" to FileTypeFamily.ARCHIVE,
+            "main.kt" to FileTypeFamily.CODE,
+            "app.apk" to FileTypeFamily.APK,
+            "README" to FileTypeFamily.UNKNOWN,
+        )
+
+        for ((name, family) in expected) {
+            assertEquals(name, family, OpenFileMimeTypes.family(name, null))
+        }
+    }
+
+    @Test
+    fun lowConfidenceContainerTypesDoNotHideDocumentFamilies() {
+        assertEquals(
+            FileTypeFamily.TEXT_DOCUMENT,
+            OpenFileMimeTypes.family("book.epub", "application/zip"),
+        )
+        assertEquals(
+            FileTypeFamily.SPREADSHEET,
+            OpenFileMimeTypes.family("table.csv", "text/plain"),
+        )
+        assertEquals(
+            FileTypeFamily.CODE,
+            OpenFileMimeTypes.family("script.sh", "text/plain"),
+        )
+    }
 }
