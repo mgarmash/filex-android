@@ -204,6 +204,7 @@ class AppContainer(private val context: Context) {
         connectionFactory = connectionFactory,
         bookmarks = bookmarkStore,
         notifier = transferNotifier,
+        localNotifier = notifier,
         openFileBus = openFileBus,
         onUnauthorized = accountRepository::onUnauthorizedResponse,
         enqueueCacheSweep = workManagerScheduler::enqueueCacheSweep,

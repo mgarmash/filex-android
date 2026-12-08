@@ -15,6 +15,7 @@ import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.repo.RoomUploadBookmarkStore
+import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.TransferNotifier
 import java.io.File
 import kotlinx.coroutines.Job
@@ -217,6 +218,7 @@ class TransferWorkerTest {
             },
             bookmarks = bookmarks,
             notifier = TransferNotifier(context),
+            localNotifier = FilexNotifier(context, notificationsEnabled = { false }),
             openFileBus = OpenFileBus(),
             onUnauthorized = { unauthorizedReported = true },
             enqueueCacheSweep = {},

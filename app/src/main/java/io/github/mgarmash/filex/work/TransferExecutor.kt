@@ -5,8 +5,11 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import androidx.work.ForegroundInfo
 import androidx.work.ListenableWorker
+import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.api.FilexApi
 import io.github.mgarmash.filex.api.FilexApiException
+import io.github.mgarmash.filex.api.NotificationTarget
+import io.github.mgarmash.filex.api.NotificationTargetKind
 import io.github.mgarmash.filex.api.PreconditionFailedException
 import io.github.mgarmash.filex.api.UnauthorizedException
 import io.github.mgarmash.filex.api.upload.Uploader
@@ -19,6 +22,7 @@ import io.github.mgarmash.filex.data.repo.TransferRepository
 import io.github.mgarmash.filex.api.upload.UploadBookmarkStore
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.notify.Notifier
 import io.github.mgarmash.filex.notify.TransferNotifier
 import java.io.File
 import java.io.FileOutputStream
@@ -43,6 +47,7 @@ class TransferExecutor(
     private val connectionFactory: ServerConnectionProvider,
     private val bookmarks: UploadBookmarkStore,
     private val notifier: TransferNotifier,
+    private val localNotifier: Notifier,
     private val openFileBus: OpenFileBus,
     private val onUnauthorized: () -> Unit,
     private val enqueueCacheSweep: () -> Unit,
@@ -286,7 +291,24 @@ class TransferExecutor(
                 return
             }
         }
-        notifier.showFinished(row)
+        localNotifier.notifyTransferFinished(
+            transferId = row.id,
+            title = row.displayName,
+            body = context.getString(
+                if (row.direction == TransferDirection.UP) R.string.upload_finished else R.string.download_finished,
+            ),
+            target = notificationTarget(row),
+        )
+    }
+
+    private fun notificationTarget(row: TransferRow): NotificationTarget? {
+        val remote = runCatching { RemotePath.parse(row.remotePath) }.getOrNull() ?: return null
+        return NotificationTarget(
+            kind = NotificationTargetKind.FILE,
+            storage = remote.storage,
+            path = remote.rel,
+            id = null,
+        )
     }
 
     private suspend fun fail(row: TransferRow, message: String) {
@@ -295,7 +317,12 @@ class TransferExecutor(
         val finished = row.copy(state = TransferState.FAILED, bytesDone = bytesDone, error = message, updatedAt = clock())
         dao.updateState(row.id, TransferState.FAILED, bytesDone, message, finished.updatedAt)
         notifier.cancelProgress(row.id)
-        notifier.showFinished(finished)
+        localNotifier.notifyTransferFailed(
+            transferId = row.id,
+            title = row.displayName,
+            body = message,
+            target = notificationTarget(row),
+        )
     }
 
     private suspend fun requeue(row: TransferRow) {

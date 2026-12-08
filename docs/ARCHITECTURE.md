@@ -311,9 +311,11 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).
 - `Notifier` (`.notify`) is the single Android-notification surface for server
-  bell rows and local transfer/sync events. `NotificationRepository.poll()`
+  bell rows and local transfer/sync completion events. `NotificationRepository.poll()`
   returns categorized rows to show and `Notifier.notifyBell(rows)` posts them;
   deep links use the extras listed above and `NotificationDeepLinkRouter`.
+  `TransferNotifier` only builds the specialized foreground progress and
+  open-ready notifications needed by transfer workers.
 - Browse transfer entry points: the file details sheet wires Open and Save to
   device (`ACTION_CREATE_DOCUMENT` + SAVE_AS), and the writable-folder FAB wires
   multi-file `ACTION_OPEN_DOCUMENT` uploads with replace/keep-both/cancel
