@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class SettingsUiState(
@@ -56,6 +58,8 @@ class SettingsViewModel(
     private val _uiState = MutableStateFlow(SettingsUiState(debugBuild = debugBuild))
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
+    private val syncRescheduleMutex = Mutex()
+
     private val _events = MutableSharedFlow<SettingsEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<SettingsEvent> = _events.asSharedFlow()
 
@@ -71,32 +75,40 @@ class SettingsViewModel(
     }
 
     fun setSyncInterval(value: SyncInterval) {
-        viewModelScope.launch {
-            settingsStore.setSyncInterval(value)
-            rescheduleSync()
-        }
+        viewModelScope.launch { applySyncInterval(value) }
+    }
+
+    internal suspend fun applySyncInterval(value: SyncInterval) {
+        settingsStore.setSyncInterval(value)
+        rescheduleSync()
     }
 
     fun setWifiOnly(value: Boolean) {
-        viewModelScope.launch {
-            settingsStore.setWifiOnly(value)
-            rescheduleSync()
-        }
+        viewModelScope.launch { applyWifiOnly(value) }
+    }
+
+    internal suspend fun applyWifiOnly(value: Boolean) {
+        settingsStore.setWifiOnly(value)
+        rescheduleSync()
     }
 
     fun setChargingOnly(value: Boolean) {
-        viewModelScope.launch {
-            settingsStore.setChargingOnly(value)
-            rescheduleSync()
-        }
+        viewModelScope.launch { applyChargingOnly(value) }
+    }
+
+    internal suspend fun applyChargingOnly(value: Boolean) {
+        settingsStore.setChargingOnly(value)
+        rescheduleSync()
     }
 
     fun setTransfers(value: Int) {
         if (value !in 1..4) return
-        viewModelScope.launch {
-            settingsStore.setTransfers(value)
-            rescheduleSync()
-        }
+        viewModelScope.launch { applyTransfers(value) }
+    }
+
+    internal suspend fun applyTransfers(value: Int) {
+        settingsStore.setTransfers(value)
+        rescheduleSync()
     }
 
     fun setViewCacheLimitBytes(value: Long) {
@@ -165,11 +177,13 @@ class SettingsViewModel(
     }
 
     private suspend fun rescheduleSync() {
-        syncScheduler.reschedule(
-            interval = settingsStore.syncInterval.first(),
-            wifiOnly = settingsStore.wifiOnly.first(),
-            chargingOnly = settingsStore.chargingOnly.first(),
-        )
+        syncRescheduleMutex.withLock {
+            syncScheduler.reschedule(
+                interval = settingsStore.syncInterval.first(),
+                wifiOnly = settingsStore.wifiOnly.first(),
+                chargingOnly = settingsStore.chargingOnly.first(),
+            )
+        }
     }
 
     private fun directorySize(directory: File): Long {
