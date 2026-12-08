@@ -95,6 +95,7 @@ fun SharesRoute(
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val shareLinkLabel = stringResource(R.string.share_link)
     val uriHandler = LocalUriHandler.current
     val snackbarHostState = remember { SnackbarHostState() }
     var revokeCandidate by remember { mutableStateOf<ShareLink?>(null) }
@@ -135,7 +136,7 @@ fun SharesRoute(
             onCopy = { share ->
                 copyShareText(
                     context = context,
-                    label = context.getString(R.string.share_link),
+                    label = shareLinkLabel,
                     text = share.url,
                     sensitive = false,
                 )
@@ -144,7 +145,7 @@ fun SharesRoute(
                 sendShareText(
                     context = context,
                     text = share.url,
-                    chooserTitle = context.getString(R.string.share_link),
+                    chooserTitle = shareLinkLabel,
                 )
             },
             onOpen = { share -> uriHandler.openUri(share.url) },
@@ -627,6 +628,7 @@ fun CreatedShareSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val shareLinkLabel = stringResource(R.string.share_link)
     val uriHandler = LocalUriHandler.current
     var includePin by remember { mutableStateOf(false) }
     val pin = share.passwordPin?.takeUnless { it.isEmpty() }
@@ -710,7 +712,7 @@ fun CreatedShareSheet(
                     onClick = {
                         copyShareText(
                             context = context,
-                            label = context.getString(R.string.share_link),
+                            label = shareLinkLabel,
                             text = shareText,
                             sensitive = includePin && pin != null,
                         )
@@ -726,7 +728,7 @@ fun CreatedShareSheet(
                         sendShareText(
                             context = context,
                             text = shareText,
-                            chooserTitle = context.getString(R.string.share_link),
+                            chooserTitle = shareLinkLabel,
                         )
                     },
                     modifier = Modifier
