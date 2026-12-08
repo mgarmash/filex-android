@@ -5,16 +5,25 @@ object Redactor {
     private const val REDACTED = "██"
 
     private val bearerToken = Regex(
-        """(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}""",
+        """(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+""",
     )
     private val sixtyFourHexToken = Regex(
         """(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])""",
     )
     private val sensitiveAssignment = Regex(
-        """(?i)\b((?:pin|code|token|verifier|password|session)\s*=)[^\s&]+""",
+        """(?i)\b((?:password_pin|pin|code|token|verifier|password|session|totp|ticket)\s*=)[^\s&]+""",
     )
     private val sensitiveJsonField = Regex(
-        """(?i)("(?:pin|code|token|verifier|password|session|authorization|secret|auth)"\s*:\s*")(?:\\.|[^"\\])*(")""",
+        """(?i)("(?:password_pin|pin|code|token|verifier|password|session|totp|ticket|authorization|secret|auth|p256dh)"\s*:\s*")(?:\\.|[^"\\])*(")""",
+    )
+    private val publicShareToken = Regex(
+        """(?i)(/(?:api/public/)?s/)[A-Za-z0-9._~%-]+""",
+    )
+    private val urlUserInfo = Regex(
+        """(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@]+@""",
+    )
+    private val emailAddress = Regex(
+        """\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b""",
     )
     private val authorizationHeader = Regex(
         """(?i)\b(authorization\s*:\s*)[^\r\n]+""",
@@ -32,6 +41,9 @@ object Redactor {
             match.groupValues[1] + REDACTED + match.groupValues[2]
         }
         out = authorizationHeader.replace(out) { match -> match.groupValues[1] + REDACTED }
+        out = publicShareToken.replace(out) { match -> match.groupValues[1] + REDACTED }
+        out = urlUserInfo.replace(out) { match -> match.groupValues[1] + REDACTED + "@" }
+        out = emailAddress.replace(out) { match -> match.groupValues[1] + "***" + match.groupValues[2] }
         out = contentUri.replace(out, "content://$REDACTED")
         return out
     }
