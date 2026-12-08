@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Adapted from BRF-Tech/filex v0.62.1 packages/core/src/components/LogoMark.vue
+     (MIT License, Copyright (c) 2026 BRF Tech). The Android adaptation uses a
+     deeper blue background and an Android-green check accent so the native app
+     is distinguishable from the filex web app icon. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108" role="img" aria-label="filex Android launcher icon">
+  <rect width="108" height="108" fill="#1D4ED8"/>
+  <g transform="translate(7.6 7.6) scale(2.9)">
+    <path d="M7 11a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V11z"
+          fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M11.5 17.5l3 2.5 5.5-6"
+          fill="none" stroke="#3DDC84" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
