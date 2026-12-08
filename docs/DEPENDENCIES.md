@@ -26,7 +26,7 @@ dependency is used now, or which later task is expected to add the usage.
 | MockWebServer | 5.5.1 | Apache-2.0 | `:core:api`, `:core:data` tests | HTTP API and account-state unit tests |
 | kotlinx.serialization JSON | 1.13.0 | Apache-2.0 | `:core:api`, `:core:data`, `:app` | JSON DTO parsing, persistence with forward compatibility and type-safe routes |
 | kotlinx.coroutines core/android/test | 1.11.0 | Apache-2.0 | `:core:api` (core/test), `:core:sync`, `:core:data` (core/test), `:app` (android/test) | Coroutines, Android integration and tests |
-| Coil Compose / OkHttp networking | 3.6.3 | Apache-2.0 | catalog only, T-08 | Image thumbnails with a separate cache |
+| Coil Compose / OkHttp networking | 3.6.3 | Apache-2.0 | `:app` | Image thumbnails with a separate authenticated loader and 200 MiB disk cache |
 | AndroidX Browser | 1.10.0 | Apache-2.0 | `:app` | Custom Tab browser sign-in |
 | Robolectric | 4.18.1 | MIT | `:core:data`, `:app` tests | JVM tests for Android framework-facing code |
 | Compose UI test JUnit4/manifest | BOM-managed (1.12.1) | Apache-2.0 | `:app` tests | Robolectric Compose UI tests |
