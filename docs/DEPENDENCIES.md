@@ -28,6 +28,8 @@ dependency is used now, or which later task is expected to add the usage.
 | kotlinx.coroutines core/android/test | 1.11.0 | Apache-2.0 | `:core:api` (core/test), `:core:sync`, `:core:data` (core/test), `:app` (android/test) | Coroutines, Android integration and tests |
 | Coil Compose / OkHttp networking | 3.6.3 | Apache-2.0 | `:app` | Image thumbnails with a separate authenticated loader and 200 MiB disk cache |
 | AndroidX Browser | 1.10.0 | Apache-2.0 | `:app` | Custom Tab browser sign-in |
+| UnifiedPush connector | 3.3.6 | Apache-2.0 | `:app` | Distributor registration and decrypted Web Push wake-up messages for instant notifications |
+| Tink Android | 1.24.0 | Apache-2.0 | `:app` (substituted transitive dependency of the UnifiedPush connector) | Android-correct Web Push decryption implementation; replaces the connector’s JVM `tink` artifact as upstream recommends |
 | Robolectric | 4.18.1 | MIT | `:core:data`, `:app` tests | JVM tests for Android framework-facing code |
 | Compose UI test JUnit4/manifest | BOM-managed (1.12.1) | Apache-2.0 | `:app` tests | Robolectric Compose UI tests |
 | Turbine | 1.2.1 | Apache-2.0 | `:core:data` tests, catalog tests | Flow assertions |
