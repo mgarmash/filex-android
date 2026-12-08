@@ -232,6 +232,9 @@ class AccountRepositoryTest {
     fun signOutCancelsWorkAndWipesDatabaseTokenAndSettings() = runTest {
         val context = RuntimeEnvironment.getApplication()
         val database = FilexDatabase.get(context)
+        database.accountDao().upsert(io.github.mgarmash.filex.data.db.AccountRow(
+            io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, "", 0, "", "", null, null, null, null, 0, 0,
+        ))
         database.pinDao().insert(PinRow(remotePath = "Files://", kind = PinKind.DIR, createdAt = 1L))
         val databaseFile = context.getDatabasePath(FilexDatabase.NAME)
         val (settings, tokens) = newStores(backgroundScope)

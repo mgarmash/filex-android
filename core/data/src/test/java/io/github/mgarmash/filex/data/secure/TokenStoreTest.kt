@@ -3,6 +3,7 @@ package io.github.mgarmash.filex.data.secure
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.io.File
 import java.security.GeneralSecurityException
@@ -54,7 +55,7 @@ class TokenStoreTest {
 
         store.save("test credential")
         dataStore.edit { preferences ->
-            preferences[TOKEN_CIPHERTEXT_KEY] = Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))
+            preferences[TokenStore.tokenCiphertextKey(LEGACY_ACCOUNT_ID)] = Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))
         }
 
         assertNull(store.read())
