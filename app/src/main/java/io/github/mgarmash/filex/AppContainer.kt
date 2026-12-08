@@ -13,6 +13,7 @@ import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.BrowseRepository
 import io.github.mgarmash.filex.data.repo.FilexApiFactory
+import io.github.mgarmash.filex.data.repo.ShareRepository
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import kotlinx.coroutines.CoroutineScope
@@ -105,6 +106,13 @@ class AppContainer(private val context: Context) {
 
     val browseRepository = BrowseRepository(
         remoteEntryDaoProvider = { database.remoteEntryDao() },
+        apiProvider = {
+            accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
+        },
+    )
+
+    val shareRepository = ShareRepository(
+        shareDaoProvider = { database.shareDao() },
         apiProvider = {
             accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
         },
