@@ -67,6 +67,8 @@ import io.github.mgarmash.filex.data.repo.UnpinResult
 import io.github.mgarmash.filex.data.db.SyncIssueRow
 import io.github.mgarmash.filex.sync.RunResult
 import io.github.mgarmash.filex.sync.SyncIssueKind
+import io.github.mgarmash.filex.files.FileTypes
+import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.work.SyncPinExecutor
 import io.github.mgarmash.filex.work.SyncPinWorker
 import java.text.DateFormat
@@ -239,7 +241,11 @@ fun PinListRow(item: PinListItem, onClick: () -> Unit, onSync: () -> Unit, onOpe
             .testTag("pin-row-${pin.id}"),
         leadingContent = {
             Icon(
-                if (pin.kind == PinKind.DIR) Icons.Default.Folder else Icons.Default.CloudOff,
+                if (pin.kind == PinKind.DIR) {
+                    Icons.Default.Folder
+                } else {
+                    fileTypeIcon(FileTypes.family(pin.remotePath.substringAfterLast('/'), null))
+                },
                 contentDescription = null,
             )
         },
