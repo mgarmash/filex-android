@@ -64,6 +64,10 @@ storage of a fresh server is named `Files`.
 | Ops | `GET /api/files/ops/{id}` | `{id, kind, status, total, done, failed, error?}` |
 | Quota | `GET /api/files/quota/me` | (Later) |
 
+`mime_type` is a server sniffing result rather than a plain extension lookup: it may carry
+parameters (verified `text/plain; charset=utf-8`) and may be missing or generic. Clients
+must normalise it before using it in an Android intent and keep an extension fallback.
+
 Deletes go to the server trash (`.filex-trash`), restorable from the web UI.
 
 ## Shares

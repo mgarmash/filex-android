@@ -325,6 +325,13 @@
     <string name="uploads_enqueued">Uploads added to the queue</string>
     <string name="transfer_speed">%1$s/s</string>
     <string name="open_error">No app can open this file</string>
+    <string name="close">Close</string>
+    <string name="open_failed_title_format">Could not open %1$s</string>
+    <string name="open_file_missing">The cached copy was removed before it could be opened. Go back and open the file again to download a fresh copy.</string>
+    <string name="open_unknown_type">This file type is not supported because filex could not determine its type. You can still share or save the file.</string>
+    <string name="open_no_handler_format">No installed app can open this type of file (%1$s). You can share or save it instead.</string>
+    <string name="file_saved">File saved</string>
+    <string name="file_save_failed">Could not save the file</string>
     <string name="transfer_enqueued">Transfer added to the queue</string>
     <string name="upload_files">Upload files</string>
 
