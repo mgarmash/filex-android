@@ -125,7 +125,7 @@ class SettingsViewModel(
 
     fun clearViewCache() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { deleteChildren(viewCacheDirectory) }
+            withContext(Dispatchers.IO) { clearCompletedFiles(viewCacheDirectory) }
             refreshStorageSizes()
         }
     }
@@ -193,8 +193,18 @@ class SettingsViewModel(
             .sumOf { it.length() }
     }
 
-    private fun deleteChildren(directory: File) {
-        directory.listFiles()?.forEach { it.deleteRecursively() }
+    private fun clearCompletedFiles(directory: File) {
+        if (!directory.exists()) return
+        directory.walkBottomUp().forEach { file ->
+            when {
+                file.isFile && !file.name.startsWith(ACTIVE_PARTIAL_PREFIX) -> file.delete()
+                file.isDirectory && file != directory && file.listFiles()?.isEmpty() == true -> file.delete()
+            }
+        }
+    }
+
+    private companion object {
+        const val ACTIVE_PARTIAL_PREFIX = ".filex-part-"
     }
 
     class Factory(

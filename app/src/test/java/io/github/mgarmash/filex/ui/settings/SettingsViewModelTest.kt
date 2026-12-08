@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,6 +92,59 @@ class SettingsViewModelTest {
             assertTrue(constraintTags.contains(SyncScheduler.TAG_NETWORK_PREFIX + "UNMETERED"))
             assertTrue(constraintTags.contains(SyncScheduler.TAG_CHARGING_PREFIX + true))
         } finally {
+            db.close()
+            settingsStore.clear()
+        }
+    }
+
+    @Test
+    fun clearViewCacheRemovesCompletedFilesButPreservesActivePartials() = runTest {
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(mainDispatcher)
+        val context = RuntimeEnvironment.getApplication()
+        val config = Configuration.Builder()
+            .setMinimumLoggingLevel(Log.DEBUG)
+            .setExecutor(SynchronousExecutor())
+            .build()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
+        val settingsStore = SettingsStore(context)
+        settingsStore.clear()
+        val db = Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val viewCache = File(context.cacheDir, "test-open-clear-${System.nanoTime()}")
+        try {
+            val nested = File(viewCache, "nested").apply { mkdirs() }
+            val completed = File(nested, "completed.bin").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            File(nested, ".filex-access").writeText("123")
+            val partial = File(nested, ".filex-part-9").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+            val diagnostics = DiagnosticsRepository(
+                context = context,
+                databaseProvider = { db },
+                settingsStore = settingsStore,
+                appVersionName = "test",
+                appVersionCode = 1,
+                buildType = "debug",
+            )
+            val viewModel = SettingsViewModel(
+                settingsStore = settingsStore,
+                syncScheduler = SyncScheduler(WorkManager.getInstance(context), ioDispatcher = Dispatchers.Unconfined),
+                diagnosticsRepository = diagnostics,
+                pinsDirectory = File(context.filesDir, "test-pins"),
+                viewCacheDirectory = viewCache,
+                imageLoader = ImageLoader.Builder(context).build(),
+                debugBuild = true,
+            )
+            advanceUntilIdle()
+
+            viewModel.clearViewCache()
+            advanceUntilIdle()
+
+            assertFalse(completed.exists())
+            assertFalse(File(nested, ".filex-access").exists())
+            assertTrue(partial.exists())
+        } finally {
+            viewCache.deleteRecursively()
             db.close()
             settingsStore.clear()
         }
