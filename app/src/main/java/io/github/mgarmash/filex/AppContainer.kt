@@ -14,6 +14,7 @@ import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.BrowseRepository
 import io.github.mgarmash.filex.data.repo.FilexApiFactory
 import io.github.mgarmash.filex.data.repo.NotificationRepository
+import io.github.mgarmash.filex.data.repo.ShareRepository
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.notify.FilexNotifier
@@ -135,6 +136,13 @@ class AppContainer(private val context: Context) {
 
     val browseRepository = BrowseRepository(
         remoteEntryDaoProvider = { database.remoteEntryDao() },
+        apiProvider = {
+            accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
+        },
+    )
+
+    val shareRepository = ShareRepository(
+        shareDaoProvider = { database.shareDao() },
         apiProvider = {
             accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
         },

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -73,6 +74,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,17 +96,23 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
+import io.github.mgarmash.filex.api.CreatedShare
 import io.github.mgarmash.filex.data.repo.RefreshError
+import io.github.mgarmash.filex.data.repo.ShareCreateResult
+import io.github.mgarmash.filex.data.repo.ShareError
 import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.data.settings.BrowseSortDirection
 import io.github.mgarmash.filex.data.settings.BrowseSortField
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.ui.share.CreatedShareSheet
+import io.github.mgarmash.filex.ui.share.ShareLinkCreateDialog
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 @Composable
 fun StoragesRoute(
@@ -148,10 +156,16 @@ fun FolderRoute(
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val serverBaseUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
+    val serverInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var detailsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var deleteCandidate by remember { mutableStateOf<RemoteEntry?>(null) }
     var newFolderVisible by remember { mutableStateOf(false) }
+    var shareEntry by remember { mutableStateOf<RemoteEntry?>(null) }
+    var shareCreateBusy by remember { mutableStateOf(false) }
+    var shareCreateError by remember { mutableStateOf<ShareError?>(null) }
+    var createdShare by remember { mutableStateOf<CreatedShare?>(null) }
 
     val folderCreatedMessage = stringResource(R.string.folder_created)
     val deletedMessage = stringResource(R.string.deleted_to_trash)
@@ -239,8 +253,51 @@ fun FolderRoute(
                 onDelete = {
                     deleteCandidate = entry
                 },
+                onShareLink = {
+                    detailsEntry = null
+                    shareCreateError = null
+                    shareEntry = entry
+                },
             )
         }
+    }
+
+    shareEntry?.let { entry ->
+        ShareLinkCreateDialog(
+            serverMaxTtlDays = serverInfo?.shareMaxTtlDays,
+            busy = shareCreateBusy,
+            error = shareCreateError,
+            onDismiss = {
+                shareEntry = null
+                shareCreateError = null
+            },
+            onCreate = { options ->
+                if (!shareCreateBusy) {
+                    shareCreateBusy = true
+                    shareCreateError = null
+                    scope.launch {
+                        val result = container.shareRepository.create(entry.path, options)
+                        shareCreateBusy = false
+                        when (result) {
+                            is ShareCreateResult.Success -> {
+                                shareEntry = null
+                                createdShare = result.share
+                            }
+                            is ShareCreateResult.Failure -> {
+                                shareCreateError = result.error
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    createdShare?.let { share ->
+        CreatedShareSheet(
+            share = share,
+            onDismiss = { createdShare = null },
+        )
     }
 
     deleteCandidate?.let { entry ->
@@ -409,6 +466,7 @@ fun FolderBrowseContent(
                                 EntryType.FILE -> onShowDetails(entry)
                             }
                         },
+                        onShowDetails = { onShowDetails(entry) },
                     )
                     HorizontalDivider()
                 }
@@ -423,6 +481,7 @@ private fun BrowseEntryRow(
     serverBaseUrl: String?,
     imageLoader: ImageLoader,
     onClick: () -> Unit,
+    onShowDetails: () -> Unit,
 ) {
     val context = LocalContext.current
     val sizeText = when (entry.type) {
@@ -454,7 +513,21 @@ private fun BrowseEntryRow(
                 imageLoader = imageLoader,
             )
         },
-        trailingContent = { StatusBadgeSlot() },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusBadgeSlot()
+                IconButton(
+                    onClick = onShowDetails,
+                    modifier = Modifier.testTag("entry-details-${entry.path}"),
+                ) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = stringResource(R.string.details),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
         modifier = Modifier
             .clickable(onClick = onClick)
             .testTag("browse-row-${entry.path}"),
@@ -916,6 +989,7 @@ private fun FileDetailsContent(
     entry: RemoteEntry,
     readOnly: Boolean,
     onDelete: () -> Unit,
+    onShareLink: () -> Unit,
 ) {
     val context = LocalContext.current
     Column(
@@ -972,6 +1046,9 @@ private fun FileDetailsContent(
         ActionButtonRow(
             firstLabel = stringResource(R.string.pin),
             secondLabel = stringResource(R.string.share_link),
+            secondEnabled = true,
+            secondOnClick = onShareLink,
+            secondTestTag = "details-share-link-button",
         )
         if (!readOnly) {
             Button(
@@ -992,7 +1069,16 @@ private fun FileDetailsContent(
 }
 
 @Composable
-private fun ActionButtonRow(firstLabel: String, secondLabel: String) {
+private fun ActionButtonRow(
+    firstLabel: String,
+    secondLabel: String,
+    firstEnabled: Boolean = false,
+    secondEnabled: Boolean = false,
+    firstOnClick: () -> Unit = {},
+    secondOnClick: () -> Unit = {},
+    firstTestTag: String? = null,
+    secondTestTag: String? = null,
+) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
@@ -1000,16 +1086,20 @@ private fun ActionButtonRow(firstLabel: String, secondLabel: String) {
             .padding(top = 8.dp),
     ) {
         OutlinedButton(
-            onClick = {},
-            enabled = false,
-            modifier = Modifier.weight(1f),
+            onClick = firstOnClick,
+            enabled = firstEnabled,
+            modifier = Modifier
+                .weight(1f)
+                .then(if (firstTestTag == null) Modifier else Modifier.testTag(firstTestTag)),
         ) {
             Text(firstLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         OutlinedButton(
-            onClick = {},
-            enabled = false,
-            modifier = Modifier.weight(1f),
+            onClick = secondOnClick,
+            enabled = secondEnabled,
+            modifier = Modifier
+                .weight(1f)
+                .then(if (secondTestTag == null) Modifier else Modifier.testTag(secondTestTag)),
         ) {
             Text(secondLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

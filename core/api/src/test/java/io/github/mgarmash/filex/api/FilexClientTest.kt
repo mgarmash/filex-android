@@ -380,7 +380,7 @@ class FilexClientTest {
     @Test
     fun debugLoggingRedactsWsTicketAndPushSecrets() {
         val lines = mutableListOf<String>()
-        server.enqueue(json("""{"ticket":"ws-secret","keys":{"p256dh":"push-key","auth":"push-auth"},"secret":"push-secret"}"""))
+        server.enqueue(json("""{"ticket":"ws-secret","keys":{"p256dh":"push-key","auth":"push-auth"},"secret":"push-secret","share":{"password_pin":"share-pin"}}"""))
         val http = OkHttpClient.Builder()
             .addInterceptor(RedactingLoggingInterceptor(lines::add))
             .build()
@@ -397,7 +397,9 @@ class FilexClientTest {
         assertFalse(all.contains("push-key"))
         assertFalse(all.contains("push-auth"))
         assertFalse(all.contains("push-secret"))
+        assertFalse(all.contains("share-pin"))
         assertTrue(all.contains(""""ticket":"██""""))
+        assertTrue(all.contains(""""password_pin":"██""""))
         assertTrue(all.contains("ticket=██"))
     }
 

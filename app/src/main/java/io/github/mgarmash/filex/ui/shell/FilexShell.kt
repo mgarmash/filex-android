@@ -67,11 +67,13 @@ import io.github.mgarmash.filex.nav.Notifications
 import io.github.mgarmash.filex.nav.Offline
 import io.github.mgarmash.filex.nav.Onboarding
 import io.github.mgarmash.filex.nav.Settings
+import io.github.mgarmash.filex.nav.Shares
 import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
 import io.github.mgarmash.filex.ui.browse.FolderRoute
 import io.github.mgarmash.filex.ui.browse.StoragesRoute
 import io.github.mgarmash.filex.ui.onboarding.OnboardingScreen
+import io.github.mgarmash.filex.ui.share.SharesRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationSettingsRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationsRoute
 import kotlinx.coroutines.launch
@@ -238,6 +240,13 @@ private fun SignedInNavHost(
                         onAccount = { navController.navigate(Account) },
                         onNotifications = { navController.navigate(Notifications) },
                         onSettings = { navController.navigate(Settings) },
+                        onShares = { navController.navigate(Shares) },
+                    )
+                }
+                composable<Shares> {
+                    SharesRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
                     )
                 }
                 composable<Notifications> {
@@ -362,6 +371,7 @@ private fun MoreScreen(
     onAccount: () -> Unit,
     onNotifications: () -> Unit,
     onSettings: () -> Unit,
+    onShares: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -379,10 +389,15 @@ private fun MoreScreen(
             AuthState.SignedOut -> null
         }
         MoreRowCard(
+            title = stringResource(R.string.shares_title),
+            supporting = stringResource(R.string.shares_menu_summary),
+            onClick = onShares,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        MoreRowCard(
             title = stringResource(R.string.account_title),
             supporting = email?.let { stringResource(R.string.account_email_format, it) },
             onClick = onAccount,
-            modifier = Modifier.padding(top = 16.dp),
         )
         MoreRowCard(
             title = stringResource(R.string.notifications_title),

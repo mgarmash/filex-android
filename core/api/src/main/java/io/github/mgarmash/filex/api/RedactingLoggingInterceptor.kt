@@ -87,7 +87,7 @@ internal class RedactingLoggingInterceptor(
 }
 
 private val sensitiveJsonStringField = Regex(
-    """("(?:token|code|verifier|password|totp|ticket|secret|auth|p256dh)"\s*:\s*")(?:\\.|[^"\\])*(")""",
+    """("(?:token|code|verifier|password|password_pin|totp|ticket|secret|auth|p256dh)"\s*:\s*")(?:\\.|[^"\\])*(")""",
     RegexOption.IGNORE_CASE,
 )
 private val sensitiveQueryParameter = Regex(
@@ -115,7 +115,7 @@ private fun redactSensitiveFields(element: JsonElement): JsonElement = when (ele
     else -> element
 }
 
-private val SENSITIVE_JSON_FIELDS = setOf("token", "code", "verifier", "password", "totp", "ticket", "secret", "auth", "p256dh")
+private val SENSITIVE_JSON_FIELDS = setOf("token", "code", "verifier", "password", "password_pin", "totp", "ticket", "secret", "auth", "p256dh")
 
 internal fun redactSensitiveUrl(url: String): String =
     sensitiveQueryParameter.replace(url) { match -> match.groupValues[1] + "██" }
