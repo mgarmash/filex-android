@@ -15,7 +15,8 @@ class RedactorTest {
             https://files.example/s/sharetoken?pin=482916&code=desktop-code-1&token=abc123
             https://files.example/api/public/s/publicsharetoken
             https://user%40example.com:password123@files.example/
-            login verifier=pkce-verifier-value password=hunter2 session=session-cookie
+            login verifier=pkce-verifier-value password=hunter2 session=session-cookie sessionid=cookie-session
+            Cookie: sessionid=cookie-header-secret; other=1
             account max@example.com password_pin=12345678 totp=654321 ticket=login-ticket
             {"token":"json-token","code":"json-code","password":"json-password","password_pin":"json-pin","p256dh":"push-key"}
             $hexToken
@@ -44,6 +45,8 @@ class RedactorTest {
             "pkce-verifier-value",
             "hunter2",
             "session-cookie",
+            "cookie-session",
+            "cookie-header-secret",
             "json-token",
             "json-code",
             "json-password",

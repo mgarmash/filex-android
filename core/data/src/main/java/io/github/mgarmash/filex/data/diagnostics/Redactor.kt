@@ -11,10 +11,10 @@ object Redactor {
         """(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])""",
     )
     private val sensitiveAssignment = Regex(
-        """(?i)\b((?:password_pin|pin|code|token|verifier|password|session|totp|ticket)\s*=)[^\s&]+""",
+        """(?i)\b((?:password_pin|pin|code|token|verifier|password|session(?:_?id)?|totp|ticket)\s*=)[^\s&]+""",
     )
     private val sensitiveJsonField = Regex(
-        """(?i)("(?:password_pin|pin|code|token|verifier|password|session|totp|ticket|authorization|secret|auth|p256dh)"\s*:\s*")(?:\\.|[^"\\])*(")""",
+        """(?i)("(?:password_pin|pin|code|token|verifier|password|session(?:_?id)?|totp|ticket|authorization|secret|auth|p256dh)"\s*:\s*")(?:\\.|[^"\\])*(")""",
     )
     private val publicShareToken = Regex(
         """(?i)(/(?:api/public/)?s/)[A-Za-z0-9._~%-]+""",
@@ -27,6 +27,9 @@ object Redactor {
     )
     private val authorizationHeader = Regex(
         """(?i)\b(authorization\s*:\s*)[^\r\n]+""",
+    )
+    private val cookieHeader = Regex(
+        """(?i)\b((?:cookie|set-cookie)\s*:\s*)[^\r\n]+""",
     )
     private val contentUri = Regex(
         """content://[^\s"')]+""",
@@ -41,6 +44,7 @@ object Redactor {
             match.groupValues[1] + REDACTED + match.groupValues[2]
         }
         out = authorizationHeader.replace(out) { match -> match.groupValues[1] + REDACTED }
+        out = cookieHeader.replace(out) { match -> match.groupValues[1] + REDACTED }
         out = publicShareToken.replace(out) { match -> match.groupValues[1] + REDACTED }
         out = urlUserInfo.replace(out) { match -> match.groupValues[1] + REDACTED + "@" }
         out = emailAddress.replace(out) { match -> match.groupValues[1] + "***" + match.groupValues[2] }
