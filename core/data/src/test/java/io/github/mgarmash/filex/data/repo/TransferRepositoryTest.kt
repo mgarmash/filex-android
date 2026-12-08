@@ -1,0 +1,165 @@
+package io.github.mgarmash.filex.data.repo
+
+import android.content.Context
+import app.cash.turbine.test
+import io.github.mgarmash.filex.data.db.FilexDatabase
+import io.github.mgarmash.filex.data.db.TransferDirection
+import io.github.mgarmash.filex.data.db.TransferPurpose
+import io.github.mgarmash.filex.data.db.TransferRow
+import io.github.mgarmash.filex.data.db.TransferState
+import io.github.mgarmash.filex.data.db.newTestDatabase
+import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.model.EntryType
+import io.github.mgarmash.filex.model.RemoteEntry
+import io.github.mgarmash.filex.model.RemotePath
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+class TransferRepositoryTest {
+    private lateinit var context: Context
+    private lateinit var db: FilexDatabase
+    private lateinit var scheduler: RecordingScheduler
+    private lateinit var repository: TransferRepository
+
+    @Before
+    fun setUp() {
+        context = RuntimeEnvironment.getApplication()
+        db = newTestDatabase(context)
+        scheduler = RecordingScheduler()
+        repository = TransferRepository(context, db, SettingsStore(context), scheduler) { 1_000L }
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    @Test
+    fun enqueueDownloadCreatesViewCacheRowAndSchedulesWork() = runTest {
+        val entry = entry(size = 42, modified = 77)
+
+        val id = repository.enqueueDownload(entry, TransferPurpose.OPEN)
+
+        val row = db.transferDao().get(id)!!
+        assertEquals(TransferDirection.DOWN, row.direction)
+        assertEquals(TransferPurpose.OPEN, row.purpose)
+        assertEquals(42L, row.size)
+        assertEquals("42:77", row.remoteSig)
+        assertEquals("text/plain", row.mime)
+        assertTrue(row.localUri.contains("/open/"))
+        assertEquals(listOf(id), scheduler.enqueued.map { it.first })
+        assertEquals("work-$id", row.workId)
+    }
+
+    @Test
+    fun observeQueuePutsActiveFirstAndCapsFinishedHistory() = runTest {
+        val dao = db.transferDao()
+        val activeId = dao.insert(row(1, TransferState.QUEUED, updatedAt = 1))
+        repeat(55) { index ->
+            dao.insert(row(index + 10L, TransferState.DONE, updatedAt = index + 10L))
+        }
+
+        repository.observeQueue().test {
+            val rows = awaitItem()
+            assertEquals(activeId, rows.first().id)
+            assertEquals(51, rows.size)
+            assertEquals(64L, rows[1].createdAt)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun cancelKeepsUploadBookmarkAndRetryRequeues() = runTest {
+        val dao = db.transferDao()
+        val id = dao.insert(row(1, TransferState.RUNNING))
+        val bookmarks = RoomUploadBookmarkStore(db.uploadBookmarkDao())
+        bookmarks.save(io.github.mgarmash.filex.api.upload.UploadBookmark("k", "u", "r", "l", 1, 2, 3, 0, "h"))
+
+        repository.cancel(id)
+
+        assertEquals(TransferState.CANCELLED, dao.get(id)?.state)
+        assertNotNull(bookmarks.find("k"))
+        assertEquals(listOf(id), scheduler.cancelled)
+
+        repository.retry(id)
+        assertEquals(TransferState.QUEUED, dao.get(id)?.state)
+        assertNull(dao.get(id)?.error)
+        assertEquals(listOf(id), scheduler.enqueued.map { it.first })
+    }
+
+    @Test
+    fun clearFinishedLeavesActiveRows() = runTest {
+        val dao = db.transferDao()
+        val active = dao.insert(row(1, TransferState.RUNNING))
+        val done = dao.insert(row(2, TransferState.DONE))
+        val failed = dao.insert(row(3, TransferState.FAILED))
+
+        repository.clearFinished()
+
+        assertNotNull(dao.get(active))
+        assertNull(dao.get(done))
+        assertNull(dao.get(failed))
+    }
+
+    @Test
+    fun numberedCopyNameUsesSuffixBeforeExtensionAndFitsRemoteNameLimit() {
+        assertEquals("report (2).pdf", TransferRepository.numberedCopyName("report.pdf", 2))
+        assertEquals("report (3)", TransferRepository.numberedCopyName("report", 3))
+        val longStem = "а".repeat(130)
+        val name = TransferRepository.numberedCopyName("$longStem.pdf", 99)
+        assertTrue(name.toByteArray(Charsets.UTF_8).size <= 255)
+        assertTrue(name.endsWith(" (99).pdf"))
+    }
+
+    private fun entry(size: Long, modified: Long): RemoteEntry = RemoteEntry(
+        path = RemotePath.parse("Files://docs/report.txt"),
+        type = EntryType.FILE,
+        size = size,
+        lastModified = modified,
+        nodeId = 1,
+        mimeType = "text/plain",
+        thumbUrl = null,
+    )
+
+    private fun row(id: Long, state: TransferState, updatedAt: Long = id): TransferRow = TransferRow(
+        id = 0,
+        direction = TransferDirection.DOWN,
+        remotePath = "Files://docs/$id.bin",
+        localUri = "/tmp/$id.bin",
+        displayName = "$id.bin",
+        size = 10,
+        bytesDone = 0,
+        state = state,
+        error = if (state == TransferState.FAILED) "error" else null,
+        createdAt = id,
+        updatedAt = updatedAt,
+        workId = null,
+        purpose = TransferPurpose.USER,
+    )
+
+    private class RecordingScheduler : TransferScheduler {
+        val enqueued = mutableListOf<Pair<Long, Boolean>>()
+        val cancelled = mutableListOf<Long>()
+        var cacheSweeps = 0
+        override fun enqueueTransfer(id: Long, wifiOnly: Boolean): String {
+            enqueued += id to wifiOnly
+            return "work-$id"
+        }
+        override fun cancelTransfer(id: Long) {
+            cancelled += id
+        }
+        override fun enqueueCacheSweep() {
+            cacheSweeps++
+        }
+    }
+}

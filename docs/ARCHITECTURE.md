@@ -203,7 +203,7 @@ interface SyncListener {
 }
 ```
 
-## :core:data — Room schema v1 (`FilexDatabase`)
+## :core:data — Room schema v2 (`FilexDatabase`, migrated from v1)
 
 | Table | Columns (PK first) | Notes |
 | --- | --- | --- |
@@ -212,7 +212,7 @@ interface SyncListener {
 | `pins` | `id` PK auto, `remote_path` UNIQUE, `kind` (FILE/DIR), `created_at`, `status`, `status_detail`, `last_success_at`, `last_run_json`, `cursor`, `last_full_walk_at`, `holding`, `held_count`, `local_bytes`, `has_baseline` (false until the first baseline save) | |
 | `baseline` | (`pin_id`, `rel`) PK, `local_sig`, `remote_sig`, `is_dir` | FK pins ON DELETE CASCADE |
 | `sync_issues` | `id` PK, `pin_id` FK, `rel`, `kind` (CONFLICT_COPY/MIXED/NAME_TOO_LONG/FAILED), `detail`, `created_at` | |
-| `transfers` | `id` PK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS) | user transfers only; sync has its own progress |
+| `transfers` | `id` PK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS), `mime`, `remote_sig`, `expect` | user transfers only; sync has its own progress. `remote_sig` (`size:lastModified`) guards partial-download resume; `expect` is the conditional upload precondition |
 | `upload_bookmarks` | `key` PK, `upload_id`, `remote`, `local_path`, `size`, `mtime`, `chunk_size`, `offset`, `hash`, `created_at` | `UploadBookmarkStore` |
 | `shares_cache` | `id` PK, `token`, `url`, `remote_path`, `has_pin`, `expires_at`, `max_downloads`, `download_count`, `state`, `created_at` | refreshed from `/api/shares` |
 | `notif_state` | `id` PK = 1, `last_seen_id`, `last_poll_at` | |
@@ -228,6 +228,7 @@ category toggles, view-cache limit, theme, pending auth attempt, cached
 ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
 `NotificationRepository`, `DiagnosticsRepository`; `RoomSyncStateStore`,
+`RoomUploadBookmarkStore` (implements `UploadBookmarkStore`),
 `ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`), and
 `SyncRunner`. `SyncRunner` runs one pin with its mirror under
 `filesDir/pins/<storage>/<path>` (for a file pin, the parent directory is the
@@ -294,7 +295,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `foregroundServiceType="dataSync"` declared on WorkManager's
   `SystemForegroundService` in the manifest with
   `FOREGROUND_SERVICE_DATA_SYNC` permission; `POST_NOTIFICATIONS` requested on
-  Android 13+ from a settings toggle or the first pin, never at launch.
+  Android 13+ when the user first starts a transfer (or from later settings/pin
+  flows), never at launch.
 - Providers: `FileProvider` (`${applicationId}.files`, paths `pins/`, `cache/open/`),
   `PinsDocumentsProvider` (`${applicationId}.documents`, T-16).
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,

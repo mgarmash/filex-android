@@ -1,7 +1,10 @@
 package io.github.mgarmash.filex
 
+import android.app.Activity
+import android.app.Application.ActivityLifecycleCallbacks
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import androidx.work.WorkManager
 import coil3.ImageLoader
@@ -14,13 +17,21 @@ import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.BrowseRepository
 import io.github.mgarmash.filex.data.repo.FilexApiFactory
 import io.github.mgarmash.filex.data.repo.NotificationRepository
+import io.github.mgarmash.filex.data.repo.RoomUploadBookmarkStore
 import io.github.mgarmash.filex.data.repo.ShareRepository
+import io.github.mgarmash.filex.data.repo.TransferRepository
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.Notifier
+import io.github.mgarmash.filex.notify.TransferNotifier
 import io.github.mgarmash.filex.work.NotificationPollWorker
+import io.github.mgarmash.filex.work.OpenFileBus
+import io.github.mgarmash.filex.work.ServerConnectionFactory
+import io.github.mgarmash.filex.work.TransferExecutor
+import io.github.mgarmash.filex.work.WorkManagerTransferScheduler
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +57,26 @@ class AppContainer(private val context: Context) {
     val database: FilexDatabase
         get() = FilexDatabase.get(context)
     val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
+    val transferNotifier: TransferNotifier by lazy { TransferNotifier(context) }
+    val openFileBus: OpenFileBus by lazy { OpenFileBus() }
+    val bookmarkStore: RoomUploadBookmarkStore by lazy { RoomUploadBookmarkStore(database.uploadBookmarkDao()) }
+    val workManagerScheduler: WorkManagerTransferScheduler by lazy { WorkManagerTransferScheduler(context) }
+
+    private val startedActivities = AtomicInteger(0)
+    val isForeground: () -> Boolean = { startedActivities.get() > 0 }
+    val activityVisibilityCallbacks = object : ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            startedActivities.incrementAndGet()
+        }
+        override fun onActivityStopped(activity: Activity) {
+            startedActivities.decrementAndGet()
+        }
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
 
     private val storedTokenProvider: () -> String? = {
         runBlocking { tokenStore.read() }
@@ -146,6 +177,37 @@ class AppContainer(private val context: Context) {
         apiProvider = {
             accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
         },
+    )
+
+    val connectionFactory: ServerConnectionFactory by lazy {
+        ServerConnectionFactory(
+            settingsStore = settingsStore,
+            tokenProvider = storedTokenProvider,
+            okHttp = okHttpClient,
+            userAgent = "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
+            debugLogging = BuildConfig.DEBUG,
+        )
+    }
+
+    val transferRepository: TransferRepository by lazy {
+        TransferRepository(
+            context = context,
+            db = database,
+            settingsStore = settingsStore,
+            scheduler = workManagerScheduler,
+        )
+    }
+
+    fun newTransferExecutor(): TransferExecutor = TransferExecutor(
+        context = context,
+        database = database,
+        connectionFactory = connectionFactory,
+        bookmarks = bookmarkStore,
+        notifier = transferNotifier,
+        openFileBus = openFileBus,
+        onUnauthorized = accountRepository::onUnauthorizedResponse,
+        enqueueCacheSweep = workManagerScheduler::enqueueCacheSweep,
+        isForeground = isForeground,
     )
 
     init {

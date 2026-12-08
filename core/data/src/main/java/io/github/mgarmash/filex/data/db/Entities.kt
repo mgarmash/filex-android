@@ -113,6 +113,9 @@ data class TransferRow(
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "work_id") val workId: String?,
     val purpose: TransferPurpose,
+    val mime: String? = null,
+    @ColumnInfo(name = "remote_sig") val remoteSig: String? = null,
+    val expect: String? = null,
 )
 
 @Entity(tableName = "upload_bookmarks")

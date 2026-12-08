@@ -64,4 +64,15 @@ class TransferDaoTest {
         dao.delete(id)
         assertNull(dao.get(id))
     }
+
+    @Test
+    fun terminalRowsAreNotOverwrittenByWorkerStateUpdates() = runTest {
+        val id = dao.insert(testTransfer(createdAt = 1L, state = TransferState.RUNNING))
+        dao.markCancelled(id, updatedAt = 2L)
+
+        val changed = dao.updateState(id, TransferState.DONE, bytesDone = 10L, error = null, updatedAt = 3L)
+
+        assertEquals(0, changed)
+        assertEquals(TransferState.CANCELLED, dao.get(id)?.state)
+    }
 }

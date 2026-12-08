@@ -122,6 +122,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.room.runtime)
 
     debugImplementation(libs.compose.ui.test.manifest)
 
@@ -131,4 +132,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.work.testing)
     testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.mockwebserver)
+    testImplementation(libs.work.testing)
 }

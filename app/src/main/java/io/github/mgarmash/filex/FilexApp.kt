@@ -5,6 +5,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.mgarmash.filex.work.NotificationPollWorker
+import io.github.mgarmash.filex.work.TransferFileJanitor
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -21,8 +22,14 @@ class FilexApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.notifier.ensureChannels()
+        container.transferNotifier.createChannels()
         NotificationPollWorker.enqueuePeriodic(container.workManager)
         NotificationPollWorker.enqueueNow(container.workManager)
+        registerActivityLifecycleCallbacks(container.activityVisibilityCallbacks)
+        runCatching { container.workManagerScheduler.scheduleDailyCacheSweep() }
+        container.applicationScope.launch {
+            TransferFileJanitor(cacheDir, container.database).sweep()
+        }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 if (foregroundNotificationPollJob?.isActive == true) return
