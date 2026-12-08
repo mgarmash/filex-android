@@ -55,17 +55,25 @@ import androidx.navigation.toRoute
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.repo.AuthState
+import io.github.mgarmash.filex.nav.About
 import io.github.mgarmash.filex.nav.Account
 import io.github.mgarmash.filex.nav.Folder
+import io.github.mgarmash.filex.nav.Licenses
 import io.github.mgarmash.filex.nav.More
+import io.github.mgarmash.filex.nav.Notifications
 import io.github.mgarmash.filex.nav.Offline
 import io.github.mgarmash.filex.nav.Onboarding
+import io.github.mgarmash.filex.nav.Settings
 import io.github.mgarmash.filex.nav.Shares
 import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
 import io.github.mgarmash.filex.ui.browse.FolderRoute
 import io.github.mgarmash.filex.ui.browse.StoragesRoute
 import io.github.mgarmash.filex.ui.onboarding.OnboardingScreen
+import io.github.mgarmash.filex.ui.settings.AboutRoute
+import io.github.mgarmash.filex.ui.settings.LicensesRoute
+import io.github.mgarmash.filex.ui.settings.NotificationSettingsRoute
+import io.github.mgarmash.filex.ui.settings.SettingsRoute
 import io.github.mgarmash.filex.ui.share.SharesRoute
 import kotlinx.coroutines.launch
 
@@ -113,6 +121,8 @@ private fun SignedInNavHost(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
+    val moreServerUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
+    val moreServerInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
     val onBottomLevel = destination?.hasRoute<Storages>() == true ||
         destination?.hasRoute<Offline>() == true ||
         destination?.hasRoute<Transfers>() == true ||
@@ -171,9 +181,37 @@ private fun SignedInNavHost(
                 composable<More> {
                     MoreScreen(
                         authState = authState,
+                        serverUrl = moreServerUrl,
+                        serverRelease = moreServerInfo?.let { info -> info.release.ifBlank { info.version } },
                         onAccount = { navController.navigate(Account) },
                         onShares = { navController.navigate(Shares) },
+                        onNotifications = { navController.navigate(Notifications) },
+                        onSettings = { navController.navigate(Settings) },
+                        onAbout = { navController.navigate(About) },
                     )
+                }
+                composable<Notifications> {
+                    NotificationSettingsRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable<Settings> {
+                    SettingsRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
+                        onNotifications = { navController.navigate(Notifications) },
+                    )
+                }
+                composable<About> {
+                    AboutRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
+                        onLicenses = { navController.navigate(Licenses) },
+                    )
+                }
+                composable<Licenses> {
+                    LicensesRoute(onBack = { navController.popBackStack() })
                 }
                 composable<Shares> {
                     SharesRoute(
@@ -273,8 +311,13 @@ private fun ComingSoonScreen(title: String) {
 @Composable
 private fun MoreScreen(
     authState: AuthState,
+    serverUrl: String?,
+    serverRelease: String?,
     onAccount: () -> Unit,
     onShares: () -> Unit,
+    onNotifications: () -> Unit,
+    onSettings: () -> Unit,
+    onAbout: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -295,28 +338,16 @@ private fun MoreScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 16.dp)
-                .clickable(onClick = onShares),
-        ) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.shares_title)) },
-                supportingContent = { Text(stringResource(R.string.shares_menu_summary)) },
-                trailingContent = {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                    )
-                },
-            )
-        }
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp)
                 .clickable(onClick = onAccount),
         ) {
             ListItem(
-                headlineContent = { Text(stringResource(R.string.account_title)) },
-                supportingContent = { email?.let { Text(stringResource(R.string.account_email_format, it)) } },
+                headlineContent = { Text(email ?: stringResource(R.string.account_title)) },
+                supportingContent = {
+                    Column {
+                        serverUrl?.let { Text(stringResource(R.string.account_server_format, it)) }
+                        serverRelease?.let { Text(stringResource(R.string.server_version_format, it)) }
+                    }
+                },
                 trailingContent = {
                     Icon(
                         Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -325,6 +356,47 @@ private fun MoreScreen(
                 },
             )
         }
+        MoreNavigationCard(
+            title = stringResource(R.string.shares_title),
+            summary = stringResource(R.string.shares_menu_summary),
+            onClick = onShares,
+        )
+        MoreNavigationCard(
+            title = stringResource(R.string.notifications_settings_title),
+            summary = stringResource(R.string.notifications_settings_summary),
+            onClick = onNotifications,
+        )
+        MoreNavigationCard(
+            title = stringResource(R.string.settings_title),
+            summary = stringResource(R.string.settings_menu_summary),
+            onClick = onSettings,
+        )
+        MoreNavigationCard(
+            title = stringResource(R.string.about_title),
+            summary = stringResource(R.string.about_menu_summary),
+            onClick = onAbout,
+        )
+    }
+}
+
+@Composable
+private fun MoreNavigationCard(title: String, summary: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clickable(onClick = onClick),
+    ) {
+        ListItem(
+            headlineContent = { Text(title) },
+            supportingContent = { Text(summary) },
+            trailingContent = {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                )
+            },
+        )
     }
 }
 

@@ -62,7 +62,8 @@ trailing `/`, path prefix kept (a server under `/filex` works).
 OkHttp: connect 15 s, read 60 s (per read, so long bodies are fine), write
 60 s, no call timeout; HTTP/2 ping interval 30 s; `Authorization: Bearer`
 added by an interceptor; `User-Agent: filex-android/<versionName> (Android <release>)`.
-A logging interceptor exists only in debug and redacts `Authorization`,
+A logging interceptor can exist only in debug builds; at runtime it is also
+gated by the diagnostics HTTP logging setting, which defaults to off. It redacts `Authorization`,
 `Cookie`, `Set-Cookie` and any `token`/`code`/`verifier`/`password` JSON field.
 
 Errors: every non-2xx becomes `FilexApiException(status, code, message, body)`
@@ -224,10 +225,13 @@ migration and a migration test.
 
 Other `:core:data` pieces: `TokenStore` (ADR-0002), `SettingsStore`
 (DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
-category toggles, view-cache limit, theme, pending auth attempt, cached
+category toggles, view-cache limit, theme, diagnostics HTTP logging
+(default off), pending auth attempt, cached
 ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
-`NotificationRepository`, `DiagnosticsRepository`; `RoomSyncStateStore`,
+`NotificationRepository`, `DiagnosticsRepository` (writes redacted text reports to
+`cacheDir/diag/`); `AppLog` (redacting logger backed by `log_events`);
+`RoomSyncStateStore`,
 `ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`), and
 `SyncRunner`. `SyncRunner` runs one pin with its mirror under
 `filesDir/pins/<storage>/<path>` (for a file pin, the parent directory is the
@@ -280,7 +284,7 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `filex://auth`. `ShareTargetActivity` for inbound `ACTION_SEND`/`SEND_MULTIPLE`.
 - Navigation (type-safe routes): `Onboarding`, `Storages`, `Folder(path: String)`,
   `Offline`, `PinDetail(id)`, `Transfers`, `Shares`, `Notifications`,
-  `Settings`, `Diagnostics`, `Licenses`, `More`, `Account`. Bottom bar:
+  `Settings`, `Diagnostics`, `Licenses`, `About`, `More`, `Account`. Bottom bar:
   Files · Offline · Transfers · More.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`.
@@ -295,5 +299,6 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   Android 13+ from a settings toggle or the first pin, never at launch.
 - Providers: `FileProvider` (`${applicationId}.files`, paths `pins/`, `cache/open/`),
   `PinsDocumentsProvider` (`${applicationId}.documents`, T-16).
+  The files provider also exposes `cache/diag/` for exported diagnostics.
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).

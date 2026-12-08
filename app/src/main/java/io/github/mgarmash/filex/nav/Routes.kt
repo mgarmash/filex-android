@@ -36,6 +36,9 @@ data object Diagnostics
 data object Licenses
 
 @Serializable
+data object About
+
+@Serializable
 data object More
 
 @Serializable
