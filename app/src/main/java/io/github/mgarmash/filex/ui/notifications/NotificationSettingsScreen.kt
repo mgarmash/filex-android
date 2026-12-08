@@ -66,12 +66,14 @@ import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.settings.DEFAULT_NOTIFICATION_CATEGORIES
 import io.github.mgarmash.filex.data.settings.NotificationCategory
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.push.PushRegistrationFailureReason
 import io.github.mgarmash.filex.push.UnifiedPushControllerState
 import io.github.mgarmash.filex.push.UnifiedPushError
 import io.github.mgarmash.filex.push.UnifiedPushPhase
 import java.util.Date
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private const val UNIFIEDPUSH_DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors/"
@@ -80,12 +82,20 @@ private const val UNIFIEDPUSH_DISTRIBUTORS_URL = "https://unifiedpush.org/users/
 fun NotificationSettingsRoute(
     container: AppContainer,
     onBack: () -> Unit,
+    accountId: AccountId? = null,
     modifier: Modifier = Modifier,
 ) {
     val categories by container.settingsStore.notificationCategories.collectAsStateWithLifecycle(
         initialValue = DEFAULT_NOTIFICATION_CATEGORIES,
     )
-    val unifiedPushState by container.unifiedPushController.state.collectAsStateWithLifecycle()
+    val activeAccountId by container.accountRepository.activeAccountId.collectAsStateWithLifecycle()
+    val effectiveAccountId = accountId ?: activeAccountId
+    val unifiedPushController = remember(container, effectiveAccountId) {
+        effectiveAccountId?.let(container::unifiedPushController)
+    }
+    val unifiedPushState by remember(unifiedPushController) {
+        unifiedPushController?.state ?: flowOf(UnifiedPushControllerState())
+    }.collectAsStateWithLifecycle(initialValue = UnifiedPushControllerState())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -102,14 +112,20 @@ fun NotificationSettingsRoute(
         },
         unifiedPushState = unifiedPushState,
         onInstantPushChange = { enabled ->
-            if (enabled) {
-                activity?.let(container.unifiedPushController::enable)
-            } else {
-                container.unifiedPushController.disable()
+            unifiedPushController?.let { controller ->
+                if (enabled) {
+                    activity?.let(controller::enable)
+                } else {
+                    controller.disable()
+                }
             }
         },
-        onInstantPushCredentials = container.unifiedPushController::submitCredentials,
-        onInstantPushCancel = container.unifiedPushController::cancelEnable,
+        onInstantPushCredentials = { password, totp ->
+            unifiedPushController?.submitCredentials(password, totp)
+        },
+        onInstantPushCancel = {
+            unifiedPushController?.cancelEnable()
+        },
         onBack = onBack,
         modifier = modifier,
     )

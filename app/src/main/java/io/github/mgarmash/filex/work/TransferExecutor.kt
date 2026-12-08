@@ -300,6 +300,7 @@ class TransferExecutor(
             }
         }
         localNotifier.notifyTransferFinished(
+            accountId = row.accountId,
             transferId = row.id,
             title = row.displayName,
             body = context.getString(
@@ -326,6 +327,7 @@ class TransferExecutor(
         dao.updateState(row.accountId, row.id, TransferState.FAILED, bytesDone, message, finished.updatedAt)
         notifier.cancelProgress(row.id)
         localNotifier.notifyTransferFailed(
+            accountId = row.accountId,
             transferId = row.id,
             title = row.displayName,
             body = message,

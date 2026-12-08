@@ -23,6 +23,7 @@ class LegacyWorkMigration(
 ) {
     suspend fun migrate() = withContext(ioDispatcher) {
         val stored = settingsStore.legacyWorkMigrationJournal.first()
+        migrateNotificationWork(stored.notificationsCompleted)
         if (stored.completed) return@withContext
 
         workManager.cancelUniqueWork(SyncScheduler.LEGACY_SYNC_ALL_WORK).result.get()
@@ -70,6 +71,25 @@ class LegacyWorkMigration(
             workManager.cancelUniqueWork(legacyTransferWorkName(transfer.id)).result.get()
         }
         settingsStore.markLegacyWorkMigrationCompleted()
+    }
+
+    private suspend fun migrateNotificationWork(alreadyCompleted: Boolean) {
+        if (alreadyCompleted) return
+        val legacyNowActive = isActiveUniqueWork(NotificationPollWorker.LEGACY_UNIQUE_NOW_WORK)
+        workManager.cancelUniqueWork(NotificationPollWorker.LEGACY_UNIQUE_PERIODIC_WORK).result.get()
+        workManager.cancelUniqueWork(NotificationPollWorker.LEGACY_UNIQUE_NOW_WORK).result.get()
+
+        val accountIds = database.accountDao().observeAll().first()
+            .filter { it.serverUrl.isNotBlank() }
+            .map { it.id }
+            .distinct()
+        for (accountId in accountIds) {
+            NotificationPollWorker.enqueuePeriodic(workManager, accountId)
+            if (legacyNowActive) {
+                NotificationPollWorker.enqueueNow(workManager, accountId)
+            }
+        }
+        settingsStore.markLegacyNotificationWorkMigrationCompleted()
     }
 
     private fun isActiveUniqueWork(name: String): Boolean =

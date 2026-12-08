@@ -15,6 +15,7 @@ import io.github.mgarmash.filex.api.NotificationTarget
 import io.github.mgarmash.filex.api.NotificationTargetKind
 import io.github.mgarmash.filex.data.repo.CategorizedNotification
 import io.github.mgarmash.filex.data.settings.NotificationCategory
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.nav.NotificationDeepLinkRouter
 
 class FilexNotifier(
@@ -43,38 +44,41 @@ class FilexNotifier(
         if (items.isEmpty() || !notificationsEnabled()) return
         ensureChannels()
         if (items.size > BATCH_SUMMARY_THRESHOLD) {
-            items.groupBy { it.category }.forEach { (category, rows) ->
-                postCategorySummary(category, rows)
+            items.groupBy { it.accountId to it.category }.forEach { (key, rows) ->
+                postCategorySummary(key.first, key.second, rows)
             }
         } else {
             items.forEach { item -> postBellRow(item) }
         }
     }
 
-    override fun notifyTransferFinished(transferId: Long, title: String, body: String, target: NotificationTarget?) {
+    override fun notifyTransferFinished(accountId: AccountId, transferId: Long, title: String, body: String, target: NotificationTarget?) {
         postLocal(
+            accountId = accountId,
             channel = NotificationCategory.TRANSFERS.id,
-            tag = "transfer-$transferId-finished",
+            tag = "transfer-${accountId.value}-$transferId-finished",
             title = title,
             body = body,
             target = target,
         )
     }
 
-    override fun notifyTransferFailed(transferId: Long, title: String, body: String, target: NotificationTarget?) {
+    override fun notifyTransferFailed(accountId: AccountId, transferId: Long, title: String, body: String, target: NotificationTarget?) {
         postLocal(
+            accountId = accountId,
             channel = NotificationCategory.TRANSFERS.id,
-            tag = "transfer-$transferId-failed",
+            tag = "transfer-${accountId.value}-$transferId-failed",
             title = title,
             body = body,
             target = target,
         )
     }
 
-    override fun notifySyncConflict(pinId: Long, title: String, body: String) {
+    override fun notifySyncConflict(accountId: AccountId, pinId: Long, title: String, body: String) {
         postLocal(
+            accountId = accountId,
             channel = NotificationCategory.SYNC.id,
-            tag = "sync-$pinId-conflict",
+            tag = "sync-${accountId.value}-$pinId-conflict",
             title = title,
             body = body,
             target = null,
@@ -82,10 +86,11 @@ class FilexNotifier(
         )
     }
 
-    override fun notifySyncError(pinId: Long, title: String, body: String) {
+    override fun notifySyncError(accountId: AccountId, pinId: Long, title: String, body: String) {
         postLocal(
+            accountId = accountId,
             channel = NotificationCategory.SYNC.id,
-            tag = "sync-$pinId-error",
+            tag = "sync-${accountId.value}-$pinId-error",
             title = title,
             body = body,
             target = null,
@@ -93,10 +98,11 @@ class FilexNotifier(
         )
     }
 
-    override fun notifySyncUpdated(pinId: Long, title: String, body: String) {
+    override fun notifySyncUpdated(accountId: AccountId, pinId: Long, title: String, body: String) {
         postLocal(
+            accountId = accountId,
             channel = NotificationCategory.SYNC.id,
-            tag = "sync-$pinId-updated",
+            tag = "sync-${accountId.value}-$pinId-updated",
             title = title,
             body = body,
             target = null,
@@ -104,16 +110,17 @@ class FilexNotifier(
         )
     }
 
-    override fun notifyInstantPushReauth() {
+    override fun notifyInstantPushReauth(accountId: AccountId) {
         if (!notificationsEnabled()) return
         ensureChannels()
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(NotificationDeepLinkRouter.EXTRA_OPEN_NOTIFICATION_SETTINGS, true)
+            putExtra(NotificationDeepLinkRouter.EXTRA_ACCOUNT_ID, accountId.value)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            INSTANT_PUSH_REAUTH_REQUEST_CODE,
+            pendingIntentRequestCode(accountId, INSTANT_PUSH_REAUTH_REQUEST_CODE.toLong(), null),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -127,7 +134,7 @@ class FilexNotifier(
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(pendingIntent)
             .build()
-        notificationManager.notify(INSTANT_PUSH_REAUTH_TAG, NOTIFICATION_ID, notification)
+        notificationManager.notify("$INSTANT_PUSH_REAUTH_TAG-${accountId.value}", NOTIFICATION_ID, notification)
     }
 
     override fun cancel(tag: String) {
@@ -136,17 +143,17 @@ class FilexNotifier(
 
     private fun postBellRow(item: CategorizedNotification) {
         val row = item.row
-        val notification = bellBuilder(item.category, row.target, row.id)
+        val notification = bellBuilder(item.accountId, item.category, row.target, row.id)
             .setContentTitle(row.title)
             .setContentText(row.body)
             .setStyle(Notification.BigTextStyle().bigText(row.body))
             .setWhen(row.createdAt?.toEpochMilli() ?: System.currentTimeMillis())
             .setShowWhen(row.createdAt != null)
             .build()
-        notificationManager.notify("filex-${row.id}", NOTIFICATION_ID, notification)
+        notificationManager.notify("filex-${item.accountId.value}-${row.id}", NOTIFICATION_ID, notification)
     }
 
-    private fun postCategorySummary(category: NotificationCategory, rows: List<CategorizedNotification>) {
+    private fun postCategorySummary(accountId: AccountId, category: NotificationCategory, rows: List<CategorizedNotification>) {
         if (rows.isEmpty()) return
         val first = rows.first().row
         val count = rows.size
@@ -154,7 +161,7 @@ class FilexNotifier(
         rows.take(SUMMARY_LINES).forEach { item ->
             style.addLine(summaryLine(item.row.title, item.row.body))
         }
-        val notification = bellBuilder(category, first.target, first.id)
+        val notification = bellBuilder(accountId, category, first.target, first.id)
             .setContentTitle(
                 context.resources.getQuantityString(R.plurals.notification_summary_title, count, count),
             )
@@ -165,13 +172,21 @@ class FilexNotifier(
             .setGroupSummary(true)
             .build()
         val maxId = rows.maxOf { it.row.id }
-        notificationManager.notify("filex-summary-${category.id}-$maxId", NOTIFICATION_ID, notification)
+        notificationManager.notify("filex-summary-${accountId.value}-${category.id}-$maxId", NOTIFICATION_ID, notification)
     }
 
-    private fun postLocal(channel: String, tag: String, title: String, body: String, target: NotificationTarget?, pinId: Long = -1L) {
+    private fun postLocal(
+        accountId: AccountId,
+        channel: String,
+        tag: String,
+        title: String,
+        body: String,
+        target: NotificationTarget?,
+        pinId: Long = -1L,
+    ) {
         if (!notificationsEnabled()) return
         ensureChannels()
-        val notification = bellBuilder(channel = channel, target = target, notifId = 0L, pinId = pinId)
+        val notification = bellBuilder(accountId = accountId, channel = channel, target = target, notifId = 0L, pinId = pinId)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
@@ -180,28 +195,30 @@ class FilexNotifier(
     }
 
     private fun bellBuilder(
+        accountId: AccountId,
         category: NotificationCategory,
         target: NotificationTarget,
         notifId: Long,
-    ): Notification.Builder = bellBuilder(category.id, target, notifId)
+    ): Notification.Builder = bellBuilder(accountId, category.id, target, notifId)
 
     private fun bellBuilder(
+        accountId: AccountId,
         channel: String,
         target: NotificationTarget?,
         notifId: Long,
         pinId: Long = -1L,
     ): Notification.Builder {
-        val builder = Notification.Builder(context, channel)
+        return Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setAutoCancel(true)
             .setGroup(groupForChannel(channel))
-            .setContentIntent(deepLinkPendingIntent(target, notifId, pinId))
-        return builder
+            .setContentIntent(deepLinkPendingIntent(accountId, target, notifId, pinId))
     }
 
-    private fun deepLinkPendingIntent(target: NotificationTarget?, notifId: Long, pinId: Long = -1L): PendingIntent {
+    private fun deepLinkPendingIntent(accountId: AccountId, target: NotificationTarget?, notifId: Long, pinId: Long = -1L): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(NotificationDeepLinkRouter.EXTRA_ACCOUNT_ID, accountId.value)
             putExtra(NotificationDeepLinkRouter.EXTRA_NOTIFICATION_ID, notifId)
             putExtra(NotificationDeepLinkRouter.EXTRA_TARGET_KIND, targetKindName(target?.kind))
             target?.storage?.let { putExtra(NotificationDeepLinkRouter.EXTRA_TARGET_STORAGE, it) }
@@ -209,13 +226,20 @@ class FilexNotifier(
             target?.id?.let { putExtra(NotificationDeepLinkRouter.EXTRA_TARGET_SHARE, it) }
             if (pinId >= 0) putExtra(NotificationDeepLinkRouter.EXTRA_PIN_ID, pinId)
         }
-        val requestCode = ((notifId xor (target?.hashCode() ?: 0).toLong()) and Int.MAX_VALUE.toLong()).toInt()
         return PendingIntent.getActivity(
             context,
-            requestCode,
+            pendingIntentRequestCode(accountId, notifId, target),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    private fun pendingIntentRequestCode(accountId: AccountId, notifId: Long, target: NotificationTarget?): Int {
+        var hash = 17
+        hash = 31 * hash + accountId.value.hashCode()
+        hash = 31 * hash + notifId.hashCode()
+        hash = 31 * hash + (target?.hashCode() ?: 0)
+        return hash and Int.MAX_VALUE
     }
 
     private fun createChannel(id: String, nameRes: Int, importance: Int) {

@@ -113,7 +113,7 @@ class SyncPinExecutor(
             } finally {
                 PinsDocumentsProvider.notifySyncFinished(context, pin)
             }
-            notifyResult(pinId, pinName, result.status, result.failed, result.conflicts, result.uploaded + result.downloaded, result.issues)
+            notifyResult(pin.accountId, pinId, pinName, result.status, result.failed, result.conflicts, result.uploaded + result.downloaded, result.issues)
             when (result.status) {
                 RunStatus.AUTH_REQUIRED -> {
                     onUnauthorized(pin.accountId)
@@ -135,6 +135,7 @@ class SyncPinExecutor(
     }
 
     private suspend fun notifyResult(
+        accountId: AccountId,
         pinId: Long,
         pinName: String,
         status: RunStatus,
@@ -145,6 +146,7 @@ class SyncPinExecutor(
     ) {
         if (conflicts > 0 || issues.any { it.kind == SyncIssueKind.CONFLICT_COPY }) {
             notifier.notifySyncConflict(
+                accountId,
                 pinId,
                 context.getString(R.string.sync_conflict_notification_title, pinName),
                 context.getString(R.string.sync_conflict_notification_body, pinName),
@@ -153,6 +155,7 @@ class SyncPinExecutor(
         if (failed > 0 || status == RunStatus.ERROR || status == RunStatus.REMOTE_MISSING || status == RunStatus.LOCAL_MISSING) {
             val detail = issues.firstOrNull()?.detail.orEmpty()
             notifier.notifySyncError(
+                accountId,
                 pinId,
                 context.getString(R.string.sync_error_notification_title, pinName),
                 if (detail.isBlank()) context.getString(R.string.sync_error_notification_body, pinName) else detail,
@@ -160,6 +163,7 @@ class SyncPinExecutor(
         }
         if (updated > 0 && (status == RunStatus.SUCCESS || status == RunStatus.IN_STEP) && syncUpdateNotificationsEnabled()) {
             notifier.notifySyncUpdated(
+                accountId,
                 pinId,
                 context.getString(R.string.sync_updated_notification_title, pinName),
                 context.resources.getQuantityString(R.plurals.sync_updated_notification_body, updated, updated, pinName),

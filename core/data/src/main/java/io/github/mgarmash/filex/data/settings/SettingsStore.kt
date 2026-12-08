@@ -52,6 +52,7 @@ class SettingsStore internal constructor(
             pinIds = preferences[LEGACY_WORK_PINS].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
             transferIds = preferences[LEGACY_WORK_TRANSFERS].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
             completed = preferences[LEGACY_WORK_MIGRATION_COMPLETED] ?: false,
+            notificationsCompleted = preferences[LEGACY_NOTIFICATION_WORK_MIGRATION_COMPLETED] ?: false,
         )
     }
     val syncInterval: Flow<SyncInterval> = dataStore.data.map { preferences ->
@@ -154,6 +155,9 @@ class SettingsStore internal constructor(
             preferences[LEGACY_WORK_MIGRATION_COMPLETED] = true
         }
     }
+
+    suspend fun markLegacyNotificationWorkMigrationCompleted() =
+        putOrRemove(LEGACY_NOTIFICATION_WORK_MIGRATION_COMPLETED, true)
 
     suspend fun clearLegacyAccountMigrationInputs() {
         dataStore.edit { preferences ->
@@ -281,6 +285,7 @@ class SettingsStore internal constructor(
         val LEGACY_WORK_PINS = stringSetPreferencesKey("legacy_work_migration_pins")
         val LEGACY_WORK_TRANSFERS = stringSetPreferencesKey("legacy_work_migration_transfers")
         val LEGACY_WORK_MIGRATION_COMPLETED = booleanPreferencesKey("legacy_work_migration_completed")
+        val LEGACY_NOTIFICATION_WORK_MIGRATION_COMPLETED = booleanPreferencesKey("legacy_notification_work_migration_completed")
         val SYNC_INTERVAL = stringPreferencesKey("sync_interval")
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val CHARGING_ONLY = booleanPreferencesKey("charging_only")

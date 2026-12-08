@@ -8,6 +8,8 @@ import io.github.mgarmash.filex.api.PushStatus
 import io.github.mgarmash.filex.api.TotpRequiredException
 import io.github.mgarmash.filex.data.settings.UnifiedPushRegistration
 import io.github.mgarmash.filex.model.Account
+import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -105,6 +107,7 @@ class UnifiedPushControllerTest {
         advanceUntilIdle()
         assertEquals(UnifiedPushPhase.WAITING_FOR_ENDPOINT, harness.controller.state.value.phase)
         assertEquals(FakePushSessionApi.VAPID, harness.gateway.registeredVapid)
+        assertEquals(UnifiedPushInstances.DEFAULT_INSTANCE, harness.gateway.registeredInstance)
 
         harness.controller.onNewEndpoint(endpoint())
         advanceUntilIdle()
@@ -119,6 +122,19 @@ class UnifiedPushControllerTest {
         assertEquals(UnifiedPushPhase.IDLE, harness.controller.state.value.phase)
         assertEquals("session-token", harness.api.subscribeCalls.single().session)
         assertEquals("filex Android · test device", harness.api.subscribeCalls.single().label)
+        harness.close()
+    }
+
+    @Test
+    fun nonLegacyAccountRegistersDedicatedConnectorInstance() = runTest {
+        val accountId = AccountId("00000000-0000-4000-8000-000000000002")
+        val harness = Harness(testScheduler, accountId = accountId)
+        harness.controller.enable(activity)
+        advanceUntilIdle()
+        harness.controller.submitCredentials("password", null)
+        advanceUntilIdle()
+
+        assertEquals("acct-${accountId.value}", harness.gateway.registeredInstance)
         harness.close()
     }
 
@@ -202,6 +218,7 @@ class UnifiedPushControllerTest {
         advanceUntilIdle()
 
         assertEquals(1, harness.gateway.unregisterCalls)
+        assertEquals(listOf(UnifiedPushInstances.DEFAULT_INSTANCE), harness.gateway.unregisteredInstances)
         assertFalse(harness.storage.registrationFlow.value.enabled)
         assertEquals(UnifiedPushPhase.IDLE, harness.controller.state.value.phase)
         harness.close()
@@ -229,6 +246,7 @@ class UnifiedPushControllerTest {
     private inner class Harness(
         scheduler: TestCoroutineScheduler,
         distributors: List<String> = listOf(FakeUnifiedPushGateway.DISTRIBUTOR),
+        accountId: AccountId = LEGACY_ACCOUNT_ID,
     ) {
         val gateway = FakeUnifiedPushGateway(distributors)
         val storage = FakeUnifiedPushStorage()
@@ -237,6 +255,7 @@ class UnifiedPushControllerTest {
         var reauthNotifications = 0
         val scope: TestScope = TestScope(StandardTestDispatcher(scheduler) + SupervisorJob())
         val controller = UnifiedPushController(
+            accountId = accountId,
             context = context,
             gateway = gateway,
             storage = storage,
@@ -257,8 +276,10 @@ class UnifiedPushControllerTest {
     private class FakeUnifiedPushGateway(
         private val availableDistributors: List<String>,
     ) : UnifiedPushGateway {
+        var registeredInstance: String? = null
         var registeredVapid: String? = null
         var unregisterCalls = 0
+        val unregisteredInstances = mutableListOf<String>()
 
         override fun distributors(context: Context): List<String> = availableDistributors
 
@@ -270,11 +291,13 @@ class UnifiedPushControllerTest {
             callback(true)
         }
 
-        override fun register(context: Context, vapid: String) {
+        override fun register(context: Context, instance: String, vapid: String) {
+            registeredInstance = instance
             registeredVapid = vapid
         }
 
-        override fun unregister(context: Context) {
+        override fun unregister(context: Context, instance: String) {
+            unregisteredInstances += instance
             unregisterCalls++
         }
 

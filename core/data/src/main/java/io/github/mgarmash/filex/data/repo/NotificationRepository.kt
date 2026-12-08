@@ -11,6 +11,7 @@ import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.model.AccountId
 import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class CategorizedNotification(
+    val accountId: AccountId,
     val row: BellNotification,
     val category: NotificationCategory,
 )
@@ -50,7 +52,7 @@ class NotificationRepository(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val pollMutex = Mutex()
+    private val pollMutexes = ConcurrentHashMap<AccountId, Mutex>()
     private val bellMutex = Mutex()
 
     private val bellStates = MutableStateFlow<Map<AccountId, BellState>>(emptyMap())
@@ -65,13 +67,13 @@ class NotificationRepository(
         .distinctUntilChanged()
 
     suspend fun setSignInBaseline(accountId: AccountId, api: FilexApi) = withContext(workDispatcher) {
-        pollMutex.withLock {
+        pollMutex(accountId).withLock {
             saveBaselineLocked(accountId, api)
         }
     }
 
     suspend fun poll(accountId: AccountId): List<CategorizedNotification> = withContext(workDispatcher) {
-        pollMutex.withLock {
+        pollMutex(accountId).withLock {
             val api = apiProvider(accountId) ?: return@withLock emptyList()
             val stateDao = notifStateDaoProvider()
             val state = stateDao.get(accountId)
@@ -88,7 +90,7 @@ class NotificationRepository(
                 .filter { it.id > state.lastSeenId }
                 .filter { !shownDao.exists(accountId, it.id) }
             val toShow = unseen
-                .map { row -> CategorizedNotification(row, categoryForEvent(row.event)) }
+                .map { row -> CategorizedNotification(accountId, row, categoryForEvent(row.event)) }
                 .filter { it.category in enabled }
 
             val newestOnPage = page.items.maxOfOrNull { it.id } ?: state.lastSeenId
@@ -208,6 +210,9 @@ class NotificationRepository(
             false
         }
     }
+
+    private fun pollMutex(accountId: AccountId): Mutex =
+        pollMutexes.computeIfAbsent(accountId) { Mutex() }
 
     private fun setBell(accountId: AccountId, state: BellState) {
         bellStates.update { states -> states + (accountId to state) }

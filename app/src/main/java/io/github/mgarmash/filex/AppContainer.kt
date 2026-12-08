@@ -34,7 +34,9 @@ import io.github.mgarmash.filex.notify.TransferNotifier
 import io.github.mgarmash.filex.push.AndroidUnifiedPushGateway
 import io.github.mgarmash.filex.push.FilexPushSessionApi
 import io.github.mgarmash.filex.push.RoomUnifiedPushStorage
+import io.github.mgarmash.filex.model.Account
 import io.github.mgarmash.filex.push.UnifiedPushController
+import io.github.mgarmash.filex.push.UnifiedPushControllerRegistry
 import io.github.mgarmash.filex.work.AccountWorkCancellation
 import io.github.mgarmash.filex.work.LegacyWorkMigration
 import io.github.mgarmash.filex.work.NotificationPollWorker
@@ -42,12 +44,12 @@ import io.github.mgarmash.filex.work.OpenFileBus
 import io.github.mgarmash.filex.work.AccountConnectionProvider
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.work.SyncPinExecutor
 import io.github.mgarmash.filex.work.SyncScheduler
 import io.github.mgarmash.filex.work.TransferExecutor
 import io.github.mgarmash.filex.work.WorkManagerTransferScheduler
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -202,35 +204,51 @@ class AppContainer(private val context: Context) {
 
     val notifier: Notifier by lazy { FilexNotifier(context) }
 
-    val unifiedPushController: UnifiedPushController = UnifiedPushController(
-        context = context,
-        gateway = AndroidUnifiedPushGateway(),
-        // TODO(T-23): scope push controllers to explicit account instances.
-        storage = RoomUnifiedPushStorage({ database.pushRegistrationDao() }, LEGACY_ACCOUNT_ID),
-        apiProvider = {
-            // TODO(T-23): route push registrations by account instance; v0.2 uses the active account at this adapter edge.
-            accountRepository.activeAccountId.value?.let { accountId ->
-                accountRepository.serverUrl.value?.let { baseUrl -> FilexPushSessionApi(filexClient(accountId, baseUrl)) }
-            }
-        },
-        accountProvider = {
-            when (val state = accountRepository.authState.value) {
-                is io.github.mgarmash.filex.data.repo.AuthState.SignedIn -> state.account
-                is io.github.mgarmash.filex.data.repo.AuthState.Reauthenticate -> state.account
-                io.github.mgarmash.filex.data.repo.AuthState.SignedOut -> null
-            }
-        },
-        enqueueNotificationPoll = { NotificationPollWorker.enqueueNow(workManager) },
-        notifyReauthNeeded = { notifier.notifyInstantPushReauth() },
-        deviceLabel = {
-            val manufacturer = Build.MANUFACTURER.orEmpty().trim()
-            val model = Build.MODEL.orEmpty().trim()
-            val device = listOf(manufacturer, model).filter { it.isNotEmpty() }.joinToString(" ")
-                .ifBlank { "Android device" }
-            "filex Android · $device"
-        },
-        scope = applicationScope,
-    )
+    private val unifiedPushGateway = AndroidUnifiedPushGateway()
+    private val unifiedPushControllers = ConcurrentHashMap<AccountId, UnifiedPushController>()
+
+    fun unifiedPushController(accountId: AccountId): UnifiedPushController =
+        unifiedPushControllers.computeIfAbsent(accountId) { id ->
+            UnifiedPushController(
+                accountId = id,
+                context = context,
+                gateway = unifiedPushGateway,
+                storage = RoomUnifiedPushStorage({ database.pushRegistrationDao() }, id),
+                apiProvider = {
+                    connectionProvider.connection(id)?.api?.let(::FilexPushSessionApi)
+                },
+                accountProvider = {
+                    database.accountDao().get(id)?.let { row ->
+                        Account(
+                            userId = row.userId,
+                            email = row.email,
+                            username = row.username,
+                            locale = row.locale,
+                        )
+                    }
+                },
+                enqueueNotificationPoll = { NotificationPollWorker.enqueueNow(workManager, id) },
+                notifyReauthNeeded = { notifier.notifyInstantPushReauth(id) },
+                deviceLabel = {
+                    val manufacturer = Build.MANUFACTURER.orEmpty().trim()
+                    val model = Build.MODEL.orEmpty().trim()
+                    val device = listOf(manufacturer, model).filter { it.isNotEmpty() }.joinToString(" ")
+                        .ifBlank { "Android device" }
+                    "filex Android · $device"
+                },
+                scope = applicationScope,
+            )
+        }
+
+    val unifiedPushControllerRegistry: UnifiedPushControllerRegistry by lazy {
+        UnifiedPushControllerRegistry(
+            accountExists = { accountId ->
+                database.accountDao().get(accountId)?.serverUrl?.isNotBlank() == true
+            },
+            controllerFactory = ::unifiedPushController,
+            scope = applicationScope,
+        )
+    }
 
     val accountRepository: AccountRepository by lazy {
         AccountRepository(
@@ -246,12 +264,16 @@ class AppContainer(private val context: Context) {
             } catch (error: IOException) {
                 // The next polling run establishes the baseline before showing anything.
             }
-            NotificationPollWorker.enqueuePeriodic(workManager)
-            NotificationPollWorker.enqueueNow(workManager)
+            NotificationPollWorker.enqueuePeriodic(workManager, accountId)
+            NotificationPollWorker.enqueueNow(workManager, accountId)
             rescheduleSync()
         },
-        beforeSignOut = {
-            unifiedPushController.unregisterForSignOut()
+        beforeSignOut = { accountId ->
+            try {
+                unifiedPushControllerRegistry.unregisterForSignOut(accountId)
+            } finally {
+                unifiedPushControllers.remove(accountId)
+            }
         },
         cancelWork = { accountId -> accountWorkCancellation.cancel(accountId) },
         wipeLocalData = { accountId -> AccountWipe(database, tokenStore, context.filesDir, context.cacheDir).wipeAccount(accountId) },

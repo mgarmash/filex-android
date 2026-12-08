@@ -15,6 +15,7 @@ import io.github.mgarmash.filex.data.db.PushRegistrationRow
 import io.github.mgarmash.filex.data.settings.UnifiedPushRegistration
 import io.github.mgarmash.filex.model.Account
 import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.IOException
 import java.net.URI
 import java.security.MessageDigest
@@ -63,7 +64,6 @@ interface UnifiedPushStorage {
     suspend fun clearRegistration()
 }
 
-// TODO(T-23): replace this legacy-account storage shim with instance-routed per-account push state.
 class RoomUnifiedPushStorage(
     private val daoProvider: () -> PushRegistrationDao,
     private val accountId: AccountId,
@@ -77,6 +77,7 @@ class RoomUnifiedPushStorage(
                 deviceId = it.deviceId,
                 registeredAt = it.registeredAt,
                 reauthRequired = it.reauthRequired,
+                upInstance = it.upInstance,
             )
         } ?: UnifiedPushRegistration()
     }
@@ -91,7 +92,7 @@ class RoomUnifiedPushStorage(
                 deviceId = deviceId,
                 registeredAt = registeredAt,
                 reauthRequired = false,
-                upInstance = "default",
+                upInstance = UnifiedPushInstances.forAccount(accountId),
             ),
         )
     }
@@ -112,8 +113,8 @@ interface UnifiedPushGateway {
     fun acknowledgedDistributor(context: Context): String?
     fun savedDistributor(context: Context): String?
     fun tryUseCurrentOrDefaultDistributor(activity: Activity, callback: (Boolean) -> Unit)
-    fun register(context: Context, vapid: String)
-    fun unregister(context: Context)
+    fun register(context: Context, instance: String, vapid: String)
+    fun unregister(context: Context, instance: String)
 }
 
 class AndroidUnifiedPushGateway : UnifiedPushGateway {
@@ -127,12 +128,27 @@ class AndroidUnifiedPushGateway : UnifiedPushGateway {
         AndroidUnifiedPush.tryUseCurrentOrDefaultDistributor(activity, callback)
     }
 
-    override fun register(context: Context, vapid: String) {
-        AndroidUnifiedPush.register(context = context, vapid = vapid)
+    override fun register(context: Context, instance: String, vapid: String) {
+        AndroidUnifiedPush.register(context = context, instance = instance, vapid = vapid)
     }
 
-    override fun unregister(context: Context) {
-        AndroidUnifiedPush.unregister(context)
+    override fun unregister(context: Context, instance: String) {
+        AndroidUnifiedPush.unregister(context = context, instance = instance)
+    }
+}
+
+object UnifiedPushInstances {
+    const val DEFAULT_INSTANCE = "default"
+    private const val ACCOUNT_PREFIX = "acct-"
+
+    fun forAccount(accountId: AccountId): String =
+        if (accountId == LEGACY_ACCOUNT_ID) DEFAULT_INSTANCE else ACCOUNT_PREFIX + accountId.value
+
+    fun accountIdFor(instance: String): AccountId? = when {
+        instance == DEFAULT_INSTANCE -> LEGACY_ACCOUNT_ID
+        instance.startsWith(ACCOUNT_PREFIX) ->
+            runCatching { AccountId(instance.removePrefix(ACCOUNT_PREFIX)) }.getOrNull()
+        else -> null
     }
 }
 
@@ -189,11 +205,12 @@ data class UnifiedPushControllerState(
 )
 
 class UnifiedPushController(
+    private val accountId: AccountId,
     private val context: Context,
     private val gateway: UnifiedPushGateway,
     private val storage: UnifiedPushStorage,
     private val apiProvider: suspend () -> PushSessionApi?,
-    private val accountProvider: () -> Account?,
+    private val accountProvider: suspend () -> Account?,
     private val enqueueNotificationPoll: () -> Unit,
     private val notifyReauthNeeded: () -> Unit,
     private val deviceLabel: () -> String,
@@ -383,7 +400,7 @@ class UnifiedPushController(
                 return
             }
             _state.update { it.copy(phase = UnifiedPushPhase.WAITING_FOR_ENDPOINT, error = null) }
-            gateway.register(context, vapid)
+            gateway.register(context, UnifiedPushInstances.forAccount(accountId), vapid)
         } catch (error: CancellationException) {
             throw error
         } catch (error: PushUnavailableException) {
@@ -503,7 +520,7 @@ class UnifiedPushController(
         invalidateRegistrationAttempt()
         enableJob?.cancel()
         credentialsJob?.cancel()
-        runCatching { gateway.unregister(context) }
+        runCatching { gateway.unregister(context, UnifiedPushInstances.forAccount(accountId)) }
         storage.clearRegistration()
         _state.update {
             it.copy(

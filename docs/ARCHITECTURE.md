@@ -6,13 +6,15 @@ Decisions and their reasons are in `docs/adr/`.
 
 > **Planned v0.2 notice:** the final section of this file,
 > "Remaining planned multi-account contract deltas (ADR-0008)", contains target
-> contracts still waiting for T-23…T-27. T-20 account identity, schema v3,
+> contracts still waiting for T-24…T-27. T-20 account identity, schema v3,
 > credential scoping, migration and disk/cache ownership are implemented;
 > T-21 implemented the account directory, account-keyed connection ownership,
 > explicit account parameters in repositories and account-attributed 401
-> handling; and T-22 implemented account-scoped sync/transfer worker identity,
-> scheduling, validation and legacy-work migration. Those implemented contracts
-> are described by the earlier current-tree sections.
+> handling; T-22 implemented account-scoped sync/transfer worker identity,
+> scheduling, validation and legacy-work migration; and T-23 implemented
+> account-scoped notification state, polling work, deep links and UnifiedPush
+> routing. Those implemented contracts are described by the earlier
+> current-tree sections.
 
 ## Modules and packages
 
@@ -357,15 +359,19 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   links. Bottom bar:
   Files · Offline · Transfers · More.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
-  `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`,
-  `nav_open_notification_settings` (instant-push re-authentication), `nav_pin_id`
-  (sync notifications open pin details).
+  `nav_account_id`, `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`,
+  `notif_id`, `nav_open_notification_settings` (instant-push re-authentication),
+  `nav_pin_id` (sync notifications open pin details). New notifications always
+  carry the owning account id; a legacy pre-T-23 link without `nav_account_id`
+  resolves only to the preserved legacy account when that row exists.
 - Workers (`.work`): `SyncAccountWorker` (periodic per-account fan-out, unique
   `sync-account-<accountId>`), `SyncPinWorker` (unique
   `sync-<accountId>-<pinId>`, one pin per run, `KEEP` unless replacing an idle
   stale request; retry on I/O/remote failures and failure plus re-auth state on
   auth failures), `TransferWorker` (unique `transfer-<accountId>-<id>`, `KEEP`),
-  `NotificationPollWorker` (periodic + one-time `notif-now`),
+  `NotificationPollWorker` (periodic `notif-poll-<accountId>` and one-time
+  `notif-now-<accountId>` for exactly one account; input validation and durable
+  account existence checks make missing/mismatched work a successful no-op),
   `CacheSweepWorker` (daily and global over both legacy and account-scoped
   view-cache layouts). Manual "sync all" fans out to every account but has no
   durable global WorkManager identity.
@@ -389,11 +395,15 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).
 - `Notifier` (`.notify`) is the single Android-notification surface for server
-  bell rows and local transfer/sync completion events. `NotificationRepository.poll()`
-  returns categorized rows to show and `Notifier.notifyBell(rows)` posts them;
-  deep links use the extras listed above and `NotificationDeepLinkRouter`.
-  `TransferNotifier` only builds the specialized foreground progress and
-  open/share-ready notifications needed by transfer workers.
+  bell rows and local transfer/sync completion events. Notification state,
+  shown-row dedupe and high-water marks are keyed by account;
+  `NotificationRepository.poll(accountId)` returns categorized rows carrying
+  their owner and `Notifier.notifyBell(rows)` posts them. Android tags and
+  pending-intent identity include the account id, so identical server-side row
+  ids on different accounts do not collide. Deep links use the extras listed
+  above and `NotificationDeepLinkRouter`. `TransferNotifier` only builds the
+  specialized foreground progress and open/share-ready notifications needed by
+  transfer workers.
 - Browse transfer entry points: file rows open directly, the file details sheet
   wires Open in another app, Share content (`ACTION_SEND` through FileProvider)
   and Save to device (`ACTION_CREATE_DOCUMENT` + SAVE_AS), and the writable-folder FAB wires
@@ -401,26 +411,33 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   collision prompts. `ShareTargetActivity` provides the share-sheet folder
   picker and enqueues into the chosen writable folder.
 - UnifiedPush (`.push`): `FilexPushService` is the non-exported connector
-  `PushService`. `UnifiedPushController` owns the optional registration state
-  machine; it keeps the password-login session only in memory, stores only the
-  registration metadata listed above, treats every push message as a wake-up for
-  the one-time `notif-now` worker, and never displays the raw push payload. An
-  endpoint rotation without an in-memory session posts the re-enable
-  notification that opens notification settings. Turning the feature off and
-  signing out call connector `unregister`; the server-side device is not deleted
-  because no session is retained.
+  `PushService`. `push_registrations.up_instance` is the connector default
+  instance for the migrated legacy account and `acct-<accountId>` for accounts
+  registered later; endpoint, message, failure and unregistered events are
+  routed by instance to the owning account, and unknown/malformed instances are
+  ignored. Per-account `UnifiedPushController` instances own independent
+  registration/re-auth state. Each controller keeps the password-login session
+  only in memory, stores only the registration metadata listed above, treats
+  every push message as a wake-up for that account's one-time
+  `notif-now-<accountId>` worker, and never displays the raw push payload. An
+  endpoint rotation without an in-memory session posts that account's re-enable
+  notification opening notification settings. Turning the feature off and
+  signing out unregister only that account's connector instance; the server-side
+  device is not deleted because no session is retained.
 
 ## Remaining planned multi-account contract deltas (ADR-0008)
 
-This section is the binding target for the remaining T-23…T-27 work. T-20
+This section is the binding target for the remaining T-24…T-27 work. T-20
 implemented the account identity model, schema v3, migration, scoped
 credentials and scoped disk/cache layout described above. T-21 implemented the
 account directory, explicit account-keyed repository/DAO operations,
 account-owned `ServerConnection` cache, and per-account unauthorized
 attribution. T-22 implemented account-scoped sync/transfer worker identity,
 manual fan-out, row validation, selective account cancellation and legacy
-sync/transfer work migration. UnifiedPush routing, DocumentsProvider ids and
-account UI remain planned. ADR-0008 is the rationale and migration authority.
+sync/transfer work migration. T-23 implemented account-scoped notification
+state, polling identity, deep links and UnifiedPush routing. DocumentsProvider
+ids and account UI remain planned. ADR-0008 is the rationale and migration
+authority.
 
 ### Connection ownership
 
@@ -530,35 +547,20 @@ Implemented sync and transfer unique names and tags:
 | periodic account sync fan-out | `sync-account-<accountId>` | `account:<accountId>`, `sync-account` |
 | one pin | `sync-<accountId>-<pinId>` | `account:<accountId>`, `sync-pin` |
 | one transfer | `transfer-<accountId>-<transferId>` | `account:<accountId>`, `transfers` |
-| cache sweep | unchanged global name | no account |
-
-Planned notification worker names and tags:
-
-| Work | Unique name | Tags |
-| --- | --- | --- |
 | notification periodic | `notif-poll-<accountId>` | `account:<accountId>`, `notif-poll` |
 | notification immediate | `notif-now-<accountId>` | `account:<accountId>`, `notif-poll` |
+| cache sweep | unchanged global name | no account |
 
-Sync and transfer workers receive account id in input data and verify it against
+Sync, transfer and notification workers receive account id in input data and verify it against
 the durable row before executing. A missing row or account mismatch is a
 successful no-op; workers never fall back to the active account. Legacy v0.1
 sync/transfer names (`sync-all`, `sync-<pinId>`, `transfer-<id>`) are migration
 inputs only: cancel and requeue unfinished work once, idempotently, without
-duplicating already migrated scoped work. Legacy notification names remain
-migration inputs for the notification task. Selective sign-out cancels by tag
+duplicating already migrated scoped work. Legacy notification names
+(`notif-poll`, `notif-now`) are likewise migration inputs only: cancel and
+requeue unfinished work once for the preserved legacy account when it is
+signed in. Selective sign-out cancels by tag
 `account:<accountId>` and never calls `cancelAllWork()`.
-
-### Notification and UnifiedPush deltas
-
-`push_registrations.up_instance` is `INSTANCE_DEFAULT` for the migrated legacy
-account and `acct-<accountId>` for accounts registered later.
-`FilexPushService` routes endpoint/message/unregistered events by instance to
-the account row. Push remains a wake-up only; it schedules
-`notif-now-<accountId>` and never displays payload content.
-
-Android notification tags and pending-intent identity include the account id.
-Deep links gain `nav_account_id`. Legacy links without it may route to the
-migrated legacy account only under the fallback rule in ADR-0008.
 
 ### DocumentsProvider and external-surface deltas
 

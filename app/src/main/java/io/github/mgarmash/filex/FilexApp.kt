@@ -4,10 +4,9 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import io.github.mgarmash.filex.work.AccountNotificationPoller
 import io.github.mgarmash.filex.work.NotificationPollWorker
 import io.github.mgarmash.filex.work.TransferFileJanitor
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -29,8 +28,9 @@ class FilexApp : Application() {
         }
         container.notifier.ensureChannels()
         container.transferNotifier.createChannels()
-        NotificationPollWorker.enqueuePeriodic(container.workManager)
-        NotificationPollWorker.enqueueNow(container.workManager)
+        container.applicationScope.launch {
+            scheduleNotificationPolling()
+        }
         registerActivityLifecycleCallbacks(container.activityVisibilityCallbacks)
         runCatching { container.workManagerScheduler.scheduleDailyCacheSweep() }
         container.applicationScope.launch {
@@ -56,16 +56,22 @@ class FilexApp : Application() {
         })
     }
 
-    private suspend fun pollNotificationsOnce() {
-        try {
-            val rows = container.accountRepository.observeAccounts().first()
-                .flatMap { account -> container.notificationRepository.poll(account.id) }
-            if (rows.isNotEmpty()) container.notifier.notifyBell(rows)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: IOException) {
-            // The worker retries network failures; the next foreground tick is the fallback.
+    private suspend fun scheduleNotificationPolling() {
+        val accountIds = container.accountRepository.observeAccounts().first().map { it.id }
+        for (accountId in accountIds) {
+            NotificationPollWorker.enqueuePeriodic(container.workManager, accountId)
+            NotificationPollWorker.enqueueNow(container.workManager, accountId)
         }
+    }
+
+    private suspend fun pollNotificationsOnce() {
+        AccountNotificationPoller(
+            repository = container.notificationRepository,
+            accountIdsProvider = {
+                container.accountRepository.observeAccounts().first().map { it.id }
+            },
+            notifier = container.notifier,
+        ).pollAll()
     }
 
     private companion object {
