@@ -128,6 +128,7 @@ import io.github.mgarmash.filex.data.settings.BrowseSortField
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
 import io.github.mgarmash.filex.ui.share.CreatedShareSheet
 import io.github.mgarmash.filex.ui.share.ShareLinkCreateDialog
@@ -217,7 +218,9 @@ fun FolderRoute(
         }
     }
     val saveAsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(saveAsEntry?.mimeType ?: "*/*"),
+        ActivityResultContracts.CreateDocument(
+            saveAsEntry?.let { OpenFileMimeTypes.resolve(it.mimeType, it.path.name).value } ?: "*/*",
+        ),
     ) { uri ->
         val entry = saveAsEntry
         saveAsEntry = null

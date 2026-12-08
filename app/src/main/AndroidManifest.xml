@@ -56,6 +56,9 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".open.OpenFileActivity"
+            android:exported="false" />
         <receiver
             android:name=".work.TransferCancelReceiver"
             android:exported="false" />
