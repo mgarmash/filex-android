@@ -34,7 +34,7 @@ class BrowseRepositoryTest {
         server.start()
         database = newTestDatabase(RuntimeEnvironment.getApplication())
         repository = BrowseRepository(
-            remoteEntryDao = database.remoteEntryDao(),
+            remoteEntryDaoProvider = { database.remoteEntryDao() },
             apiProvider = { client() },
             nowMillis = { now },
         )

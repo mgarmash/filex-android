@@ -43,7 +43,7 @@ data class FolderState(
 }
 
 class BrowseRepository(
-    private val remoteEntryDao: RemoteEntryDao,
+    private val remoteEntryDaoProvider: () -> RemoteEntryDao,
     private val apiProvider: suspend () -> FilexApi?,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -53,8 +53,8 @@ class BrowseRepository(
     fun observeFolder(path: String): Flow<FolderState> {
         val parent = canonicalFolderPath(path)
         return combine(
-            remoteEntryDao.observeChildren(parent),
-            remoteEntryDao.observeFolderFetch(parent),
+            remoteEntryDaoProvider().observeChildren(parent),
+            remoteEntryDaoProvider().observeFolderFetch(parent),
             refreshErrors,
         ) { rows, fetch, errors ->
             FolderState(
@@ -129,7 +129,7 @@ class BrowseRepository(
     private suspend fun refreshStorages(api: FilexApi) {
         val fetchedAt = nowMillis()
         val rows = storageRows(api.storages(), fetchedAt)
-        remoteEntryDao.replaceChildren(
+        remoteEntryDaoProvider().replaceChildren(
             parent = STORAGES_PARENT,
             rows = rows,
             fetchedAt = fetchedAt,
@@ -141,7 +141,7 @@ class BrowseRepository(
         val dir = RemotePath.parse(parent)
         val listing = api.list(dir)
         val fetchedAt = nowMillis()
-        remoteEntryDao.replaceChildren(
+        remoteEntryDaoProvider().replaceChildren(
             parent = parent,
             rows = entriesToRows(parent, listing.entries, fetchedAt),
             fetchedAt = fetchedAt,

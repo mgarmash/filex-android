@@ -37,7 +37,7 @@ dependencies {
     implementation(project(":core:sync"))
     implementation(project(":core:model"))
 
-    implementation(libs.room.runtime)
+    api(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
