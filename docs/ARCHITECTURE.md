@@ -335,7 +335,15 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   flows), never at launch.
 - Providers: `FileProvider` (`${applicationId}.files`, paths `cache/diag/` for
   exported diagnostics plus `pins/` and `cache/open/` for transfer/viewer files),
-  `PinsDocumentsProvider` (`${applicationId}.documents`, T-16).
+  `PinsDocumentsProvider` (`${applicationId}.documents`). The DocumentsProvider
+  exposes one signed-in server root whose virtual root document is `pins`;
+  pin documents are `pin:<pinId>:<rel>` (`rel` empty for a folder-pin root and
+  the basename for a file pin). It lists only baseline-matching working-copy
+  entries plus local-only additions, opens files directly from the pin mirror,
+  and schedules the pin's debounced sync after writable closes and after
+  create/delete/rename of entries below a folder pin. Pin roots themselves are
+  structural sync roots and are not mutable through SAF. `SyncPinExecutor`
+  notifies the pin's children URI after every attempted run.
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).
 - `Notifier` (`.notify`) is the single Android-notification surface for server
