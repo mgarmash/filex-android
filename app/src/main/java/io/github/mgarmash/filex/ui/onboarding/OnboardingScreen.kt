@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.ui.onboarding
 
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -141,6 +143,7 @@ fun ServerStepContent(
             placeholder = { Text(stringResource(R.string.server_url_placeholder)) },
             singleLine = true,
             enabled = !checking,
+            colors = onboardingTextFieldColors(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Go,
@@ -163,15 +166,26 @@ fun ServerStepContent(
                 .testTag("server_continue_button"),
         ) {
             if (checking) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                )
+                ButtonProgressIndicator()
             } else {
                 Text(stringResource(R.string.continue_button))
             }
         }
     }
+}
+
+@Composable
+private fun onboardingTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+@Composable
+private fun ButtonProgressIndicator() {
+    CircularProgressIndicator(
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.size(18.dp),
+        strokeWidth = 2.dp,
+    )
 }
 
 @Composable
@@ -217,6 +231,10 @@ private fun SignInStepContent(
         OutlinedButton(
             onClick = { showTokenEntry = !showTokenEntry },
             enabled = !signingIn,
+            border = BorderStroke(
+                1.dp,
+                if (signingIn) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
@@ -241,6 +259,7 @@ private fun SignInStepContent(
                     }
                 },
                 enabled = !signingIn,
+                colors = onboardingTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp),
@@ -252,7 +271,11 @@ private fun SignInStepContent(
                     .fillMaxWidth()
                     .padding(top = 12.dp),
             ) {
-                Text(stringResource(R.string.validate_token))
+                if (signingIn) {
+                    ButtonProgressIndicator()
+                } else {
+                    Text(stringResource(R.string.validate_token))
+                }
             }
         }
         if (!reauth) {
@@ -296,6 +319,7 @@ private fun WaitingForBrowserContent(
             label = { Text(stringResource(R.string.manual_code_label)) },
             singleLine = true,
             enabled = !signingIn,
+            colors = onboardingTextFieldColors(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onCode(code) }),
             modifier = Modifier
@@ -310,10 +334,7 @@ private fun WaitingForBrowserContent(
                 .padding(top = 16.dp),
         ) {
             if (signingIn) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                )
+                ButtonProgressIndicator()
             } else {
                 Text(stringResource(R.string.enter_code))
             }
