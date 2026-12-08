@@ -67,7 +67,7 @@ class NotificationPollWorkerTest {
 
     @Test
     fun workerPostsExpectedNotifications() = runTest {
-        database.notifStateDao().save(NotifStateRow(lastSeenId = 0L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
         server.enqueue(
             json(
                 page(
@@ -92,7 +92,7 @@ class NotificationPollWorkerTest {
 
     @Test
     fun workerPostsOneSummaryPerCategoryWhenMoreThanThreeRowsArrive() = runTest {
-        database.notifStateDao().save(NotifStateRow(lastSeenId = 0L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
         server.enqueue(
             json(
                 page(

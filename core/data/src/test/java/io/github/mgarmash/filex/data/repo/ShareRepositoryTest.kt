@@ -6,6 +6,7 @@ import io.github.mgarmash.filex.data.db.ShareCacheRow
 import io.github.mgarmash.filex.data.db.ShareCacheState
 import io.github.mgarmash.filex.data.db.newTestDatabase
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -52,6 +53,7 @@ class ShareRepositoryTest {
         enqueue(200, """{"share":{"id":12,"token":"tok","url":"http://test/s/tok","kind":"download","has_pin":true,"password_pin":"12345678","expires_at":"2026-12-15T00:00:00Z","max_downloads":7},"expiry_clamped":true}""")
 
         val result = repository.create(
+            LEGACY_ACCOUNT_ID,
             RemotePath.parse("Files://docs/report.pdf"),
             ShareLinkOptions(
                 pin = true,
@@ -80,7 +82,7 @@ class ShareRepositoryTest {
     fun createForbiddenIsTyped() = runTest {
         enqueue(403, """{"error":"forbidden"}""")
 
-        val result = repository.create(RemotePath.parse("Files://a.txt"), ShareLinkOptions())
+        val result = repository.create(LEGACY_ACCOUNT_ID, RemotePath.parse("Files://a.txt"), ShareLinkOptions())
 
         assertEquals(ShareCreateResult.Failure(ShareError.FORBIDDEN), result)
     }
@@ -90,12 +92,12 @@ class ShareRepositoryTest {
         enqueue(200, sharePage(start = 1, count = 50, total = 51))
         enqueue(200, sharePage(start = 51, count = 1, total = 51))
 
-        val result = repository.refreshMine()
+        val result = repository.refreshMine(LEGACY_ACCOUNT_ID)
 
         assertEquals(ShareOperationResult.Success, result)
         assertEquals("/api/shares?limit=50&offset=0", server.takeRequest().path)
         assertEquals("/api/shares?limit=50&offset=50", server.takeRequest().path)
-        val shares = repository.observeMine().first { it.size == 51 }
+        val shares = repository.observeMine(LEGACY_ACCOUNT_ID).first { it.size == 51 }
         assertEquals(51, shares.size)
         assertEquals("Files://docs/file-1.txt", shares.first { it.id == 1L }.remotePath)
         assertEquals(ShareCacheState.ACTIVE, shares.first { it.id == 1L }.state)
@@ -108,6 +110,7 @@ class ShareRepositoryTest {
         database.shareDao().upsertAll(
             listOf(
                 ShareCacheRow(
+                    accountId = LEGACY_ACCOUNT_ID,
                     id = 9L,
                     token = "tok",
                     url = "http://test/s/tok",
@@ -123,13 +126,13 @@ class ShareRepositoryTest {
         )
         enqueue(200, """{"ok":true}""")
 
-        val result = repository.revoke(9L)
+        val result = repository.revoke(LEGACY_ACCOUNT_ID, 9L)
 
         assertEquals(ShareOperationResult.Success, result)
         val request = server.takeRequest()
         assertEquals("DELETE", request.method)
         assertEquals("/api/files/share/9", request.path)
-        assertNull(database.shareDao().get(9L))
+        assertNull(database.shareDao().get(LEGACY_ACCOUNT_ID, 9L))
     }
 
     private fun client(): FilexClient = FilexClient(

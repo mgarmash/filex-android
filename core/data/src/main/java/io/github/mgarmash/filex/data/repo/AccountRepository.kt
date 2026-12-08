@@ -106,7 +106,7 @@ class AccountRepository(
     private val credentialStates = MutableStateFlow<Map<AccountId, CredentialState>>(emptyMap())
 
     private val accountRows = accountDaoProvider().observeAll()
-        .map { rows -> rows.map(AccountRow::toServerAccount) }
+        .map { rows -> rows.filter { it.serverUrl.isNotBlank() }.map(AccountRow::toServerAccount) }
 
     private val _initialized = MutableStateFlow(false)
     val initialized: StateFlow<Boolean> = _initialized.asStateFlow()
@@ -144,7 +144,7 @@ class AccountRepository(
 
     init {
         scope.launch {
-            val accounts = accountDaoProvider().observeAll().first()
+            val accounts = accountDaoProvider().observeAll().first().filter { it.serverUrl.isNotBlank() }
             ensureActiveAccount(accounts.map(AccountRow::toServerAccount))
             credentialStates.value = accounts.associate { row ->
                 row.id to CredentialState(

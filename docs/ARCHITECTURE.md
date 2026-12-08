@@ -6,9 +6,12 @@ Decisions and their reasons are in `docs/adr/`.
 
 > **Planned v0.2 notice:** the final section of this file,
 > "Remaining planned multi-account contract deltas (ADR-0008)", contains target
-> contracts still waiting for T-21…T-27. T-20 account identity, schema v3,
-> credential scoping, migration and disk/cache ownership are implemented and are
-> described by the earlier current-tree sections.
+> contracts still waiting for T-22…T-27. T-20 account identity, schema v3,
+> credential scoping, migration and disk/cache ownership are implemented, and
+> T-21 implemented the account directory, account-keyed connection ownership,
+> explicit account parameters in repositories and account-attributed 401
+> handling. Those implemented contracts are described by the earlier
+> current-tree sections.
 
 ## Modules and packages
 
@@ -271,9 +274,12 @@ to `cacheDir/diag/`); `AppLog` (redacting logger backed by `log_events`);
 `ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`), and
 `SyncRunner`.
 
-`TransferRepository` is the durable user-transfer facade: `enqueueDownload(entry, purpose, destinationUri?)`,
-`enqueueUpload(dir, uri, displayName, decision, replacedSignature?)`, `cancel(id)`,
-`retry(id)`, `observeQueue()` and `clearFinished()`. Rows are enqueued before
+`TransferRepository` is the durable user-transfer facade. Mutations take an
+explicit `AccountId`: `enqueueDownload(accountId, entry, purpose, destinationUri?)`,
+`enqueueUpload(accountId, dir, uri, displayName, decision, replacedSignature?)`,
+`cancel(accountId, id)`, `retry(accountId, id)` and `clearFinished(accountId)`.
+`observeQueue()` is an intentional device-wide read-only aggregate for the
+transfers screen. Rows are enqueued before
 WorkManager starts; upload collision choices are collected by the caller and
 stored as `expect` (`none` for keep-both, the listed `remote_sig` for replace).
 
@@ -403,10 +409,12 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 ## Remaining planned multi-account contract deltas (ADR-0008)
 
 Everything in this section is **planned, not yet implemented**. It is the
-binding target for the remaining T-21…T-27 work. T-20 implemented the account
+binding target for the remaining T-22…T-27 work. T-20 implemented the account
 identity model, schema v3, migration, scoped credentials and scoped disk/cache
-layout described above; this section keeps only the contracts that remain
-planned. ADR-0008 is the rationale and migration authority.
+layout described above. T-21 implemented the account directory, explicit
+account-keyed repository/DAO operations, account-owned `ServerConnection`
+cache, and per-account unauthorized attribution; this section keeps only the
+contracts that remain planned. ADR-0008 is the rationale and migration authority.
 
 ### Connection ownership
 

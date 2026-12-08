@@ -168,6 +168,7 @@ class AccountIsolationDaoTest {
     )
 
     private fun baselineRow(pinId: Long): BaselineRow = BaselineRow(
+        accountId = TEST_ACCOUNT_ID,
         pinId = pinId,
         rel = "a.txt",
         localSig = "1:1",

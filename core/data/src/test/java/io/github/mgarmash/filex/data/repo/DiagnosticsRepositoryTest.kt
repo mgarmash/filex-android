@@ -62,6 +62,7 @@ class DiagnosticsRepositoryTest {
         )
         db.pinDao().insert(
             PinRow(
+                accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
                 remotePath = "personal://docs",
                 kind = PinKind.DIR,
                 createdAt = 1L,
@@ -74,6 +75,7 @@ class DiagnosticsRepositoryTest {
         )
         db.transferDao().insert(
             TransferRow(
+                accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
                 direction = TransferDirection.DOWN,
                 remotePath = "personal://secret-file",
                 localUri = "content://secret-local-uri",

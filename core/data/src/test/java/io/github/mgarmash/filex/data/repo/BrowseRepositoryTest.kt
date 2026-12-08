@@ -6,6 +6,7 @@ import io.github.mgarmash.filex.data.db.newTestDatabase
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -49,8 +50,8 @@ class BrowseRepositoryTest {
     @Test
     fun refreshReplacesRowsInTheFolderCache() = runTest {
         server.enqueue(json(folderListing(fileJson("old.txt", size = 10L))))
-        assertEquals(RefreshResult.Success, repository.refresh("Files://docs"))
-        val before = repository.observeFolder("Files://docs").first { it.entries.isNotEmpty() }
+        assertEquals(RefreshResult.Success, repository.refresh(LEGACY_ACCOUNT_ID, "Files://docs"))
+        val before = repository.observeFolder(LEGACY_ACCOUNT_ID, "Files://docs").first { it.entries.isNotEmpty() }
         assertEquals(listOf("old.txt"), before.entries.map { it.path.name })
         assertEquals(now, before.fetchedAt)
 
@@ -63,9 +64,9 @@ class BrowseRepositoryTest {
                 ),
             ),
         )
-        assertEquals(RefreshResult.Success, repository.refresh("Files://docs"))
+        assertEquals(RefreshResult.Success, repository.refresh(LEGACY_ACCOUNT_ID, "Files://docs"))
 
-        val after = repository.observeFolder("Files://docs").first { state ->
+        val after = repository.observeFolder(LEGACY_ACCOUNT_ID, "Files://docs").first { state ->
             state.entries.any { it.path.name == "new.txt" }
         }
         assertEquals(listOf("sub", "new.txt"), after.entries.map { it.path.name })
@@ -76,13 +77,13 @@ class BrowseRepositoryTest {
     @Test
     fun refreshErrorKeepsTheCachedRows() = runTest {
         server.enqueue(json(folderListing(fileJson("cached.txt"))))
-        assertEquals(RefreshResult.Success, repository.refresh("Files://docs"))
+        assertEquals(RefreshResult.Success, repository.refresh(LEGACY_ACCOUNT_ID, "Files://docs"))
         server.enqueue(json("""{"error":"boom"}""").setResponseCode(500))
 
-        val result = repository.refresh("Files://docs")
+        val result = repository.refresh(LEGACY_ACCOUNT_ID, "Files://docs")
 
         assertEquals(RefreshResult.Failure(RefreshError.SERVER), result)
-        val state = repository.observeFolder("Files://docs").first { it.refreshError != null }
+        val state = repository.observeFolder(LEGACY_ACCOUNT_ID, "Files://docs").first { it.refreshError != null }
         assertEquals(RefreshError.SERVER, state.refreshError)
         assertEquals(listOf("cached.txt"), state.entries.map { it.path.name })
         assertTrue(state.hasCache)
@@ -92,10 +93,10 @@ class BrowseRepositoryTest {
     fun notFoundRefreshIsExposedInTheFolderState() = runTest {
         server.enqueue(json("""{"error":"directory not found: Files://missing"}""").setResponseCode(404))
 
-        val result = repository.refresh("Files://missing")
+        val result = repository.refresh(LEGACY_ACCOUNT_ID, "Files://missing")
 
         assertEquals(RefreshResult.Failure(RefreshError.NOT_FOUND), result)
-        val state = repository.observeFolder("Files://missing").first { it.refreshError != null }
+        val state = repository.observeFolder(LEGACY_ACCOUNT_ID, "Files://missing").first { it.refreshError != null }
         assertEquals(RefreshError.NOT_FOUND, state.refreshError)
         assertTrue(state.entries.isEmpty())
     }
@@ -104,9 +105,9 @@ class BrowseRepositoryTest {
     fun storagesAreCachedInThePseudoParent() = runTest {
         server.enqueue(json("""{"storages":["Files","Archive"],"files":[]}"""))
 
-        assertEquals(RefreshResult.Success, repository.refresh(BrowseRepository.STORAGES_PARENT))
+        assertEquals(RefreshResult.Success, repository.refresh(LEGACY_ACCOUNT_ID, BrowseRepository.STORAGES_PARENT))
 
-        val state = repository.observeFolder(BrowseRepository.STORAGES_PARENT).first { it.entries.isNotEmpty() }
+        val state = repository.observeFolder(LEGACY_ACCOUNT_ID, BrowseRepository.STORAGES_PARENT).first { it.entries.isNotEmpty() }
         assertEquals(listOf("Archive", "Files"), state.entries.map { it.path.storage })
         assertEquals(listOf("Archive", "Files"), state.entries.map { it.path.name.ifEmpty { it.path.storage } })
         assertTrue(state.entries.all { it.type == EntryType.DIR })
@@ -119,7 +120,7 @@ class BrowseRepositoryTest {
         server.enqueue(json("{}"))
         server.enqueue(json(folderListing(dirJson("created"))))
 
-        val result = repository.createFolder("Files://docs", "created")
+        val result = repository.createFolder(LEGACY_ACCOUNT_ID, "Files://docs", "created")
 
         assertEquals(RefreshResult.Success, result)
         val mkdir = server.takeRequest()
@@ -128,19 +129,19 @@ class BrowseRepositoryTest {
         assertEquals("""{"path":"Files://docs","name":"created"}""", mkdir.body.readUtf8())
         val refresh = server.takeRequest()
         assertEquals("GET", refresh.method)
-        val state = repository.observeFolder("Files://docs").first { it.entries.isNotEmpty() }
+        val state = repository.observeFolder(LEGACY_ACCOUNT_ID, "Files://docs").first { it.entries.isNotEmpty() }
         assertEquals(listOf("created"), state.entries.map { it.path.name })
     }
 
     @Test
     fun deleteMovesTheItemToServerTrashThenRefreshesItsParent() = runTest {
         server.enqueue(json(folderListing(fileJson("gone.txt"))))
-        assertEquals(RefreshResult.Success, repository.refresh("Files://docs"))
+        assertEquals(RefreshResult.Success, repository.refresh(LEGACY_ACCOUNT_ID, "Files://docs"))
         server.takeRequest()
         server.enqueue(json("{}"))
         server.enqueue(json(folderListing()))
 
-        val result = repository.delete("Files://docs/gone.txt")
+        val result = repository.delete(LEGACY_ACCOUNT_ID, "Files://docs/gone.txt")
 
         assertEquals(RefreshResult.Success, result)
         val delete = server.takeRequest()
@@ -152,7 +153,7 @@ class BrowseRepositoryTest {
         )
         val refresh = server.takeRequest()
         assertEquals("GET", refresh.method)
-        val state = repository.observeFolder("Files://docs").first { it.fetchedAt != null && it.entries.isEmpty() }
+        val state = repository.observeFolder(LEGACY_ACCOUNT_ID, "Files://docs").first { it.fetchedAt != null && it.entries.isEmpty() }
         assertTrue(state.entries.isEmpty())
     }
 
@@ -170,10 +171,10 @@ class BrowseRepositoryTest {
                 thumbUrl = null,
             )
         }
-        entriesToRows(parent, entries, 1L)
+        entriesToRows(parent, entries, 1L, LEGACY_ACCOUNT_ID)
 
         val elapsed = measureTimeMillis {
-            entriesToRows(parent, entries, 1L)
+            entriesToRows(parent, entries, 1L, LEGACY_ACCOUNT_ID)
         }
 
         assertTrue("mapping 5000 entries took ${elapsed}ms", elapsed < 200L)

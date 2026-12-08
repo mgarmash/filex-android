@@ -75,7 +75,7 @@ class TransferWorkerTest {
 
         assertEquals(ListenableWorker.Result.success(), result)
         assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), destination.readBytes())
-        val row = db.transferDao().get(id)!!
+        val row = db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, id)!!
         assertEquals(TransferState.DONE, row.state)
         assertEquals(5L, row.bytesDone)
         assertEquals("bytes=0-", fakeServer.downloadRanges.single())
@@ -94,7 +94,7 @@ class TransferWorkerTest {
         assertEquals(ListenableWorker.Result.success(), result)
         assertEquals("hello", destination.readText())
         assertEquals("bytes=2-", fakeServer.downloadRanges.single())
-        assertEquals(TransferState.DONE, db.transferDao().get(id)?.state)
+        assertEquals(TransferState.DONE, db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, id)?.state)
     }
 
     @Test
@@ -125,8 +125,8 @@ class TransferWorkerTest {
         assertEquals(ListenableWorker.Result.success(), result)
         assertEquals(1, fakeServer.multipartCalls)
         assertTrue(fakeServer.putRanges.isEmpty())
-        assertEquals(TransferState.DONE, db.transferDao().get(id)?.state)
-        assertEquals(0L, db.uploadBookmarkDao().count())
+        assertEquals(TransferState.DONE, db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, id)?.state)
+        assertEquals(0L, db.uploadBookmarkDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID))
     }
 
     @Test
@@ -134,7 +134,7 @@ class TransferWorkerTest {
         val source = File(context.cacheDir, "staged-${System.nanoTime()}.bin")
         source.writeBytes(ByteArray(10) { (it + 1).toByte() })
         val id = insertUpload(source)
-        val realBookmarks = RoomUploadBookmarkStore(db.uploadBookmarkDao())
+        val realBookmarks = RoomUploadBookmarkStore(db.uploadBookmarkDao(), io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID)
         lateinit var firstJob: Job
         val cancellingBookmarks = object : UploadBookmarkStore {
             override suspend fun find(key: String): UploadBookmark? = realBookmarks.find(key)
@@ -150,17 +150,17 @@ class TransferWorkerTest {
         joinAll(firstJob)
 
         assertEquals(listOf(0L to 3L), fakeServer.putRanges)
-        assertEquals(1L, db.uploadBookmarkDao().count())
-        assertEquals(TransferState.QUEUED, db.transferDao().get(id)?.state)
+        assertEquals(1L, db.uploadBookmarkDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID))
+        assertEquals(TransferState.QUEUED, db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, id)?.state)
 
         val secondWorker = worker(id, newExecutor(realBookmarks))
         val result = secondWorker.doWork()
 
         assertEquals(ListenableWorker.Result.success(), result)
         assertEquals(listOf(0L to 3L, 4L to 7L, 8L to 9L), fakeServer.putRanges)
-        assertEquals(0L, db.uploadBookmarkDao().count())
-        assertEquals(TransferState.DONE, db.transferDao().get(id)?.state)
-        assertEquals(10L, db.transferDao().get(id)?.bytesDone)
+        assertEquals(0L, db.uploadBookmarkDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID))
+        assertEquals(TransferState.DONE, db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, id)?.state)
+        assertEquals(10L, db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, id)?.bytesDone)
     }
 
     @Test
@@ -172,7 +172,7 @@ class TransferWorkerTest {
         val result = worker(id, newExecutor()).doWork()
 
         assertEquals(ListenableWorker.Result.failure(), result)
-        assertEquals(TransferState.FAILED, db.transferDao().get(id)?.state)
+        assertEquals(TransferState.FAILED, db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, id)?.state)
         assertTrue(unauthorizedReported)
     }
 
@@ -181,7 +181,8 @@ class TransferWorkerTest {
         purpose: TransferPurpose = TransferPurpose.USER,
     ): Long = db.transferDao().insert(
         TransferRow(
-            direction = TransferDirection.DOWN,
+
+            accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,            direction = TransferDirection.DOWN,
             remotePath = "Files://docs/file.bin",
             localUri = destination.absolutePath,
             displayName = "file.bin",
@@ -200,7 +201,8 @@ class TransferWorkerTest {
 
     private suspend fun insertUpload(source: File): Long = db.transferDao().insert(
         TransferRow(
-            direction = TransferDirection.UP,
+
+            accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,            direction = TransferDirection.UP,
             remotePath = "Files://docs/a.bin",
             localUri = source.absolutePath,
             displayName = "a.bin",
@@ -218,7 +220,7 @@ class TransferWorkerTest {
     )
 
     private fun newExecutor(
-        bookmarks: UploadBookmarkStore = RoomUploadBookmarkStore(db.uploadBookmarkDao()),
+        bookmarks: UploadBookmarkStore = RoomUploadBookmarkStore(db.uploadBookmarkDao(), io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID),
         openFileBus: OpenFileBus = OpenFileBus(),
         isForeground: () -> Boolean = { false },
     ): TransferExecutor {
@@ -231,6 +233,7 @@ class TransferWorkerTest {
             ),
         )
         val connection = ServerConnection(
+            accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
             api = api,
             uploader = Uploader(api, fakeServer.url(), stagedThreshold = 4, sleeper = {}),
             baseUrl = fakeServer.url(),
@@ -240,9 +243,9 @@ class TransferWorkerTest {
             context = context,
             database = db,
             connectionFactory = object : ServerConnectionProvider {
-                override suspend fun current(): ServerConnection = connection
+                override suspend fun connection(accountId: io.github.mgarmash.filex.model.AccountId): ServerConnection? = connection
             },
-            bookmarks = bookmarks,
+            bookmarks = { bookmarks },
             notifier = TransferNotifier(context),
             localNotifier = FilexNotifier(context, notificationsEnabled = { false }),
             openFileBus = openFileBus,
@@ -255,7 +258,7 @@ class TransferWorkerTest {
     private fun worker(id: Long, executor: TransferExecutor): TransferWorker {
         TransferWorker.executorFactory = { executor }
         return TestListenableWorkerBuilder<TransferWorker>(context)
-            .setInputData(workDataOf(TransferWorker.KEY_TRANSFER_ID to id))
+            .setInputData(workDataOf(TransferWorker.KEY_ACCOUNT_ID to io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID.value, TransferWorker.KEY_TRANSFER_ID to id))
             .build()
     }
 }

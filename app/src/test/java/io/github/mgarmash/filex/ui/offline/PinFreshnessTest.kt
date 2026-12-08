@@ -82,6 +82,7 @@ class PinFreshnessTest {
     }
 
     private fun pin(status: PinStatus, lastSuccessAt: Long? = null) = PinRow(
+        accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
         id = 1L,
         remotePath = "Files://docs",
         kind = PinKind.DIR,

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.data.db.FilexDatabase
+import io.github.mgarmash.filex.data.db.newTestDatabase
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.secure.EncryptedSecret
@@ -12,6 +13,7 @@ import io.github.mgarmash.filex.data.secure.SecretCipher
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.PendingAuth
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.File
 import java.security.GeneralSecurityException
 import kotlinx.coroutines.CoroutineScope
@@ -146,7 +148,7 @@ class AccountRepositoryTest {
         advanceUntilIdle()
         val baseUrl = server.url("/").toString().removeSuffix("/")
 
-        repository.startBrowserSignIn(baseUrl)
+        repository.beginAddAccount(baseUrl)
         val pending = settings.pendingAuth.first()!!
         val result = repository.completeBrowserSignIn(pending.state, "manual-code")
 
@@ -154,8 +156,8 @@ class AccountRepositoryTest {
         val state = repository.authState.value as AuthState.SignedIn
         assertEquals(7L, state.account.userId)
         assertEquals("v0.62.1", state.serverInfo.release)
-        assertEquals("browser-token", tokens.read())
-        assertEquals(baseUrl, settings.serverUrl.first())
+        assertEquals("browser-token", tokens.read(state.accountId))
+        assertEquals(baseUrl, repository.serverUrl.value)
         assertTrue(settings.onboardingDone.first())
         assertNull(settings.pendingAuth.first())
         assertTrue(lastExchangeBody.orEmpty().contains("\"state\":\"${pending.state}\""))
@@ -167,7 +169,7 @@ class AccountRepositoryTest {
         val (settings, tokens) = newStores(backgroundScope)
         val repository = newRepository(backgroundScope, settings, tokens)
         advanceUntilIdle()
-        repository.startBrowserSignIn(server.url("/").toString())
+        repository.beginAddAccount(server.url("/").toString())
         val pending = settings.pendingAuth.first()!!
 
         val result = repository.completeBrowserSignIn("wrong-state", "manual-code")
@@ -175,7 +177,7 @@ class AccountRepositoryTest {
         assertEquals(AuthResult.StateMismatch, result)
         assertEquals(pending, settings.pendingAuth.first())
         assertEquals(AuthState.SignedOut, repository.authState.value)
-        assertNull(tokens.read())
+        assertTrue(repository.observeAccounts().first().isEmpty())
     }
 
     @Test
@@ -184,7 +186,7 @@ class AccountRepositoryTest {
         val (settings, tokens) = newStores(backgroundScope)
         val repository = newRepository(backgroundScope, settings, tokens, nowMillis = { now })
         advanceUntilIdle()
-        repository.startBrowserSignIn(server.url("/").toString())
+        repository.beginAddAccount(server.url("/").toString())
         val pending = settings.pendingAuth.first()!!
         now = pending.createdAt + AccountRepository.PENDING_AUTH_TTL_MILLIS
 
@@ -193,7 +195,7 @@ class AccountRepositoryTest {
         assertEquals(AuthResult.AttemptExpired, result)
         assertNull(settings.pendingAuth.first())
         assertEquals(AuthState.SignedOut, repository.authState.value)
-        assertNull(tokens.read())
+        assertTrue(repository.observeAccounts().first().isEmpty())
     }
 
     @Test
@@ -202,12 +204,15 @@ class AccountRepositoryTest {
         val repository = newRepository(backgroundScope, settings, tokens)
         advanceUntilIdle()
         assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
-        val account = (repository.authState.value as AuthState.SignedIn).account
+        advanceUntilIdle()
+        val signedIn = repository.authState.value as AuthState.SignedIn
+        val account = signedIn.account
+        val accountId = signedIn.accountId
 
         validTokens.remove("good-token")
-        repository.refreshAccount()
+        repository.refreshAccount(accountId)
 
-        assertEquals(AuthState.Reauthenticate(account), repository.authState.value)
+        assertEquals(AuthState.Reauthenticate(accountId, account), repository.authState.value)
     }
 
     @Test
@@ -216,15 +221,16 @@ class AccountRepositoryTest {
         val repository = newRepository(backgroundScope, settings, tokens)
         advanceUntilIdle()
         assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+        advanceUntilIdle()
         validTokens.remove("good-token")
-        repository.refreshServerInfo()
+        repository.refreshServerInfo((repository.authState.value as AuthState.Reauthenticate).accountId)
         assertTrue(repository.authState.value is AuthState.Reauthenticate)
 
         meUserId = 8L
-        val result = repository.signInWithToken(server.url("/").toString(), "new-token")
+        val result = repository.signInWithToken(server.url("/").toString(), "new-token", (repository.authState.value as AuthState.Reauthenticate).accountId)
 
         assertEquals(AuthResult.DifferentUser, result)
-        assertEquals("good-token", tokens.read())
+        assertEquals("good-token", tokens.read((repository.authState.value as AuthState.Reauthenticate).accountId))
         assertTrue(repository.authState.value is AuthState.Reauthenticate)
     }
 
@@ -235,7 +241,7 @@ class AccountRepositoryTest {
         database.accountDao().upsert(io.github.mgarmash.filex.data.db.AccountRow(
             io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, "", 0, "", "", null, null, null, null, 0, 0,
         ))
-        database.pinDao().insert(PinRow(remotePath = "Files://", kind = PinKind.DIR, createdAt = 1L))
+        database.pinDao().insert(PinRow(accountId = LEGACY_ACCOUNT_ID, remotePath = "Files://", kind = PinKind.DIR, createdAt = 1L))
         val databaseFile = context.getDatabasePath(FilexDatabase.NAME)
         val (settings, tokens) = newStores(backgroundScope)
         var cancelled = false
@@ -252,11 +258,12 @@ class AccountRepositoryTest {
         advanceUntilIdle()
         assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
 
-        repository.signOut()
+        val signedIn = repository.authState.value as AuthState.SignedIn
+        repository.signOut(signedIn.accountId)
 
         assertTrue(cancelled)
         assertEquals(AuthState.SignedOut, repository.authState.value)
-        assertNull(tokens.read())
+        assertTrue(repository.observeAccounts().first().isEmpty())
         assertFalse(databaseFile.exists())
         val recreated = FilexDatabase.get(context)
         assertTrue(recreated.pinDao().observeAll().first().isEmpty())
@@ -276,10 +283,12 @@ class AccountRepositoryTest {
         scope: CoroutineScope,
         settings: SettingsStore,
         tokens: TokenStore,
-        cancelWork: suspend () -> Unit = {},
-        wipeLocalData: suspend () -> Unit = {},
+        cancelWork: suspend (io.github.mgarmash.filex.model.AccountId) -> Unit = {},
+        wipeLocalData: suspend (io.github.mgarmash.filex.model.AccountId) -> Unit = {},
         nowMillis: () -> Long = System::currentTimeMillis,
-    ): AccountRepository = AccountRepository(
+    ): AccountRepository {
+        val database = newTestDatabase(RuntimeEnvironment.getApplication())
+        return AccountRepository(
         settingsStore = settings,
         tokenStore = tokens,
         apiFactory = { baseUrl, tokenProvider ->
@@ -292,12 +301,13 @@ class AccountRepositoryTest {
                 ),
             )
         },
-        tokenProvider = { runBlocking { tokens.read() } },
+        accountDaoProvider = { database.accountDao() },
         cancelWork = cancelWork,
         wipeLocalData = wipeLocalData,
         nowMillis = nowMillis,
         scope = scope,
     )
+    }
 
     private fun testDataStore(file: File, scope: CoroutineScope): DataStore<Preferences> =
         PreferenceDataStoreFactory.create(

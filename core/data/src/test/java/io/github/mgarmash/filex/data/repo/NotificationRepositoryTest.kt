@@ -9,6 +9,7 @@ import io.github.mgarmash.filex.data.db.NotifStateRow
 import io.github.mgarmash.filex.data.db.newTestDatabase
 import io.github.mgarmash.filex.data.settings.NotificationCategory
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -79,10 +80,10 @@ class NotificationRepositoryTest {
         newRepository(backgroundScope)
         server.enqueue(json(page(notification(id = 99, event = "drop.received"), total = 120)))
 
-        val shown = repository.poll()
+        val shown = repository.poll(LEGACY_ACCOUNT_ID)
 
         assertTrue(shown.isEmpty())
-        assertEquals(99L, database.notifStateDao().get()?.lastSeenId)
+        assertEquals(99L, database.notifStateDao().get(LEGACY_ACCOUNT_ID)?.lastSeenId)
         val request = server.takeRequest()
         assertEquals("/api/notifications?unread=false&limit=1&offset=0", request.path)
     }
@@ -90,7 +91,7 @@ class NotificationRepositoryTest {
     @Test
     fun pollFiltersDisabledCategoriesAndMyFileActivityByDefault() = runTest {
         newRepository(backgroundScope)
-        database.notifStateDao().save(NotifStateRow(lastSeenId = 10L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = LEGACY_ACCOUNT_ID, lastSeenId = 10L, lastPollAt = 0L))
         server.enqueue(
             json(
                 page(
@@ -102,7 +103,7 @@ class NotificationRepositoryTest {
             ),
         )
 
-        val shown = repository.poll()
+        val shown = repository.poll(LEGACY_ACCOUNT_ID)
 
         assertEquals(listOf(11L, 14L), shown.map { it.row.id })
         assertEquals(
@@ -115,10 +116,10 @@ class NotificationRepositoryTest {
     fun enabledDisabledCategoryIsShown() = runTest {
         newRepository(backgroundScope)
         settingsStore.setNotificationCategories(setOf(NotificationCategory.SHARES))
-        database.notifStateDao().save(NotifStateRow(lastSeenId = 10L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = LEGACY_ACCOUNT_ID, lastSeenId = 10L, lastPollAt = 0L))
         server.enqueue(json(page(notification(id = 11, event = "share.created"))))
 
-        val shown = repository.poll()
+        val shown = repository.poll(LEGACY_ACCOUNT_ID)
 
         assertEquals(listOf(NotificationCategory.SHARES), shown.map { it.category })
     }
@@ -126,28 +127,28 @@ class NotificationRepositoryTest {
     @Test
     fun dedupeAcrossTwoPolls() = runTest {
         newRepository(backgroundScope)
-        database.notifStateDao().save(NotifStateRow(lastSeenId = 0L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
         server.enqueue(json(page(notification(id = 1, event = "drop.received"))))
-        val first = repository.poll()
+        val first = repository.poll(LEGACY_ACCOUNT_ID)
         server.enqueue(json(page(notification(id = 1, event = "drop.received"), notification(id = 2, event = "comment.added"))))
-        val second = repository.poll()
+        val second = repository.poll(LEGACY_ACCOUNT_ID)
 
         assertEquals(listOf(1L), first.map { it.row.id })
         assertEquals(listOf(2L), second.map { it.row.id })
-        assertTrue(database.shownNotificationDao().exists(1L))
-        assertTrue(database.shownNotificationDao().exists(2L))
+        assertTrue(database.shownNotificationDao().exists(LEGACY_ACCOUNT_ID, 1L))
+        assertTrue(database.shownNotificationDao().exists(LEGACY_ACCOUNT_ID, 2L))
     }
 
     @Test
     fun shownNotificationsAreDedupedEvenWhenLastSeenMovesBackInAnotherCopy() = runTest {
         newRepository(backgroundScope)
-        database.notifStateDao().save(NotifStateRow(lastSeenId = 0L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
         database.shownNotificationDao().insertIfAbsent(
-            io.github.mgarmash.filex.data.db.ShownNotificationRow(id = 7L, shownAt = 1L),
+            io.github.mgarmash.filex.data.db.ShownNotificationRow(accountId = LEGACY_ACCOUNT_ID, id = 7L, shownAt = 1L),
         )
         server.enqueue(json(page(notification(id = 7, event = "drop.received"))))
 
-        val shown = repository.poll()
+        val shown = repository.poll(LEGACY_ACCOUNT_ID)
 
         assertTrue(shown.isEmpty())
     }
@@ -155,32 +156,32 @@ class NotificationRepositoryTest {
     @Test
     fun lastSeenIdIsMonotonic() = runTest {
         newRepository(backgroundScope)
-        database.notifStateDao().save(NotifStateRow(lastSeenId = 0L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
         server.enqueue(json(page(notification(id = 10, event = "drop.received"))))
-        repository.poll()
+        repository.poll(LEGACY_ACCOUNT_ID)
         server.enqueue(json(page(notification(id = 5, event = "drop.received"))))
 
-        repository.poll()
+        repository.poll(LEGACY_ACCOUNT_ID)
 
-        assertEquals(10L, database.notifStateDao().get()?.lastSeenId)
+        assertEquals(10L, database.notifStateDao().get(LEGACY_ACCOUNT_ID)?.lastSeenId)
     }
 
     @Test
     fun bellPagesAndMarkAllRead() = runTest {
         newRepository(backgroundScope)
         server.enqueue(json(page(notification(id = 3, event = "drop.received", read = false), total = 2)))
-        repository.refreshBell()
+        repository.refreshBell(LEGACY_ACCOUNT_ID)
         assertEquals(1, repository.observeBell().value.items.size)
         assertTrue(repository.observeBell().value.canLoadMore)
         assertEquals("/api/notifications?unread=false&limit=50&offset=0", server.takeRequest().path)
 
         server.enqueue(json(page(notification(id = 2, event = "comment.added", read = true), total = 2)))
-        repository.loadMoreBell()
+        repository.loadMoreBell(LEGACY_ACCOUNT_ID)
         assertEquals(listOf(3L, 2L), repository.observeBell().value.items.map { it.id })
         assertEquals("/api/notifications?unread=false&limit=50&offset=1", server.takeRequest().path)
 
         server.enqueue(json("{}"))
-        repository.markAllRead()
+        repository.markAllRead(LEGACY_ACCOUNT_ID)
         assertFalse(repository.observeBell().value.items.any { it.readAt == null })
         assertEquals(0, repository.unreadCount.first())
     }

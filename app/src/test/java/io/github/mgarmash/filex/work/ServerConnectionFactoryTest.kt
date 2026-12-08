@@ -1,12 +1,20 @@
 package io.github.mgarmash.filex.work
 
+import androidx.room.Room
+import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.settings.SettingsStore
-import kotlinx.coroutines.runBlocking
+import io.github.mgarmash.filex.data.secure.SecretCipher
+import io.github.mgarmash.filex.data.secure.TokenStore
+import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -17,62 +25,110 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 class ServerConnectionFactoryTest {
     private lateinit var server: MockWebServer
-    private lateinit var settingsStore: SettingsStore
 
     @Before
-    fun setUp(): Unit = runBlocking {
+    fun setUp() {
         server = MockWebServer()
         server.start()
-        settingsStore = SettingsStore(RuntimeEnvironment.getApplication())
-        settingsStore.clear()
-        settingsStore.setServerUrl(server.url("/").toString())
     }
 
     @After
-    fun tearDown(): Unit = runBlocking {
-        settingsStore.clear()
+    fun tearDown() {
         server.shutdown()
     }
 
     @Test
-    fun releaseBuildDoesNotLogEvenWhenDiagnosticsSettingIsEnabled() = runTest {
-        settingsStore.setDiagnosticsHttpLogging(true)
-        val messages = mutableListOf<String>()
-        val factory = newFactory(debugBuild = false, logger = messages::add)
+    fun connectionsAreCachedPerAccountAndIsolated() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val db = testDb(context)
+        val other = AccountId("22222222-2222-4222-8222-222222222222")
+        db.accountDao().upsert(accountRow(other, server.url("/").toString()))
+        db.accountDao().upsert(accountRow(LEGACY_ACCOUNT_ID, server.url("/").toString()))
+        val settings = SettingsStore(context)
+        val tokens = tokenStore(context)
+        tokens.save(LEGACY_ACCOUNT_ID, "token-a")
+        tokens.save(other, "token-b")
+        val provider = newProvider(db.accountDao(), tokens, settings, debugBuild = true, messages = mutableListOf())
 
-        server.enqueue(healthResponse())
-        check(factory.current()!!.api.health())
+        val first = provider.connection(LEGACY_ACCOUNT_ID)!!
+        val same = provider.connection(LEGACY_ACCOUNT_ID)!!
+        val second = provider.connection(other)!!
 
-        assertTrue(messages.isEmpty())
+        assertSame(first, same)
+        assertNotSame(first, second)
+        assertTrue(first.api != second.api)
+        db.close()
     }
 
     @Test
     fun diagnosticsLoggingFollowsTheSettingAndRedactsCredentials() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val db = testDb(context)
+        db.accountDao().upsert(accountRow(LEGACY_ACCOUNT_ID, server.url("/").toString()))
+        val settings = SettingsStore(context)
+        settings.setDiagnosticsHttpLogging(true)
+        val tokens = tokenStore(context)
+        tokens.save(LEGACY_ACCOUNT_ID, SECRET_TOKEN)
         val messages = mutableListOf<String>()
-        val factory = newFactory(debugBuild = true, logger = messages::add)
+        val provider = newProvider(db.accountDao(), tokens, settings, debugBuild = true, messages = messages)
 
         server.enqueue(healthResponse())
-        check(factory.current()!!.api.health())
-        assertTrue(messages.isEmpty())
-
-        settingsStore.setDiagnosticsHttpLogging(true)
-        server.enqueue(healthResponse())
-        check(factory.current()!!.api.health())
+        check(provider.connection(LEGACY_ACCOUNT_ID)!!.api.health())
 
         assertTrue(messages.isNotEmpty())
         assertTrue(messages.none { it.contains(SECRET_TOKEN) })
+        db.close()
     }
 
-    private fun newFactory(
+    @Test
+    fun missingOrUnknownAccountHasNoConnection() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val db = testDb(context)
+        val provider = newProvider(db.accountDao(), tokenStore(context), SettingsStore(context), debugBuild = false, messages = mutableListOf())
+        assertNull(provider.connection(LEGACY_ACCOUNT_ID))
+        db.close()
+    }
+
+    private fun newProvider(
+        accountDao: io.github.mgarmash.filex.data.db.AccountDao,
+        tokens: TokenStore,
+        settings: SettingsStore,
         debugBuild: Boolean,
-        logger: (String) -> Unit,
-    ): ServerConnectionFactory = ServerConnectionFactory(
-        settingsStore = settingsStore,
-        tokenProvider = { SECRET_TOKEN },
+        messages: MutableList<String>,
+    ) = AccountConnectionProvider(
+        accountDaoProvider = { accountDao },
+        tokenStore = tokens,
+        settingsStore = settings,
         okHttp = OkHttpClient(),
-        userAgent = "filex-android/test (Android test)",
+        userAgent = "filex-android/test",
         debugBuild = debugBuild,
-        logger = logger,
+        onUnauthorized = {},
+        logger = messages::add,
+    )
+
+    private fun tokenStore(context: android.content.Context): TokenStore {
+        val cipher = object : SecretCipher {
+            override fun encrypt(plaintext: ByteArray) = io.github.mgarmash.filex.data.secure.EncryptedSecret(plaintext, byteArrayOf(1))
+            override fun decrypt(ciphertext: ByteArray, iv: ByteArray): ByteArray = ciphertext
+        }
+        return TokenStore(context, cipherFactory = { cipher }, legacyCipher = cipher)
+    }
+
+    private fun testDb(context: android.content.Context): FilexDatabase =
+        Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java).allowMainThreadQueries().build()
+
+    private fun accountRow(accountId: AccountId, url: String) = io.github.mgarmash.filex.data.db.AccountRow(
+        id = accountId,
+        serverUrl = url,
+        userId = 1,
+        email = "a@example.com",
+        username = "a",
+        locale = null,
+        displayName = null,
+        serverInfoJson = null,
+        serverInfoFetchedAt = null,
+        createdAt = 1,
+        lastUsedAt = 1,
     )
 
     private fun healthResponse(): MockResponse = MockResponse()

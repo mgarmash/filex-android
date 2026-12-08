@@ -75,10 +75,10 @@ class SyncPinWorkerTest {
 
         val result = worker(pinId).doWork()
 
-        assertEquals(db.pinDao().get(pinId)!!.statusDetail, ListenableWorker.Result.success(), result)
+        assertEquals(db.pinDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId)!!.statusDetail, ListenableWorker.Result.success(), result)
         assertEquals("alpha", File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/docs/a.txt").readText())
-        assertTrue(db.baselineDao().count(pinId) > 0)
-        assertTrue(db.pinDao().get(pinId)!!.localBytes > 0)
+        assertTrue(db.baselineDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId) > 0)
+        assertTrue(db.pinDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId)!!.localBytes > 0)
     }
 
 
@@ -145,13 +145,13 @@ class SyncPinWorkerTest {
         joinAll(job)
 
         assertTrue(job.isCancelled)
-        assertTrue("baseline rows=${db.baselineDao().count(pinId)}", db.baselineDao().count(pinId) > 0)
+        assertTrue("baseline rows=${db.baselineDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId)}", db.baselineDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId) > 0)
     }
 
     private suspend fun insertPin(): Long {
         File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/docs").mkdirs()
         return db.pinDao().insert(
-            PinRow(remotePath = "Files://docs", kind = PinKind.DIR, createdAt = 1L),
+            PinRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, remotePath = "Files://docs", kind = PinKind.DIR, createdAt = 1L),
         )
     }
 
@@ -159,7 +159,7 @@ class SyncPinWorkerTest {
         val executor = newExecutor()
         SyncPinWorker.executorFactory = { executor }
         return TestListenableWorkerBuilder<SyncPinWorker>(context)
-            .setInputData(workDataOf(SyncPinWorker.KEY_PIN_ID to pinId, SyncPinWorker.KEY_MODE to RunMode.MANUAL.name))
+            .setInputData(workDataOf(SyncPinWorker.KEY_ACCOUNT_ID to io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID.value, SyncPinWorker.KEY_PIN_ID to pinId, SyncPinWorker.KEY_MODE to RunMode.MANUAL.name))
             .build()
     }
 
@@ -187,7 +187,7 @@ class SyncPinWorkerTest {
             context = context,
             database = db,
             notifier = FilexNotifier(context, notificationsEnabled = { false }),
-            runnerFactory = { listener ->
+            runnerFactory = { _, listener ->
                 SyncRunner(
                     filesDir = filesDir,
                     database = db,

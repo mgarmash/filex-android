@@ -732,8 +732,7 @@ fun FolderBrowseContent(
                     BrowseEntryRow(
                         entry = entry,
                         serverBaseUrl = serverBaseUrl,
-                accountId = accountId,
-                    accountId = accountId,
+                        accountId = accountId,
                         imageLoader = imageLoader,
                         onClick = {
                             when (entry.type) {

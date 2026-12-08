@@ -7,6 +7,7 @@ import io.github.mgarmash.filex.data.syncstore.RoomSyncStateStore
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.sync.plan.BaselineEntry
 import java.io.File
 import java.time.Clock
@@ -54,17 +55,17 @@ class PinRepositoryTest {
 
     @Test
     fun pinCoveredByParentIsANoopWithParentMessage() = runTest {
-        val parent = repository.pin(entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+        val parent = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
 
-        val result = repository.pin(entry("Files://docs/child", EntryType.DIR))
+        val result = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs/child", EntryType.DIR))
 
         assertEquals(PinResult.CoveredByParent(parent.pinId, "Files://docs"), result)
-        assertEquals(listOf("Files://docs"), repository.observePins().first().map { it.remotePath })
+        assertEquals(listOf("Files://docs"), repository.observePins(LEGACY_ACCOUNT_ID).first().map { it.remotePath })
     }
 
     @Test
     fun pinAbsorbsChildrenRekeysBaselineAndKeepsFiles() = runTest {
-        val child = repository.pin(entry("Files://docs/child", EntryType.DIR)) as PinResult.Pinned
+        val child = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs/child", EntryType.DIR)) as PinResult.Pinned
         val file = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs/child/one.txt")
         file.parentFile?.mkdirs()
         file.writeText("one")
@@ -74,17 +75,17 @@ class PinRepositoryTest {
             mapOf("one.txt" to BaselineEntry(local = signature, remote = signature, isDir = false)),
         )
 
-        val parent = repository.pin(entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+        val parent = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
 
         assertEquals(1, parent.absorbedPins)
-        assertNull(db.pinDao().get(child.pinId))
-        assertEquals(listOf("child/one.txt"), db.baselineDao().load(parent.pinId).map { it.rel })
+        assertNull(db.pinDao().get(LEGACY_ACCOUNT_ID, child.pinId))
+        assertEquals(listOf("child/one.txt"), db.baselineDao().load(LEGACY_ACCOUNT_ID, parent.pinId).map { it.rel })
         assertEquals("one", file.readText())
     }
 
     @Test
     fun unpinWithLocalChangesReturnsNeedsDecision() = runTest {
-        val pinned = repository.pin(entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+        val pinned = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
         val changed = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs/changed.txt")
         changed.parentFile?.mkdirs()
         changed.writeText("v1")
@@ -99,32 +100,32 @@ class PinRepositoryTest {
         )
         changed.writeText("v2 is longer")
 
-        val result = repository.unpin(pinned.pinId, discardLocalChanges = false)
+        val result = repository.unpin(LEGACY_ACCOUNT_ID, pinned.pinId, discardLocalChanges = false)
 
         assertEquals(UnpinResult.NeedsDecision(uploads = 1, deletes = 1), result)
-        assertTrue(db.pinDao().get(pinned.pinId) != null)
+        assertTrue(db.pinDao().get(LEGACY_ACCOUNT_ID, pinned.pinId) != null)
         assertTrue(changed.exists())
     }
 
     @Test
     fun unpinDiscardDeletesLocalTreeAndPin() = runTest {
-        val pinned = repository.pin(entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+        val pinned = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
         val root = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs")
         File(root, "nested/file.txt").apply {
             parentFile?.mkdirs()
             writeText("content")
         }
 
-        val result = repository.unpin(pinned.pinId, discardLocalChanges = true)
+        val result = repository.unpin(LEGACY_ACCOUNT_ID, pinned.pinId, discardLocalChanges = true)
 
         assertEquals(UnpinResult.Removed, result)
-        assertNull(db.pinDao().get(pinned.pinId))
+        assertNull(db.pinDao().get(LEGACY_ACCOUNT_ID, pinned.pinId))
         assertFalse(root.exists())
     }
 
     @Test
     fun availabilityReportsOfflinePartialOnlineSyncingAndIssue() = runTest {
-        val pinned = repository.pin(entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+        val pinned = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
         val file = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs/a.txt")
         file.parentFile?.mkdirs()
         file.writeText("alpha")
@@ -133,30 +134,30 @@ class PinRepositoryTest {
             pinned.pinId,
             mapOf("a.txt" to BaselineEntry(signature, signature, isDir = false)),
         )
-        db.pinDao().updateStatus(pinned.pinId, PinStatus.IDLE, null)
+        db.pinDao().updateStatus(LEGACY_ACCOUNT_ID, pinned.pinId, PinStatus.IDLE, null)
 
-        assertEquals(Availability.OFFLINE, repository.availability("Files://docs/a.txt").first())
-        assertEquals(Availability.PARTIAL, repository.availability("Files://").first())
-        assertEquals(Availability.ONLINE, repository.availability("Files://elsewhere/a.txt").first())
+        assertEquals(Availability.OFFLINE, repository.availability(LEGACY_ACCOUNT_ID, "Files://docs/a.txt").first())
+        assertEquals(Availability.PARTIAL, repository.availability(LEGACY_ACCOUNT_ID, "Files://").first())
+        assertEquals(Availability.ONLINE, repository.availability(LEGACY_ACCOUNT_ID, "Files://elsewhere/a.txt").first())
 
-        db.pinDao().updateStatus(pinned.pinId, PinStatus.SYNCING, null)
-        assertEquals(Availability.SYNCING, repository.availability("Files://docs/a.txt").first())
+        db.pinDao().updateStatus(LEGACY_ACCOUNT_ID, pinned.pinId, PinStatus.SYNCING, null)
+        assertEquals(Availability.SYNCING, repository.availability(LEGACY_ACCOUNT_ID, "Files://docs/a.txt").first())
 
-        db.pinDao().updateStatus(pinned.pinId, PinStatus.ERROR, "io")
-        assertEquals(Availability.ISSUE, repository.availability("Files://docs/a.txt").first())
+        db.pinDao().updateStatus(LEGACY_ACCOUNT_ID, pinned.pinId, PinStatus.ERROR, "io")
+        assertEquals(Availability.ISSUE, repository.availability(LEGACY_ACCOUNT_ID, "Files://docs/a.txt").first())
     }
 
     @Test
     fun availabilityTreatsMissingBaselineCopyAsIssue() = runTest {
-        val pinned = repository.pin(entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+        val pinned = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
         val signature = "5:1000"
         RoomSyncStateStore(db).saveBaseline(
             pinned.pinId,
             mapOf("missing.txt" to BaselineEntry(signature, signature, isDir = false)),
         )
-        db.pinDao().updateStatus(pinned.pinId, PinStatus.IDLE, null)
+        db.pinDao().updateStatus(LEGACY_ACCOUNT_ID, pinned.pinId, PinStatus.IDLE, null)
 
-        assertEquals(Availability.ISSUE, repository.availability("Files://docs/missing.txt").first())
+        assertEquals(Availability.ISSUE, repository.availability(LEGACY_ACCOUNT_ID, "Files://docs/missing.txt").first())
     }
 
     private fun entry(path: String, type: EntryType): RemoteEntry = RemoteEntry(

@@ -109,11 +109,11 @@ class PinsDocumentsProviderTest {
 
         assertTrue("a.txt" in rootNames())
         backend.baselines[pinId] = listOf(
-            BaselineRow(pinId = pinId, rel = "a.txt", localSig = "999:999", remoteSig = "999:999", isDir = false),
+            BaselineRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId = pinId, rel = "a.txt", localSig = "999:999", remoteSig = "999:999", isDir = false),
         )
         assertFalse("a.txt" in rootNames())
         backend.baselines[pinId] = listOf(
-            BaselineRow(pinId = pinId, rel = "a.txt", localSig = matching, remoteSig = matching, isDir = false),
+            BaselineRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId = pinId, rel = "a.txt", localSig = matching, remoteSig = matching, isDir = false),
         )
         assertTrue("a.txt" in rootNames())
     }
@@ -132,9 +132,9 @@ class PinsDocumentsProviderTest {
         File(root, "dir").mkdirs()
         backend.baselines[pinId] = listOf(
             baselineRow(pinId, "available.txt", available, isDir = false),
-            BaselineRow(pinId = pinId, rel = "stale.txt", localSig = "999:999", remoteSig = "999:999", isDir = false),
-            BaselineRow(pinId = pinId, rel = "missing.txt", localSig = "4:1000", remoteSig = "4:1000", isDir = false),
-            BaselineRow(pinId = pinId, rel = "dir", localSig = "dir", remoteSig = "dir", isDir = true),
+            BaselineRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId = pinId, rel = "stale.txt", localSig = "999:999", remoteSig = "999:999", isDir = false),
+            BaselineRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId = pinId, rel = "missing.txt", localSig = "4:1000", remoteSig = "4:1000", isDir = false),
+            BaselineRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId = pinId, rel = "dir", localSig = "dir", remoteSig = "dir", isDir = true),
         )
 
         val parentDocument = PinsDocumentsProvider.documentId(pinId, "")
@@ -260,7 +260,7 @@ class PinsDocumentsProviderTest {
     private fun addFolderPin(): Long {
         val pinId = 1L
         folderRoot().mkdirs()
-        backend.pins += PinRow(id = pinId, remotePath = "Files://docs", kind = PinKind.DIR, createdAt = 1L)
+        backend.pins += PinRow(accountId = LEGACY_ACCOUNT_ID, id = pinId, remotePath = "Files://docs", kind = PinKind.DIR, createdAt = 1L)
         return pinId
     }
 
@@ -269,7 +269,7 @@ class PinsDocumentsProviderTest {
         val file = File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/notes/a.txt")
         file.parentFile?.mkdirs()
         file.writeText("file pin")
-        backend.pins += PinRow(id = pinId, remotePath = "Files://notes/a.txt", kind = PinKind.FILE, createdAt = 2L)
+        backend.pins += PinRow(accountId = LEGACY_ACCOUNT_ID, id = pinId, remotePath = "Files://notes/a.txt", kind = PinKind.FILE, createdAt = 2L)
         return pinId
     }
 
@@ -277,7 +277,7 @@ class PinsDocumentsProviderTest {
 
     private fun baselineRow(pinId: Long, rel: String, file: File, isDir: Boolean): BaselineRow {
         val signature = if (isDir) "dir" else "${file.length()}:${file.lastModified()}"
-        return BaselineRow(pinId = pinId, rel = rel, localSig = signature, remoteSig = signature, isDir = isDir)
+        return BaselineRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId = pinId, rel = rel, localSig = signature, remoteSig = signature, isDir = isDir)
     }
 
     private fun readDocuments(cursor: Cursor): List<QueriedDocument> = cursor.use {
