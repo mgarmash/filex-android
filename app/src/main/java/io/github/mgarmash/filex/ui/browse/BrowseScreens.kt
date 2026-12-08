@@ -2,12 +2,19 @@
 
 package io.github.mgarmash.filex.ui.browse
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -97,9 +104,12 @@ import coil3.compose.AsyncImage
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.api.CreatedShare
+import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.repo.RefreshError
 import io.github.mgarmash.filex.data.repo.ShareCreateResult
 import io.github.mgarmash.filex.data.repo.ShareError
+import io.github.mgarmash.filex.data.repo.TransferRepository
+import io.github.mgarmash.filex.data.repo.UploadCollisionDecision
 import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.data.settings.BrowseSortDirection
 import io.github.mgarmash.filex.data.settings.BrowseSortField
@@ -111,8 +121,9 @@ import io.github.mgarmash.filex.ui.share.ShareLinkCreateDialog
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
-import kotlin.math.abs
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Composable
 fun StoragesRoute(
@@ -158,6 +169,7 @@ fun FolderRoute(
     val serverBaseUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
     val serverInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var detailsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var deleteCandidate by remember { mutableStateOf<RemoteEntry?>(null) }
@@ -166,6 +178,58 @@ fun FolderRoute(
     var shareCreateBusy by remember { mutableStateOf(false) }
     var shareCreateError by remember { mutableStateOf<ShareError?>(null) }
     var createdShare by remember { mutableStateOf<CreatedShare?>(null) }
+    var saveAsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
+    var uploadCollision by remember { mutableStateOf<PendingUploadCollision?>(null) }
+
+    val transferEnqueuedMessage = stringResource(R.string.transfer_enqueued)
+    val uploadsEnqueuedMessage = stringResource(R.string.uploads_enqueued)
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(saveAsEntry?.mimeType ?: "*/*"),
+    ) { uri ->
+        val entry = saveAsEntry
+        saveAsEntry = null
+        if (uri != null && entry != null) {
+            askNotificationPermission()
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            scope.launch {
+                container.transferRepository.enqueueDownload(
+                    entry = entry,
+                    purpose = TransferPurpose.SAVE_AS,
+                    destinationUri = uri.toString(),
+                )
+                snackbarHostState.showSnackbar(transferEnqueuedMessage)
+            }
+        }
+    }
+    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            askNotificationPermission()
+            scope.launch {
+                enqueueUploadsWithCollisions(
+                    context = context,
+                    repository = container.transferRepository,
+                    dir = RemotePath.parse(path),
+                    entries = state.entries,
+                    uris = uris,
+                    onCollision = { uploadCollision = it },
+                    clearCollision = { uploadCollision = null },
+                )
+                snackbarHostState.showSnackbar(uploadsEnqueuedMessage)
+            }
+        }
+    }
 
     val folderCreatedMessage = stringResource(R.string.folder_created)
     val deletedMessage = stringResource(R.string.deleted_to_trash)
@@ -227,7 +291,10 @@ fun FolderRoute(
         },
         floatingActionButton = {
             if (state.hasCache && !state.readOnly) {
-                NewFolderFab(onCreateFolder = { newFolderVisible = true })
+                FolderActionsFab(
+                    onCreateFolder = { newFolderVisible = true },
+                    onUploadFiles = { uploadLauncher.launch(arrayOf("*/*")) },
+                )
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -250,6 +317,19 @@ fun FolderRoute(
             FileDetailsContent(
                 entry = entry,
                 readOnly = state.readOnly,
+                onOpen = {
+                    detailsEntry = null
+                    askNotificationPermission()
+                    scope.launch {
+                        container.transferRepository.enqueueDownload(entry, TransferPurpose.OPEN)
+                        snackbarHostState.showSnackbar(transferEnqueuedMessage)
+                    }
+                },
+                onSave = {
+                    detailsEntry = null
+                    saveAsEntry = entry
+                    saveAsLauncher.launch(entry.path.name)
+                },
                 onDelete = {
                     deleteCandidate = entry
                 },
@@ -288,6 +368,35 @@ fun FolderRoute(
                             }
                         }
                     }
+                }
+            },
+        )
+    }
+
+    uploadCollision?.let { current ->
+        AlertDialog(
+            onDismissRequest = {
+                uploadCollision = null
+                current.answer.complete(UploadCollisionDecision.CANCEL)
+            },
+            title = { Text(stringResource(R.string.file_exists_title)) },
+            text = { Text(stringResource(R.string.file_exists_message, current.upload.displayName)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    uploadCollision = null
+                    current.answer.complete(UploadCollisionDecision.REPLACE)
+                }) { Text(stringResource(R.string.replace)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        uploadCollision = null
+                        current.answer.complete(UploadCollisionDecision.KEEP_BOTH)
+                    }) { Text(stringResource(R.string.keep_both)) }
+                    TextButton(onClick = {
+                        uploadCollision = null
+                        current.answer.complete(UploadCollisionDecision.CANCEL)
+                    }) { Text(stringResource(R.string.cancel)) }
                 }
             },
         )
@@ -893,7 +1002,7 @@ private fun SortMenuItem(
 }
 
 @Composable
-private fun NewFolderFab(onCreateFolder: () -> Unit) {
+private fun FolderActionsFab(onCreateFolder: () -> Unit, onUploadFiles: () -> Unit) {
     var menuVisible by remember { mutableStateOf(false) }
     Box {
         FloatingActionButton(
@@ -909,6 +1018,14 @@ private fun NewFolderFab(onCreateFolder: () -> Unit) {
             expanded = menuVisible,
             onDismissRequest = { menuVisible = false },
         ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.upload_files)) },
+                onClick = {
+                    menuVisible = false
+                    onUploadFiles()
+                },
+                modifier = Modifier.testTag("upload-files-menu-item"),
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.new_folder)) },
                 onClick = {
@@ -988,6 +1105,8 @@ private fun NewFolderDialog(
 private fun FileDetailsContent(
     entry: RemoteEntry,
     readOnly: Boolean,
+    onOpen: () -> Unit,
+    onSave: () -> Unit,
     onDelete: () -> Unit,
     onShareLink: () -> Unit,
 ) {
@@ -1042,6 +1161,10 @@ private fun FileDetailsContent(
         ActionButtonRow(
             firstLabel = stringResource(R.string.open),
             secondLabel = stringResource(R.string.save_to_device),
+            firstEnabled = entry.type == EntryType.FILE,
+            secondEnabled = entry.type == EntryType.FILE,
+            firstOnClick = onOpen,
+            secondOnClick = onSave,
         )
         ActionButtonRow(
             firstLabel = stringResource(R.string.pin),
@@ -1104,6 +1227,86 @@ private fun ActionButtonRow(
             Text(secondLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+private data class PendingUpload(val uri: Uri, val displayName: String)
+
+private data class PendingUploadCollision(
+    val upload: PendingUpload,
+    val existing: RemoteEntry,
+    val answer: CompletableDeferred<UploadCollisionDecision>,
+)
+
+private suspend fun enqueueUploadsWithCollisions(
+    context: Context,
+    repository: TransferRepository,
+    dir: RemotePath,
+    entries: List<RemoteEntry>,
+    uris: List<Uri>,
+    onCollision: (PendingUploadCollision) -> Unit,
+    clearCollision: () -> Unit,
+) {
+    val queuedNames = entries.filter { it.type == EntryType.FILE }.map { it.path.name }.toMutableSet()
+    for (uri in uris) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val originalName = context.displayNameForUpload(uri)
+        val existing = entries.firstOrNull { it.type == EntryType.FILE && it.path.name == originalName }
+        var displayName = originalName
+        if (existing == null && displayName in queuedNames) {
+            var index = 2
+            var candidate = TransferRepository.numberedCopyName(originalName, index)
+            while (candidate in queuedNames) {
+                index++
+                candidate = TransferRepository.numberedCopyName(originalName, index)
+            }
+            displayName = candidate
+        }
+        var decision = UploadCollisionDecision.KEEP_BOTH
+        var replacedSignature: String? = null
+        if (existing != null) {
+            val answer = CompletableDeferred<UploadCollisionDecision>()
+            onCollision(PendingUploadCollision(PendingUpload(uri, originalName), existing, answer))
+            decision = answer.await()
+            clearCollision()
+            when (decision) {
+                UploadCollisionDecision.CANCEL -> continue
+                UploadCollisionDecision.REPLACE -> {
+                    replacedSignature = TransferRepository.remoteSignature(existing.size, existing.lastModified)
+                }
+                UploadCollisionDecision.KEEP_BOTH -> {
+                    var index = 2
+                    var candidate = TransferRepository.numberedCopyName(originalName, index)
+                    while (candidate in queuedNames) {
+                        index++
+                        candidate = TransferRepository.numberedCopyName(originalName, index)
+                    }
+                    displayName = candidate
+                }
+            }
+        }
+        repository.enqueueUpload(
+            dir = dir,
+            uri = uri,
+            displayName = displayName,
+            decision = decision,
+            replacedSignature = replacedSignature,
+        )
+        queuedNames += displayName
+    }
+}
+
+private fun Context.displayNameForUpload(uri: Uri): String {
+    val queried = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getString(index) else null
+        }
+    }.getOrNull()
+    return queried?.substringAfterLast('/')?.takeIf { it.isNotBlank() && it != "." && it != ".." && !it.contains('/') }
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() && it != "." && it != ".." && !it.contains('/') }
+        ?: "shared-file"
 }
 
 @Composable

@@ -19,11 +19,11 @@ dependency is used now, or which later task is expected to add the usage.
 | Activity Compose | 1.13.0 | Apache-2.0 | `:app` | `ComponentActivity`, `setContent`, edge-to-edge |
 | Lifecycle Runtime/ViewModel Compose + Lifecycle Process | 2.11.1 | Apache-2.0 | `:app` | Lifecycle-aware Compose state, manually-created ViewModels and foreground detection for notification polling |
 | Navigation Compose | 2.10.2 | Apache-2.0 | `:app` | Type-safe navigation |
-| Room runtime/ktx/compiler | 2.8.5 | Apache-2.0 | `:core:data` | Offline-first database and exported schemas |
-| WorkManager runtime/testing | 2.12.0 | Apache-2.0 | `:app` (runtime; workers in T-09/T-11/T-13) | Reliable background transfers, sync and polling; sign-out cancellation |
+| Room runtime/ktx/compiler | 2.8.5 | Apache-2.0 | `:core:data`, `:app` | Offline-first database and exported schemas |
+| WorkManager runtime/testing | 2.12.0 | Apache-2.0 | `:app` (testing is test-only) | Reliable background transfers, sync and polling; sign-out cancellation |
 | DataStore Preferences | 1.3.0 | Apache-2.0 | `:core:data` | Settings, pending-auth and encrypted-token storage |
-| OkHttp | 5.5.1 | Apache-2.0 | `:core:api`, `:app`; `:core:data` tests | HTTP client |
-| MockWebServer | 5.5.1 | Apache-2.0 | `:core:api`, `:core:data`, `:app` tests | HTTP API, account-state and sync adapter unit tests |
+| OkHttp | 5.5.1 | Apache-2.0 | `:core:api`, `:app`; `:core:data` tests | HTTP client and app-owned shared client |
+| MockWebServer | 5.5.1 | Apache-2.0 | `:core:api`, `:core:data`, `:app` tests | HTTP API, account-state, sync adapter and transfer worker unit tests |
 | kotlinx.serialization JSON | 1.13.0 | Apache-2.0 | `:core:api`, `:core:data`, `:app` | JSON DTO parsing, persistence with forward compatibility and type-safe routes |
 | kotlinx.coroutines core/android/test | 1.11.0 | Apache-2.0 | `:core:api` (core/test), `:core:sync`, `:core:data` (core/test), `:app` (android/test) | Coroutines, Android integration and tests |
 | Coil Compose / OkHttp networking | 3.6.3 | Apache-2.0 | `:app` | Image thumbnails with a separate authenticated loader and 200 MiB disk cache |
@@ -31,7 +31,7 @@ dependency is used now, or which later task is expected to add the usage.
 | Robolectric | 4.18.1 | MIT | `:core:data`, `:app` tests | JVM tests for Android framework-facing code |
 | Compose UI test JUnit4/manifest | BOM-managed (1.12.1) | Apache-2.0 | `:app` tests | Robolectric Compose UI tests |
 | Turbine | 1.2.1 | Apache-2.0 | `:core:data` tests, catalog tests | Flow assertions |
-| JUnit 4 | 4.13.2 | EPL-1.0 | `:core:model`, `:core:sync`, `:core:api`, `:core:data` tests | JVM test runner; test-only, not shipped in the app |
+| JUnit 4 | 4.13.2 | EPL-1.0 | `:core:model`, `:core:sync`, `:core:api`, `:core:data`, `:app` tests | JVM test runner; test-only, not shipped in the app |
 
 Licensee intentionally does not allow EPL-1.0 because it validates the shipped
 application dependency graph; JUnit 4 is used only in test classpaths. No

@@ -29,14 +29,29 @@ interface TransferDao {
             bytes_done = :bytesDone,
             error = :error,
             updated_at = :updatedAt
-        WHERE id = :id
+        WHERE id = :id AND state IN ('QUEUED', 'RUNNING')
         """,
     )
-    suspend fun updateState(id: Long, state: TransferState, bytesDone: Long, error: String?, updatedAt: Long)
+    suspend fun updateState(id: Long, state: TransferState, bytesDone: Long, error: String?, updatedAt: Long): Int
 
     @Query("UPDATE transfers SET work_id = :workId, updated_at = :updatedAt WHERE id = :id")
     suspend fun attachWork(id: Long, workId: String?, updatedAt: Long)
 
     @Query("DELETE FROM transfers WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM transfers WHERE state IN ('DONE', 'FAILED', 'CANCELLED')")
+    suspend fun clearFinished()
+
+    @Query("UPDATE transfers SET state = 'QUEUED', error = NULL, updated_at = :updatedAt WHERE id = :id AND state IN ('FAILED', 'CANCELLED')")
+    suspend fun requeueFinished(id: Long, updatedAt: Long): Int
+
+    @Query("UPDATE transfers SET state = 'CANCELLED', updated_at = :updatedAt WHERE id = :id AND state IN ('QUEUED', 'RUNNING')")
+    suspend fun markCancelled(id: Long, updatedAt: Long): Int
+
+    @Query("UPDATE transfers SET state = 'QUEUED', updated_at = :updatedAt WHERE id = :id AND state = 'RUNNING'")
+    suspend fun requeueRunning(id: Long, updatedAt: Long): Int
+
+    @Query("UPDATE transfers SET size = :size, remote_sig = :remoteSig, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateRemoteMetadata(id: Long, size: Long, remoteSig: String?, updatedAt: Long)
 }
