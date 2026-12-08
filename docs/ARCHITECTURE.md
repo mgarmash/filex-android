@@ -281,7 +281,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 - Navigation (type-safe routes): `Onboarding`, `Storages`,
   `Folder(path: String, selectedPath: String? = null, trashPath: String? = null)`,
   `Offline`, `PinDetail(id)`, `Transfers`, `Shares`, `Notifications`,
-  `Settings`, `Diagnostics`, `Licenses`, `More`, `Account`. The optional fields are used only by notification deep links. Bottom bar:
+  `Settings`, `Diagnostics`, `Licenses`, `More`, `Account`. The optional fields
+  are used only by notification deep links. Bottom bar:
   Files · Offline · Transfers · More.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`.
