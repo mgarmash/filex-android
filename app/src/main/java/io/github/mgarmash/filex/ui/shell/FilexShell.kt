@@ -1,5 +1,6 @@
 package io.github.mgarmash.filex.ui.shell
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,17 +61,28 @@ import io.github.mgarmash.filex.data.repo.AuthState
 import io.github.mgarmash.filex.nav.Account
 import io.github.mgarmash.filex.nav.Folder
 import io.github.mgarmash.filex.nav.More
+import io.github.mgarmash.filex.nav.NotificationDeepLinkAction
+import io.github.mgarmash.filex.nav.NotificationDeepLinkRouter
+import io.github.mgarmash.filex.nav.Notifications
 import io.github.mgarmash.filex.nav.Offline
 import io.github.mgarmash.filex.nav.Onboarding
+import io.github.mgarmash.filex.nav.Settings
 import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
 import io.github.mgarmash.filex.ui.browse.FolderRoute
 import io.github.mgarmash.filex.ui.browse.StoragesRoute
 import io.github.mgarmash.filex.ui.onboarding.OnboardingScreen
+import io.github.mgarmash.filex.ui.notifications.NotificationSettingsRoute
+import io.github.mgarmash.filex.ui.notifications.NotificationsRoute
 import kotlinx.coroutines.launch
 
 @Composable
-fun FilexRoot(container: AppContainer, modifier: Modifier = Modifier) {
+fun FilexRoot(
+    container: AppContainer,
+    deepLinkIntent: Intent? = null,
+    onDeepLinkConsumed: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val authState by container.accountRepository.authState.collectAsStateWithLifecycle()
     val initialized by container.accountRepository.initialized.collectAsStateWithLifecycle()
 
@@ -79,7 +93,13 @@ fun FilexRoot(container: AppContainer, modifier: Modifier = Modifier) {
     } else if (authState is AuthState.SignedOut) {
         SignedOutNavHost(container, modifier)
     } else {
-        SignedInNavHost(container, authState, modifier)
+        SignedInNavHost(
+            container = container,
+            authState = authState,
+            deepLinkIntent = deepLinkIntent,
+            onDeepLinkConsumed = onDeepLinkConsumed,
+            modifier = modifier,
+        )
     }
 }
 
@@ -106,11 +126,54 @@ private fun SignedOutNavHost(container: AppContainer, modifier: Modifier = Modif
 private fun SignedInNavHost(
     container: AppContainer,
     authState: AuthState,
+    deepLinkIntent: Intent?,
+    onDeepLinkConsumed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
+    val unreadCount by container.notificationRepository.unreadCount.collectAsStateWithLifecycle()
+    val deepLinkRouter = remember(container) {
+        NotificationDeepLinkRouter { container.accountRepository.serverUrl.value }
+    }
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+
+    fun performDeepLink(action: NotificationDeepLinkAction) {
+        when (action) {
+            is NotificationDeepLinkAction.OpenFolder -> navController.navigate(
+                Folder(
+                    path = action.path,
+                    selectedPath = action.selectedPath,
+                    trashPath = action.trashPath,
+                ),
+            )
+            is NotificationDeepLinkAction.OpenBrowser -> uriHandler.openUri(action.url)
+            NotificationDeepLinkAction.OpenNotifications -> navController.navigate(Notifications)
+        }
+    }
+
+    fun openNotificationTarget(target: io.github.mgarmash.filex.api.NotificationTarget, notifId: Long) {
+        performDeepLink(deepLinkRouter.actionFor(target))
+        if (notifId > 0) {
+            scope.launch {
+                runCatching { container.notificationRepository.markRead(notifId) }
+            }
+        }
+    }
+
+    LaunchedEffect(deepLinkIntent) {
+        val link = deepLinkIntent?.let(deepLinkRouter::parseIntent)
+        if (link != null) {
+            openNotificationTarget(link.target, link.notifId)
+            onDeepLinkConsumed()
+        }
+    }
+
+    LaunchedEffect(container.notificationRepository) {
+        container.notificationRepository.refreshUnreadCount()
+    }
     val onBottomLevel = destination?.hasRoute<Storages>() == true ||
         destination?.hasRoute<Offline>() == true ||
         destination?.hasRoute<Transfers>() == true ||
@@ -126,7 +189,7 @@ private fun SignedInNavHost(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
             if (onBottomLevel) {
-                FilexBottomBar(navController)
+                FilexBottomBar(navController, unreadCount ?: 0)
             }
         },
     ) { innerPadding ->
@@ -156,6 +219,8 @@ private fun SignedInNavHost(
                     FolderRoute(
                         container = container,
                         path = route.path,
+                        initialSelectedPath = route.selectedPath,
+                        initialTrashPath = route.trashPath,
                         onOpenFolder = { path -> navController.navigate(Folder(path)) },
                         onBack = { navController.popBackStack() },
                     )
@@ -169,7 +234,24 @@ private fun SignedInNavHost(
                 composable<More> {
                     MoreScreen(
                         authState = authState,
+                        unreadCount = unreadCount ?: 0,
                         onAccount = { navController.navigate(Account) },
+                        onNotifications = { navController.navigate(Notifications) },
+                        onSettings = { navController.navigate(Settings) },
+                    )
+                }
+                composable<Notifications> {
+                    NotificationsRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
+                        onOpenNotification = { row -> openNotificationTarget(row.target, row.id) },
+                        onOpenSettings = { navController.navigate(Settings) },
+                    )
+                }
+                composable<Settings> {
+                    NotificationSettingsRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
                     )
                 }
                 composable<Account> {
@@ -193,7 +275,7 @@ private fun SignedInNavHost(
 }
 
 @Composable
-private fun FilexBottomBar(navController: NavHostController) {
+private fun FilexBottomBar(navController: NavHostController, unreadCount: Int) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     NavigationBar {
@@ -218,7 +300,19 @@ private fun FilexBottomBar(navController: NavHostController) {
         NavigationBarItem(
             selected = destination?.hasRoute<More>() == true,
             onClick = { navController.navigate(More) { launchSingleTop = true } },
-            icon = { Icon(Icons.Default.MoreHoriz, contentDescription = null) },
+            icon = {
+                BadgedBox(
+                    badge = {
+                        if (unreadCount > 0) {
+                            Badge {
+                                Text(if (unreadCount > 99) "99+" else unreadCount.toString())
+                            }
+                        }
+                    },
+                ) {
+                    Icon(Icons.Default.MoreHoriz, contentDescription = null)
+                }
+            },
             label = { Text(stringResource(R.string.nav_more)) },
         )
     }
@@ -264,7 +358,10 @@ private fun ComingSoonScreen(title: String) {
 @Composable
 private fun MoreScreen(
     authState: AuthState,
+    unreadCount: Int,
     onAccount: () -> Unit,
+    onNotifications: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -276,33 +373,57 @@ private fun MoreScreen(
             text = stringResource(R.string.nav_more),
             style = MaterialTheme.typography.headlineSmall,
         )
-        Text(
-            text = stringResource(R.string.coming_soon),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 8.dp),
-        )
         val email = when (authState) {
             is AuthState.SignedIn -> authState.account.email
             is AuthState.Reauthenticate -> authState.account.email
             AuthState.SignedOut -> null
         }
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 24.dp)
-                .clickable(onClick = onAccount),
-        ) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.account_title)) },
-                supportingContent = { email?.let { Text(stringResource(R.string.account_email_format, it)) } },
-                trailingContent = {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                    )
-                },
-            )
-        }
+        MoreRowCard(
+            title = stringResource(R.string.account_title),
+            supporting = email?.let { stringResource(R.string.account_email_format, it) },
+            onClick = onAccount,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        MoreRowCard(
+            title = stringResource(R.string.notifications_title),
+            supporting = if (unreadCount > 0) {
+                stringResource(R.string.notifications_unread_format, unreadCount)
+            } else {
+                null
+            },
+            onClick = onNotifications,
+        )
+        MoreRowCard(
+            title = stringResource(R.string.settings_title),
+            supporting = null,
+            onClick = onSettings,
+        )
+    }
+}
+
+@Composable
+private fun MoreRowCard(
+    title: String,
+    supporting: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clickable(onClick = onClick),
+    ) {
+        ListItem(
+            headlineContent = { Text(title) },
+            supportingContent = { supporting?.let { Text(it) } },
+            trailingContent = {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                )
+            },
+        )
     }
 }
 

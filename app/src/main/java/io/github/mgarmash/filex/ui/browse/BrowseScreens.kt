@@ -5,6 +5,7 @@ package io.github.mgarmash.filex.ui.browse
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
@@ -58,8 +59,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,6 +81,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -129,6 +133,8 @@ fun StoragesRoute(
 fun FolderRoute(
     container: AppContainer,
     path: String,
+    initialSelectedPath: String? = null,
+    initialTrashPath: String? = null,
     onOpenFolder: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -150,6 +156,39 @@ fun FolderRoute(
     val folderCreatedMessage = stringResource(R.string.folder_created)
     val deletedMessage = stringResource(R.string.deleted_to_trash)
     val actionFailedMessage = stringResource(R.string.action_failed)
+    val trashMessage = stringResource(R.string.trash_item_message)
+    val openInBrowserLabel = stringResource(R.string.open_in_browser)
+    val uriHandler = LocalUriHandler.current
+    var handledTrashPath by remember(path, initialTrashPath) { mutableStateOf<String?>(null) }
+    var consumedSelectedPath by remember(path, initialSelectedPath) { mutableStateOf(false) }
+
+    LaunchedEffect(initialSelectedPath, state.entries, state.loaded) {
+        val selected = initialSelectedPath ?: return@LaunchedEffect
+        if (consumedSelectedPath) return@LaunchedEffect
+        val match = state.entries.firstOrNull { it.path.toString() == selected }
+        if (match != null) {
+            detailsEntry = match
+            consumedSelectedPath = true
+        } else if (state.loaded && state.hasCache && !state.refreshing) {
+            consumedSelectedPath = true
+        }
+    }
+
+    LaunchedEffect(initialTrashPath, serverBaseUrl) {
+        val trashPath = initialTrashPath ?: return@LaunchedEffect
+        val baseUrl = serverBaseUrl ?: return@LaunchedEffect
+        if (handledTrashPath == trashPath) return@LaunchedEffect
+        handledTrashPath = trashPath
+        val result = snackbarHostState.showSnackbar(
+            message = trashMessage,
+            actionLabel = openInBrowserLabel,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            uriHandler.openUri(trashBrowserUrl(baseUrl, trashPath))
+        }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             val message = when (event) {
@@ -1068,3 +1107,6 @@ internal fun formatListTime(context: Context, timestamp: Long): String {
         DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(timestamp))
     }
 }
+
+internal fun trashBrowserUrl(serverBaseUrl: String, trashPath: String): String =
+    "${serverBaseUrl.trimEnd('/')}/drive/explore?select=${Uri.encode(trashPath)}#.trash"

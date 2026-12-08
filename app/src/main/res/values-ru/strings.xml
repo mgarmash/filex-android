@@ -104,4 +104,50 @@
     <string name="unknown">Неизвестно</string>
     <string name="file_type">Файл</string>
     <string name="folder_type">Папка</string>
+
+    <string name="settings_title">Настройки</string>
+    <string name="notifications_title">Уведомления</string>
+    <string name="mark_all_read">Отметить все прочитанными</string>
+    <string name="load_more">Загрузить ещё</string>
+    <string name="notifications_empty_title">Нет уведомлений</string>
+    <string name="notifications_empty_body">Здесь появятся новые события сервера.</string>
+    <string name="notifications_refresh_error">Не удалось обновить уведомления</string>
+    <string name="notification_settings_title">Настройки уведомлений</string>
+    <string name="notification_permission_title">Уведомления Android</string>
+    <string name="notification_permission_not_required">На этой версии Android не нужно разрешение на уведомления.</string>
+    <string name="notification_permission_allowed">Уведомления Android разрешены.</string>
+    <string name="notification_permission_denied">Уведомления Android выключены. filex может опрашивать сервер, но Android не покажет уведомления.</string>
+    <string name="allow_notifications">Разрешить</string>
+    <string name="notification_categories_title">Категории</string>
+    <string name="notification_category_incoming_files">Входящие файлы</string>
+    <string name="notification_category_comments">Комментарии</string>
+    <string name="notification_category_problems">Проблемы</string>
+    <string name="notification_category_shares">Ссылки доступа</string>
+    <string name="notification_category_my_file_activity">Моя активность с файлами</string>
+    <string name="notification_category_server">Сервер</string>
+    <string name="notification_category_sync">Синхронизация</string>
+    <string name="notification_category_transfers">Передачи</string>
+    <string name="android_channel_settings">Настройки каналов Android</string>
+    <string name="android_channel_settings_body">Управление звуком, важностью и значками каждого канала.</string>
+    <string name="notification_delivery_limits">Пока приложение открыто, сервер проверяется каждые 30 секунд. В фоне Android проверяет его примерно раз в 15 минут; экономия заряда и Doze могут задержать проверку, а после принудительной остановки уведомления не приходят до следующего запуска приложения.</string>
+    <string name="notifications_unread_format">Непрочитанных: %1$d</string>
+    <string name="open_in_browser">Открыть в браузере</string>
+    <string name="trash_item_message">Этот элемент находится в серверной корзине.</string>
+
+    <plurals name="notification_summary_title">
+        <item quantity="one">%1$d новое уведомление</item>
+        <item quantity="few">%1$d новых уведомления</item>
+        <item quantity="many">%1$d новых уведомлений</item>
+        <item quantity="other">%1$d новых уведомлений</item>
+    </plurals>
+
+    <string name="channel_progress">Фоновый прогресс</string>
+    <string name="channel_incoming_files">Входящие файлы</string>
+    <string name="channel_comments">Комментарии</string>
+    <string name="channel_problems">Проблемы</string>
+    <string name="channel_shares">Ссылки доступа</string>
+    <string name="channel_my_file_activity">Моя активность с файлами</string>
+    <string name="channel_server">Сервер</string>
+    <string name="channel_sync">Синхронизация</string>
+    <string name="channel_transfers">Передачи</string>
 </resources>
