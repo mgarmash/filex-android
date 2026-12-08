@@ -310,6 +310,9 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   factory, database, stores, repositories, WorkManager facade, notifier).
 - Single `MainActivity` (Compose, edge-to-edge). `AuthCallbackActivity` for
   `filex://auth`. `ShareTargetActivity` for inbound `ACTION_SEND`/`SEND_MULTIPLE`.
+  `OpenFileActivity` is the non-exported open-file trampoline: it re-checks the
+  cached/pinned file at open time, resolves the MIME type, starts the external
+  viewer/editor, and owns the no-handler share/save fallback.
 - Navigation (type-safe routes): `Onboarding`, `Storages`,
   `Folder(path: String, selectedPath: String? = null, trashPath: String? = null)`,
   `Offline`, `PinDetail(id)`, `Transfers`, `Shares`, `Notifications`,

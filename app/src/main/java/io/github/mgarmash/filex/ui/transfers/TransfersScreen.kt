@@ -33,14 +33,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.TransferDirection
+import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.repo.TransferRepository
+import io.github.mgarmash.filex.work.OpenFileBus
+import io.github.mgarmash.filex.work.OpenFileRequest
+import java.io.File
 import kotlinx.coroutines.launch
 
 @Composable
 fun TransfersScreen(
     repository: TransferRepository,
+    openFileBus: OpenFileBus,
     modifier: Modifier = Modifier,
 ) {
     val rows by repository.observeQueue().collectAsState(initial = emptyList())
@@ -73,6 +78,7 @@ fun TransfersScreen(
                         speedBytesPerSecond = speedTracker.speeds[row.id],
                         onCancel = { scope.launch { repository.cancel(row.id) } },
                         onRetry = { scope.launch { repository.retry(row.id) } },
+                        onOpen = { openFileBus.emit(OpenFileRequest(File(row.localUri), row.mime)) },
                     )
                 }
             }
@@ -86,6 +92,7 @@ private fun TransferRowCard(
     speedBytesPerSecond: Long?,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onOpen: () -> Unit,
 ) {
     val context = LocalContext.current
     val active = row.state == TransferState.QUEUED || row.state == TransferState.RUNNING
@@ -141,6 +148,9 @@ private fun TransferRowCard(
             if (active) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
             if (row.state == TransferState.FAILED || row.state == TransferState.CANCELLED) {
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+            }
+            if (row.state == TransferState.DONE && row.direction == TransferDirection.DOWN && row.purpose != TransferPurpose.SAVE_AS) {
+                TextButton(onClick = onOpen) { Text(stringResource(R.string.open)) }
             }
         }
     }

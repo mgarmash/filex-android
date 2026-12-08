@@ -9,15 +9,15 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.FileProvider
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.TransferDirection
 import io.github.mgarmash.filex.data.db.TransferRow
+import io.github.mgarmash.filex.open.OpenFileIntents
+import io.github.mgarmash.filex.work.OpenFileRequest
 import io.github.mgarmash.filex.work.TransferCancelReceiver
 import java.io.File
 
@@ -91,25 +91,19 @@ class TransferNotifier(
     @SuppressLint("MissingPermission")
     fun showOpenReady(row: TransferRow, file: File, mimeType: String?) {
         if (!canPostNotifications()) return
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
-        val view = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, mimeType ?: "application/octet-stream")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val canOpen = context.packageManager.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
+        val open = OpenFileIntents.activityIntent(context, OpenFileRequest(file, mimeType))
+        val pending = PendingIntent.getActivity(
+            context,
+            (row.id xor OPEN_REQUEST_OFFSET).toInt(),
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val builder = NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(row.displayName)
-            .setContentText(context.getString(if (canOpen) R.string.tap_to_open else R.string.no_app_can_open))
+            .setContentText(context.getString(R.string.tap_to_open))
             .setAutoCancel(true)
-        if (canOpen) {
-            val pending = PendingIntent.getActivity(
-                context,
-                (row.id xor OPEN_REQUEST_OFFSET).toInt(),
-                view,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            builder.setContentIntent(pending)
-        }
+            .setContentIntent(pending)
         runCatching { manager.notify(finishedNotificationId(row.id), builder.build()) }
     }
 
