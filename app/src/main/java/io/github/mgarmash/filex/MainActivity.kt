@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,20 +43,25 @@ class MainActivity : ComponentActivity() {
                     AppTheme.DARK -> true
                 },
             ) {
-                LaunchedEffect(container.openFileBus) {
-                    container.openFileBus.requests.collect { request ->
-                        openDownloadedFile(this@MainActivity, request)
-                    }
-                }
-                FilexRoot(
-                    container = container,
-                    deepLinkIntent = deepLinkIntent.value,
-                    onDeepLinkConsumed = {
-                        deepLinkIntent.value = null
-                        setIntent(Intent())
-                    },
+                Surface(
                     modifier = Modifier.fillMaxSize(),
-                )
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    LaunchedEffect(container.openFileBus) {
+                        container.openFileBus.requests.collect { request ->
+                            openDownloadedFile(this@MainActivity, request)
+                        }
+                    }
+                    FilexRoot(
+                        container = container,
+                        deepLinkIntent = deepLinkIntent.value,
+                        onDeepLinkConsumed = {
+                            deepLinkIntent.value = null
+                            setIntent(Intent())
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }
