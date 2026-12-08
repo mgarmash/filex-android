@@ -9,7 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 data class LicenseEntry(
     val name: String,
-    val license: String,
+    val license: String?,
     val url: String?,
     val coordinates: String,
 )
@@ -32,7 +32,6 @@ fun parseLicenseeArtifacts(raw: String): List<LicenseEntry> {
         val license = spdx?.string("name")
             ?: spdx?.string("identifier")
             ?: unknown?.string("name")
-            ?: "Unknown"
         val url = spdx?.string("url")
             ?: unknown?.string("url")
             ?: (item["scm"] as? JsonObject)?.string("url")

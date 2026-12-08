@@ -97,9 +97,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -619,7 +623,11 @@ private fun StoragesContent(
                                 )
                             },
                             modifier = Modifier
-                                .clickable { onOpenStorage(entry.path.toString()) }
+                                .semantics(mergeDescendants = true) {}
+                                .clickable(
+                                    onClickLabel = stringResource(R.string.open),
+                                    role = Role.Button,
+                                ) { onOpenStorage(entry.path.toString()) }
                                 .testTag("storage-row-${entry.path.storage}"),
                         )
                         HorizontalDivider()
@@ -746,7 +754,7 @@ private fun BrowseEntryRow(
                 ) {
                     Icon(
                         Icons.Default.Info,
-                        contentDescription = stringResource(R.string.details),
+                        contentDescription = stringResource(R.string.details_for_format, entry.path.name),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -754,7 +762,13 @@ private fun BrowseEntryRow(
         },
         modifier = Modifier
             .alpha(if (unavailableOffline) 0.45f else 1f)
-            .combinedClickable(onClick = onClick, onLongClick = onShowDetails)
+            .semantics(mergeDescendants = true) {}
+            .combinedClickable(
+                onClickLabel = stringResource(R.string.open),
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onShowDetails,
+            )
             .testTag("browse-row-${entry.path}"),
     )
 }
@@ -808,7 +822,10 @@ private fun AvailabilityBadge(availability: Availability) {
         imageVector = icon,
         contentDescription = label,
         tint = tint,
-        modifier = Modifier.size(22.dp).testTag("availability-$availability"),
+        modifier = Modifier
+            .size(22.dp)
+            .semantics { stateDescription = label }
+            .testTag("availability-$availability"),
     )
 }
 
@@ -997,12 +1014,15 @@ private fun BreadcrumbRow(path: String, onOpenFolder: (String) -> Unit) {
                 } else {
                     MaterialTheme.colorScheme.surface
                 },
-                modifier = Modifier.heightIn(min = 40.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clickable { onOpenFolder(crumb.path) }
+                        .clickable(
+                            onClickLabel = stringResource(R.string.open),
+                            role = Role.Button,
+                        ) { onOpenFolder(crumb.path) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
                     Text(
@@ -1139,7 +1159,7 @@ private fun FolderActionsFab(onCreateFolder: () -> Unit, onUploadFiles: () -> Un
         ) {
             Icon(
                 Icons.Default.Add,
-                contentDescription = stringResource(R.string.new_folder),
+                contentDescription = stringResource(R.string.folder_actions),
             )
         }
         DropdownMenu(
@@ -1263,8 +1283,9 @@ private fun FileDetailsContent(
         )
         DetailRow(
             label = stringResource(R.string.size_label),
-            value = stringResource(
-                R.string.size_exact_format,
+            value = pluralStringResource(
+                R.plurals.size_exact_format,
+                entry.size.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
                 NumberFormat.getInstance().format(entry.size),
                 Formatter.formatShortFileSize(context, entry.size),
             ),
@@ -1361,7 +1382,7 @@ private fun ActionButtonRow(
                 .weight(1f)
                 .then(if (firstTestTag == null) Modifier else Modifier.testTag(firstTestTag)),
         ) {
-            Text(firstLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(firstLabel)
         }
         OutlinedButton(
             onClick = secondOnClick,
@@ -1370,7 +1391,7 @@ private fun ActionButtonRow(
                 .weight(1f)
                 .then(if (secondTestTag == null) Modifier else Modifier.testTag(secondTestTag)),
         ) {
-            Text(secondLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(secondLabel)
         }
     }
 }
@@ -1452,7 +1473,7 @@ private fun Context.displayNameForUpload(uri: Uri): String {
     }.getOrNull()
     return queried?.substringAfterLast('/')?.takeIf { it.isNotBlank() && it != "." && it != ".." && !it.contains('/') }
         ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() && it != "." && it != ".." && !it.contains('/') }
-        ?: "shared-file"
+        ?: getString(R.string.default_shared_file_name)
 }
 
 @Composable

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -224,7 +229,11 @@ fun NotificationSettingsContent(
                 headlineContent = { Text(stringResource(R.string.android_channel_settings)) },
                 supportingContent = { Text(stringResource(R.string.android_channel_settings_body)) },
                 modifier = Modifier
-                    .clickable {
+                    .semantics(mergeDescendants = true) {}
+                    .clickable(
+                        onClickLabel = stringResource(R.string.android_channel_settings),
+                        role = Role.Button,
+                    ) {
                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                         context.startActivity(intent)
@@ -293,10 +302,18 @@ private fun InstantPushCard(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
+                val switchState = stringResource(
+                    if (registration.enabled && !registration.reauthRequired) {
+                        R.string.switch_state_on
+                    } else {
+                        R.string.switch_state_off
+                    },
+                )
                 Switch(
                     checked = registration.enabled && !registration.reauthRequired,
                     enabled = !inProgress,
                     onCheckedChange = onChange,
+                    modifier = Modifier.semantics { stateDescription = switchState },
                 )
             }
 
@@ -499,10 +516,19 @@ private fun NotificationCategoryRow(
     enabled: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
+    val stateText = stringResource(if (enabled) R.string.switch_state_on else R.string.switch_state_off)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                stateDescription = stateText
+            }
+            .toggleable(
+                value = enabled,
+                role = Role.Switch,
+                onValueChange = onChange,
+            )
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Text(
@@ -512,7 +538,8 @@ private fun NotificationCategoryRow(
         )
         Switch(
             checked = enabled,
-            onCheckedChange = onChange,
+            onCheckedChange = null,
+            modifier = Modifier.clearAndSetSemantics {},
         )
     }
 }

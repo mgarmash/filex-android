@@ -25,6 +25,3 @@ internal fun sendShareText(context: Context, text: String, chooserTitle: String)
     }
     context.startActivity(Intent.createChooser(send, chooserTitle))
 }
-
-internal fun shareTextWithPin(url: String, pin: String?, includePin: Boolean): String =
-    if (pin != null && includePin) "$url\nPIN: $pin" else url

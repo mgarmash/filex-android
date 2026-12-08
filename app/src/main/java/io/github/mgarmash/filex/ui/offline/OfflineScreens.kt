@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package io.github.mgarmash.filex.ui.offline
 
@@ -7,6 +7,7 @@ import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,7 +48,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -109,40 +113,16 @@ fun OfflineRoute(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        LazyColumn(
+        OfflineContent(
+            state = state,
+            onSyncAll = viewModel::syncAll,
+            onClearCache = viewModel::clearCache,
+            onOpenPin = onOpenPin,
+            onSyncNow = viewModel::syncNow,
+            onOpenFolder = onOpenFolder,
+            onRemove = viewModel::remove,
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                OfflineSummaryCard(
-                    state = state,
-                    onSyncAll = viewModel::syncAll,
-                    onClearCache = viewModel::clearCache,
-                )
-            }
-            if (state.pins.isEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(Icons.Default.CloudOff, contentDescription = null)
-                        Text(stringResource(R.string.no_pins_title), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.no_pins_body), style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            items(state.pins, key = { it.pin.id }) { item ->
-                PinListRow(
-                    item = item,
-                    onClick = { onOpenPin(item.pin.id) },
-                    onSync = { viewModel.syncNow(item.pin.id) },
-                    onOpen = { onOpenFolder(if (item.pin.kind == PinKind.FILE) item.pin.remotePath.substringBeforeLast('/') else item.pin.remotePath) },
-                    onRemove = { viewModel.remove(item.pin) },
-                )
-            }
-        }
+        )
     }
 
     decision?.let { (pin, value) ->
@@ -161,6 +141,62 @@ fun OfflineRoute(
     }
 }
 
+
+@Composable
+fun OfflineContent(
+    state: OfflineUiState,
+    onSyncAll: () -> Unit,
+    onClearCache: () -> Unit,
+    onOpenPin: (Long) -> Unit,
+    onSyncNow: (Long) -> Unit,
+    onOpenFolder: (String) -> Unit,
+    onRemove: (PinRow) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            OfflineSummaryCard(
+                state = state,
+                onSyncAll = onSyncAll,
+                onClearCache = onClearCache,
+            )
+        }
+        if (state.pins.isEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Default.CloudOff, contentDescription = null)
+                    Text(stringResource(R.string.no_pins_title), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.no_pins_body), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        items(state.pins, key = { it.pin.id }) { item ->
+            PinListRow(
+                item = item,
+                onClick = { onOpenPin(item.pin.id) },
+                onSync = { onSyncNow(item.pin.id) },
+                onOpen = {
+                    onOpenFolder(
+                        if (item.pin.kind == PinKind.FILE) {
+                            item.pin.remotePath.substringBeforeLast('/')
+                        } else {
+                            item.pin.remotePath
+                        },
+                    )
+                },
+                onRemove = { onRemove(item.pin) },
+            )
+        }
+    }
+}
+
 @Composable
 private fun OfflineSummaryCard(
     state: OfflineUiState,
@@ -173,7 +209,10 @@ private fun OfflineSummaryCard(
             Text(stringResource(R.string.offline_summary_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.offline_pins_size_format, Formatter.formatShortFileSize(context, state.pinsBytes)))
             Text(stringResource(R.string.view_cache_size_format, Formatter.formatShortFileSize(context, state.cacheBytes)))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Button(onClick = onSyncAll, enabled = state.pins.isNotEmpty() && !state.actionInProgress) {
                     Text(stringResource(R.string.sync_all))
                 }
@@ -189,7 +228,15 @@ private fun OfflineSummaryCard(
 fun PinListRow(item: PinListItem, onClick: () -> Unit, onSync: () -> Unit, onOpen: () -> Unit, onRemove: () -> Unit) {
     val pin = item.pin
     ListItem(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).testTag("pin-row-${pin.id}"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .clickable(
+                onClickLabel = stringResource(R.string.open),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .testTag("pin-row-${pin.id}"),
         leadingContent = {
             Icon(
                 if (pin.kind == PinKind.DIR) Icons.Default.Folder else Icons.Default.CloudOff,
@@ -219,9 +266,15 @@ fun PinListRow(item: PinListItem, onClick: () -> Unit, onSync: () -> Unit, onOpe
         },
         trailingContent = {
             Row {
-                IconButton(onClick = onSync) { Icon(Icons.Default.Sync, contentDescription = stringResource(R.string.sync_now)) }
-                IconButton(onClick = onOpen) { Icon(Icons.Default.Folder, contentDescription = stringResource(R.string.open_folder)) }
-                IconButton(onClick = onRemove) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.remove)) }
+                IconButton(onClick = onSync, modifier = Modifier.testTag("pin-sync-${pin.id}")) {
+                    Icon(Icons.Default.Sync, contentDescription = stringResource(R.string.sync_now))
+                }
+                IconButton(onClick = onOpen, modifier = Modifier.testTag("pin-open-${pin.id}")) {
+                    Icon(Icons.Default.Folder, contentDescription = stringResource(R.string.open_folder))
+                }
+                IconButton(onClick = onRemove, modifier = Modifier.testTag("pin-remove-${pin.id}")) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.remove))
+                }
             }
         },
     )
@@ -235,7 +288,7 @@ fun pinStatusText(pin: PinRow): String = when (pin.status) {
     PinStatus.ERROR -> stringResource(R.string.pin_status_error)
     PinStatus.REMOTE_MISSING -> stringResource(R.string.pin_status_missing_server)
     PinStatus.LOCAL_MISSING -> stringResource(R.string.pin_status_missing_local)
-    PinStatus.HOLDING -> stringResource(R.string.pin_status_holding, pin.heldCount)
+    PinStatus.HOLDING -> pluralStringResource(R.plurals.pin_status_holding, pin.heldCount, pin.heldCount)
     PinStatus.AUTH_REQUIRED -> stringResource(R.string.pin_status_auth)
 }
 
@@ -249,7 +302,19 @@ fun UnpinDecisionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.unpin_changes_title)) },
-        text = { Text(stringResource(R.string.unpin_changes_body, decision.uploads, decision.deletes)) },
+        text = {
+            val uploads = pluralStringResource(
+                R.plurals.unpin_pending_uploads,
+                decision.uploads,
+                decision.uploads,
+            )
+            val deletions = pluralStringResource(
+                R.plurals.unpin_pending_deletions,
+                decision.deletes,
+                decision.deletes,
+            )
+            Text(stringResource(R.string.unpin_changes_body, uploads, deletions))
+        },
         confirmButton = { TextButton(onClick = onSyncNow) { Text(stringResource(R.string.sync_now)) } },
         dismissButton = {
             Row {
@@ -388,7 +453,10 @@ private fun PinDetailContent(
                 stringResource(R.string.never_synced)
             },
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Button(onClick = onSyncNow) { Text(stringResource(R.string.sync_now)) }
             OutlinedButton(onClick = onOpen) { Text(stringResource(R.string.open_folder)) }
             OutlinedButton(onClick = onRemove) { Text(stringResource(R.string.remove)) }
@@ -397,7 +465,7 @@ private fun PinDetailContent(
         if (pin.status == PinStatus.HOLDING) {
             Card {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.hold_card_body, pin.heldCount))
+                    Text(pluralStringResource(R.plurals.hold_card_body, pin.heldCount, pin.heldCount))
                     Button(onClick = onUploadHeld) { Text(stringResource(R.string.upload_them)) }
                 }
             }

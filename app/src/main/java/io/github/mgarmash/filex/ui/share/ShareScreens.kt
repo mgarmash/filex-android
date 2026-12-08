@@ -1,11 +1,11 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package io.github.mgarmash.filex.ui.share
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,13 +14,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -57,7 +59,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -197,11 +204,21 @@ fun SharesContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
+        val showExpiredState = stringResource(if (state.showExpired) R.string.switch_state_on else R.string.switch_state_off)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .semantics(mergeDescendants = true) {
+                    stateDescription = showExpiredState
+                }
+                .toggleable(
+                    value = state.showExpired,
+                    role = Role.Switch,
+                    onValueChange = onShowExpiredChange,
+                )
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("show-expired-switch"),
         ) {
             Text(
                 text = stringResource(R.string.share_show_expired),
@@ -210,8 +227,8 @@ fun SharesContent(
             )
             Switch(
                 checked = state.showExpired,
-                onCheckedChange = onShowExpiredChange,
-                modifier = Modifier.testTag("show-expired-switch"),
+                onCheckedChange = null,
+                modifier = Modifier.clearAndSetSemantics {},
             )
         }
         state.refreshError?.let {
@@ -320,8 +337,9 @@ private fun ShareRow(
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text = stringResource(
-                    R.string.share_downloads_format,
+                text = pluralStringResource(
+                    R.plurals.share_downloads_format,
+                    share.downloadCount,
                     share.downloadCount,
                     share.maxDownloads?.toString() ?: stringResource(R.string.share_unlimited),
                 ),
@@ -345,8 +363,9 @@ private fun ShareRow(
                     )
                 }
             }
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
@@ -380,11 +399,29 @@ private fun ShareStateBadge(state: ShareCacheState) {
         ShareCacheState.REVOKED -> stringResource(R.string.share_state_revoked)
         ShareCacheState.UNKNOWN -> stringResource(R.string.unknown)
     }
-    AssistChip(
-        onClick = {},
-        enabled = false,
-        label = { Text(label) },
-    )
+    val tint = when (state) {
+        ShareCacheState.ACTIVE -> MaterialTheme.colorScheme.primary
+        ShareCacheState.EXPIRED,
+        ShareCacheState.EXHAUSTED,
+        ShareCacheState.REVOKED,
+        -> MaterialTheme.colorScheme.error
+        ShareCacheState.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = tint,
+        border = BorderStroke(1.dp, tint),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.semantics {
+            stateDescription = label
+        },
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
 }
 
 @Composable
@@ -461,7 +498,7 @@ fun ShareLinkCreateDialog(
                     }
                     capDays?.let {
                         Text(
-                            text = stringResource(R.string.share_max_days_format, it),
+                            text = pluralStringResource(R.plurals.share_max_days_format, it, it),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -489,17 +526,26 @@ fun ShareLinkCreateDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+                val protectState = stringResource(if (protectWithPin) R.string.switch_state_on else R.string.switch_state_off)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = !busy) { protectWithPin = !protectWithPin }
+                        .semantics(mergeDescendants = true) {
+                            stateDescription = protectState
+                        }
+                        .toggleable(
+                            value = protectWithPin,
+                            enabled = !busy,
+                            role = Role.Checkbox,
+                        ) { protectWithPin = it }
                         .testTag("share-pin-toggle"),
                 ) {
                     Checkbox(
                         checked = protectWithPin,
-                        onCheckedChange = { protectWithPin = it },
+                        onCheckedChange = null,
                         enabled = !busy,
+                        modifier = Modifier.clearAndSetSemantics {},
                     )
                     Text(stringResource(R.string.share_protect_with_pin))
                 }
@@ -568,10 +614,21 @@ private fun ExpiryChoiceRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
             .testTag(testTag),
     ) {
-        RadioButton(selected = selected, onClick = onClick, enabled = enabled)
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            enabled = enabled,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
         Text(label)
     }
 }
@@ -632,7 +689,11 @@ fun CreatedShareSheet(
     val uriHandler = LocalUriHandler.current
     var includePin by remember { mutableStateOf(false) }
     val pin = share.passwordPin?.takeUnless { it.isEmpty() }
-    val shareText = shareTextWithPin(share.url, pin, includePin)
+    val shareText = if (pin != null && includePin) {
+        stringResource(R.string.share_text_with_pin_format, share.url, pin)
+    } else {
+        share.url
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -688,22 +749,31 @@ fun CreatedShareSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                val includeState = stringResource(if (includePin) R.string.switch_state_on else R.string.switch_state_off)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { includePin = !includePin }
+                        .semantics(mergeDescendants = true) {
+                            stateDescription = includeState
+                        }
+                        .toggleable(
+                            value = includePin,
+                            role = Role.Checkbox,
+                        ) { includePin = it }
                         .testTag("include-pin-toggle"),
                 ) {
                     Checkbox(
                         checked = includePin,
-                        onCheckedChange = { includePin = it },
+                        onCheckedChange = null,
+                        modifier = Modifier.clearAndSetSemantics {},
                     )
                     Text(stringResource(R.string.share_include_pin))
                 }
             }
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 20.dp),
@@ -717,11 +787,9 @@ fun CreatedShareSheet(
                             sensitive = includePin && pin != null,
                         )
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("created-share-copy"),
+                    modifier = Modifier.testTag("created-share-copy"),
                 ) {
-                    Text(stringResource(R.string.copy), maxLines = 1)
+                    Text(stringResource(R.string.copy))
                 }
                 OutlinedButton(
                     onClick = {
@@ -731,19 +799,15 @@ fun CreatedShareSheet(
                             chooserTitle = shareLinkLabel,
                         )
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("created-share-send"),
+                    modifier = Modifier.testTag("created-share-send"),
                 ) {
-                    Text(stringResource(R.string.share), maxLines = 1)
+                    Text(stringResource(R.string.share))
                 }
                 Button(
                     onClick = { uriHandler.openUri(share.url) },
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .testTag("created-share-open"),
+                    modifier = Modifier.testTag("created-share-open"),
                 ) {
-                    Text(stringResource(R.string.open_in_browser), maxLines = 1)
+                    Text(stringResource(R.string.open_in_browser))
                 }
             }
         }
