@@ -340,6 +340,14 @@
     <string name="transfer_speed">%1$s/с</string>
     <string name="open_error">Нет приложения для открытия файла</string>
     <string name="share_error">Нет приложения для отправки файла</string>
+
+    <string name="close">Закрыть</string>
+    <string name="open_failed_title_format">Не удалось открыть %1$s</string>
+    <string name="open_file_missing">Кэшированная копия была удалена до открытия. Вернитесь и откройте файл ещё раз, чтобы скачать новую копию.</string>
+    <string name="open_unknown_type">Этот тип файла не поддерживается: filex не смог определить его тип. Файл всё равно можно отправить или сохранить.</string>
+    <string name="open_no_handler_format">Ни одно установленное приложение не может открыть этот тип файла (%1$s). Можно отправить или сохранить файл.</string>
+    <string name="file_saved">Файл сохранён</string>
+    <string name="file_save_failed">Не удалось сохранить файл</string>
     <string name="transfer_enqueued">Передача добавлена в очередь</string>
     <string name="upload_files">Отправить файлы</string>
 

@@ -275,6 +275,7 @@ private fun SignedInNavHost(
                 composable<Transfers> {
                     TransfersScreen(
                         repository = container.transferRepository,
+                        openFileBus = container.openFileBus,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

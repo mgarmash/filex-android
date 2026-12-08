@@ -125,7 +125,7 @@ import io.github.mgarmash.filex.data.settings.BrowseSortField
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
-import io.github.mgarmash.filex.files.FileTypes
+import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
 import io.github.mgarmash.filex.ui.share.CreatedShareSheet
@@ -224,7 +224,9 @@ fun FolderRoute(
         }
     }
     val saveAsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(saveAsEntry?.mimeType ?: "*/*"),
+        ActivityResultContracts.CreateDocument(
+            saveAsEntry?.let { OpenFileMimeTypes.resolve(it.mimeType, it.path.name).value } ?: "*/*",
+        ),
     ) { uri ->
         val entry = saveAsEntry
         saveAsEntry = null
@@ -1574,7 +1576,7 @@ private fun isInitialLoading(state: BrowseUiState): Boolean =
 
 private fun browseEntryIcon(entry: RemoteEntry): ImageVector {
     if (entry.type == EntryType.DIR) return Icons.Default.Folder
-    return fileTypeIcon(FileTypes.family(entry.path.name, entry.mimeType))
+    return fileTypeIcon(OpenFileMimeTypes.family(entry.path.name, entry.mimeType))
 }
 
 private fun formatDetailTime(timestamp: Long): String {

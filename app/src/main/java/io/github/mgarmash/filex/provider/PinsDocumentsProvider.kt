@@ -12,7 +12,7 @@ import android.provider.DocumentsProvider
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
-import io.github.mgarmash.filex.files.FileTypes
+import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.model.RemotePath
 import java.io.File
 import java.io.FileNotFoundException
@@ -387,7 +387,7 @@ open class PinsDocumentsProvider : DocumentsProvider() {
 
     private fun mimeType(displayName: String, directory: Boolean): String {
         if (directory) return DocumentsContract.Document.MIME_TYPE_DIR
-        return FileTypes.resolveMimeType(displayName, null)
+        return OpenFileMimeTypes.resolve(null, displayName).value
     }
 
     private fun MatrixCursor.addDocumentRow(

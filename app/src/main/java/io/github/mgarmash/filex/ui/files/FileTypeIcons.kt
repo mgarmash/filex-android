@@ -13,7 +13,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.ui.graphics.vector.ImageVector
-import io.github.mgarmash.filex.files.FileTypeFamily
+import io.github.mgarmash.filex.open.FileTypeFamily
 
 fun fileTypeIcon(family: FileTypeFamily): ImageVector = when (family) {
     FileTypeFamily.IMAGE -> Icons.Default.Image

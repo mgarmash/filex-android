@@ -67,7 +67,7 @@ import io.github.mgarmash.filex.data.repo.UnpinResult
 import io.github.mgarmash.filex.data.db.SyncIssueRow
 import io.github.mgarmash.filex.sync.RunResult
 import io.github.mgarmash.filex.sync.SyncIssueKind
-import io.github.mgarmash.filex.files.FileTypes
+import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.work.SyncPinExecutor
 import io.github.mgarmash.filex.work.SyncPinWorker
@@ -244,7 +244,7 @@ fun PinListRow(item: PinListItem, onClick: () -> Unit, onSync: () -> Unit, onOpe
                 if (pin.kind == PinKind.DIR) {
                     Icons.Default.Folder
                 } else {
-                    fileTypeIcon(FileTypes.family(pin.remotePath.substringAfterLast('/'), null))
+                    fileTypeIcon(OpenFileMimeTypes.family(pin.remotePath.substringAfterLast('/'), null))
                 },
                 contentDescription = null,
             )
