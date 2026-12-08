@@ -47,6 +47,7 @@ data class UnifiedPushRegistration(
     val deviceId: Long? = null,
     val registeredAt: Long? = null,
     val reauthRequired: Boolean = false,
+    val upInstance: String? = null,
 )
 
 data class ServerInfoSnapshot(
@@ -58,6 +59,7 @@ data class LegacyWorkMigrationJournal(
     val pinIds: Set<Long> = emptySet(),
     val transferIds: Set<Long> = emptySet(),
     val completed: Boolean = false,
+    val notificationsCompleted: Boolean = false,
 )
 
 val DEFAULT_NOTIFICATION_CATEGORIES: Set<NotificationCategory> = setOf(

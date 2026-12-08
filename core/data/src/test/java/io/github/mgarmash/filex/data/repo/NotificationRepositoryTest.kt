@@ -228,6 +228,26 @@ class NotificationRepositoryTest {
         assertEquals(1, repository.unreadCount(otherAccount).first())
     }
 
+    @Test
+    fun duplicateBellIdMarkReadIsIsolatedByAccount() = runTest {
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        database.accountDao().upsert(testAccountRow(otherAccount, server.url("/").toString()))
+        newRepository(backgroundScope)
+        server.enqueue(json(page(notification(id = 42, event = "drop.received", read = false), total = 1)))
+        repository.refreshBell(LEGACY_ACCOUNT_ID)
+        server.enqueue(json(page(notification(id = 42, event = "drop.received", read = false), total = 1)))
+        repository.refreshBell(otherAccount)
+        server.takeRequest()
+        server.takeRequest()
+        server.enqueue(json("{}"))
+
+        repository.markRead(LEGACY_ACCOUNT_ID, 42L)
+
+        assertTrue(repository.observeBell(LEGACY_ACCOUNT_ID).first().items.single { it.id == 42L }.readAt != null)
+        assertTrue(repository.observeBell(otherAccount).first().items.single { it.id == 42L }.readAt == null)
+        assertEquals("/api/notifications/42/read", server.takeRequest().path)
+    }
+
     private fun newRepository(scope: CoroutineScope) {
         val file = File(temporaryFolder.root, "settings-${System.nanoTime()}.preferences_pb")
         settingsStore = SettingsStore(testDataStore(file, scope))
