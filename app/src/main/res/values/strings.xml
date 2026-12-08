@@ -2,4 +2,58 @@
 <resources>
     <string name="app_name">filex</string>
     <string name="version_format">Version %1$s</string>
+
+    <string name="continue_button">Continue</string>
+    <string name="onboarding_server_title">Connect to your server</string>
+    <string name="onboarding_server_body">Enter the address of your filex server.</string>
+    <string name="server_url_label">Server URL</string>
+    <string name="server_url_placeholder">https://files.example.com</string>
+    <string name="server_error_invalid_url">Enter a valid server URL.</string>
+    <string name="server_error_unreachable">Cannot reach %1$s.</string>
+    <string name="server_error_tls">Certificate not trusted: %1$s</string>
+    <string name="unknown_certificate_issuer">unknown issuer</string>
+    <string name="server_error_not_filex">This server does not look like filex.</string>
+    <string name="certificate_help_link">How to trust a private CA</string>
+    <string name="old_server_warning">This filex release is older than v0.62.0. It may work, but filex v0.62.1 is the tested version.</string>
+    <string name="server_version_format">Server: filex %1$s</string>
+
+    <string name="sign_in_title">Sign in</string>
+    <string name="reauth_title">Sign in again</string>
+    <string name="sign_in_with_browser">Sign in with browser</string>
+    <string name="use_api_token">Use an API token</string>
+    <string name="api_token_label">API token</string>
+    <string name="show_token">Show token</string>
+    <string name="hide_token">Hide token</string>
+    <string name="validate_token">Validate token</string>
+    <string name="change_server">Change server</string>
+    <string name="waiting_for_browser_title">Finish sign-in in the browser</string>
+    <string name="waiting_for_browser_body">The browser may return here automatically. If it shows a code instead, enter the code below.</string>
+    <string name="manual_code_label">Sign-in code</string>
+    <string name="enter_code">Enter code</string>
+    <string name="cancel_sign_in">Cancel sign-in</string>
+    <string name="token_rejected">Token rejected.</string>
+    <string name="different_user_reauth_refused">This is a different account. Sign out first.</string>
+    <string name="sign_in_link_expired">Sign-in link expired.</string>
+    <string name="sign_in_failed">Sign-in failed. Try again.</string>
+
+    <string name="nav_files">Files</string>
+    <string name="nav_offline">Offline</string>
+    <string name="nav_transfers">Transfers</string>
+    <string name="nav_more">More</string>
+    <string name="coming_soon">Coming soon</string>
+    <string name="files_empty_title">No files yet</string>
+    <string name="files_empty_body">Browsing arrives in the next milestone.</string>
+    <string name="reauth_banner">Signed out by the server — sign in again</string>
+    <string name="sign_in_again">Sign in again</string>
+
+    <string name="account_title">Account</string>
+    <string name="account_email_format">Signed in as %1$s</string>
+    <string name="account_server_format">Server: %1$s</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_confirm_title">Sign out?</string>
+    <string name="sign_out_confirm_body">This deletes offline copies, the transfer queue and settings from this device. The server token remains valid until you revoke it in the web UI.</string>
+    <string name="open_web_ui">Open web UI</string>
+    <string name="confirm_sign_out">Sign out</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
 </resources>

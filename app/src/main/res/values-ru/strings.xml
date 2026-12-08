@@ -2,4 +2,58 @@
 <resources>
     <string name="app_name">filex</string>
     <string name="version_format">Версия %1$s</string>
+
+    <string name="continue_button">Продолжить</string>
+    <string name="onboarding_server_title">Подключение к серверу</string>
+    <string name="onboarding_server_body">Введите адрес вашего сервера filex.</string>
+    <string name="server_url_label">URL сервера</string>
+    <string name="server_url_placeholder">https://files.example.com</string>
+    <string name="server_error_invalid_url">Введите корректный URL сервера.</string>
+    <string name="server_error_unreachable">Не удаётся подключиться к %1$s.</string>
+    <string name="server_error_tls">Сертификат не доверен: %1$s</string>
+    <string name="unknown_certificate_issuer">неизвестный издатель</string>
+    <string name="server_error_not_filex">Этот сервер не похож на filex.</string>
+    <string name="certificate_help_link">Как доверять частному CA</string>
+    <string name="old_server_warning">Версия filex старше v0.62.0. Она может работать, но протестирована версия filex v0.62.1.</string>
+    <string name="server_version_format">Сервер: filex %1$s</string>
+
+    <string name="sign_in_title">Вход</string>
+    <string name="reauth_title">Войдите снова</string>
+    <string name="sign_in_with_browser">Войти через браузер</string>
+    <string name="use_api_token">Использовать API-токен</string>
+    <string name="api_token_label">API-токен</string>
+    <string name="show_token">Показать токен</string>
+    <string name="hide_token">Скрыть токен</string>
+    <string name="validate_token">Проверить токен</string>
+    <string name="change_server">Изменить сервер</string>
+    <string name="waiting_for_browser_title">Завершите вход в браузере</string>
+    <string name="waiting_for_browser_body">Браузер может вернуться сюда автоматически. Если вместо этого он показывает код, введите его ниже.</string>
+    <string name="manual_code_label">Код входа</string>
+    <string name="enter_code">Ввести код</string>
+    <string name="cancel_sign_in">Отменить вход</string>
+    <string name="token_rejected">Токен отклонён.</string>
+    <string name="different_user_reauth_refused">Это другая учётная запись. Сначала выйдите.</string>
+    <string name="sign_in_link_expired">Срок ссылки для входа истёк.</string>
+    <string name="sign_in_failed">Не удалось войти. Попробуйте ещё раз.</string>
+
+    <string name="nav_files">Файлы</string>
+    <string name="nav_offline">Офлайн</string>
+    <string name="nav_transfers">Передачи</string>
+    <string name="nav_more">Ещё</string>
+    <string name="coming_soon">Скоро</string>
+    <string name="files_empty_title">Пока нет файлов</string>
+    <string name="files_empty_body">Просмотр появится в следующем этапе.</string>
+    <string name="reauth_banner">Сервер завершил сеанс — войдите снова</string>
+    <string name="sign_in_again">Войти снова</string>
+
+    <string name="account_title">Учётная запись</string>
+    <string name="account_email_format">Вы вошли как %1$s</string>
+    <string name="account_server_format">Сервер: %1$s</string>
+    <string name="sign_out">Выйти</string>
+    <string name="sign_out_confirm_title">Выйти?</string>
+    <string name="sign_out_confirm_body">На этом устройстве будут удалены офлайн-копии, очередь передач и настройки. Серверный токен останется действительным, пока вы не отзовёте его в веб-интерфейсе.</string>
+    <string name="open_web_ui">Открыть веб-интерфейс</string>
+    <string name="confirm_sign_out">Выйти</string>
+    <string name="cancel">Отмена</string>
+    <string name="back">Назад</string>
 </resources>

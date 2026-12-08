@@ -238,8 +238,8 @@ ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
   `filex://auth`. `ShareTargetActivity` for inbound `ACTION_SEND`/`SEND_MULTIPLE`.
 - Navigation (type-safe routes): `Onboarding`, `Storages`, `Folder(path: String)`,
   `Offline`, `PinDetail(id)`, `Transfers`, `Shares`, `Notifications`,
-  `Settings`, `Diagnostics`, `Licenses`. Bottom bar: Files · Offline ·
-  Transfers · More.
+  `Settings`, `Diagnostics`, `Licenses`, `More`, `Account`. Bottom bar:
+  Files · Offline · Transfers · More.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`.
 - Workers (`.work`): `SyncAllWorker` (periodic), `SyncPinWorker` (unique

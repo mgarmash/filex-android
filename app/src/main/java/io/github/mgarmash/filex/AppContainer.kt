@@ -1,0 +1,89 @@
+package io.github.mgarmash.filex
+
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import androidx.work.WorkManager
+import io.github.mgarmash.filex.api.FilexClient
+import io.github.mgarmash.filex.data.Wipe
+import io.github.mgarmash.filex.data.db.FilexDatabase
+import io.github.mgarmash.filex.data.repo.AccountRepository
+import io.github.mgarmash.filex.data.repo.FilexApiFactory
+import io.github.mgarmash.filex.data.secure.TokenStore
+import io.github.mgarmash.filex.data.settings.SettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Response
+
+class AppContainer(private val context: Context) {
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val unauthorizedInterceptor = UnauthorizedInterceptor()
+
+    val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor(unauthorizedInterceptor)
+        .build()
+
+    val settingsStore = SettingsStore(context)
+    val tokenStore = TokenStore(context)
+    val database: FilexDatabase
+        get() = FilexDatabase.get(context)
+    val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
+
+    private val storedTokenProvider: () -> String? = {
+        runBlocking { tokenStore.read() }
+    }
+
+    val filexClientFactory: FilexApiFactory = { baseUrl, tokenProvider ->
+        newFilexClient(baseUrl, tokenProvider)
+    }
+
+    fun filexClient(baseUrl: String): FilexClient = newFilexClient(baseUrl, storedTokenProvider)
+
+    private fun newFilexClient(baseUrl: String, tokenProvider: () -> String?): FilexClient = FilexClient(
+        FilexClient.Config(
+            baseUrl = baseUrl,
+            tokenProvider = tokenProvider,
+            userAgent = "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
+            okHttp = okHttpClient,
+            debugLogging = BuildConfig.DEBUG,
+            logger = { message -> Log.d("FilexClient", message) },
+        ),
+    )
+
+    val accountRepository = AccountRepository(
+        settingsStore = settingsStore,
+        tokenStore = tokenStore,
+        apiFactory = filexClientFactory,
+        tokenProvider = storedTokenProvider,
+        cancelWork = {
+            withContext(Dispatchers.IO) {
+                workManager.cancelAllWork().result.get()
+            }
+        },
+        wipeLocalData = { Wipe.wipeAll(context) },
+        scope = applicationScope,
+    )
+
+    init {
+        unauthorizedInterceptor.listener = { accountRepository.onUnauthorizedResponse() }
+    }
+}
+
+private class UnauthorizedInterceptor : Interceptor {
+    @Volatile
+    var listener: (() -> Unit)? = null
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val response = chain.proceed(chain.request())
+        if (response.code == 401) {
+            listener?.invoke()
+        }
+        return response
+    }
+}
