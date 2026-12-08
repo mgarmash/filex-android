@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -49,6 +50,7 @@ class AccountRepositoryTest {
     private lateinit var server: MockWebServer
     private val validTokens = mutableSetOf("good-token", "browser-token", "new-token")
     private var meUserId = 7L
+    private val tokenUserIds = mutableMapOf<String, Long>()
     private var lastExchangeBody: String? = null
 
     @Before
@@ -56,6 +58,7 @@ class AccountRepositoryTest {
         validTokens.clear()
         validTokens += setOf("good-token", "browser-token", "new-token")
         meUserId = 7L
+        tokenUserIds.clear()
         lastExchangeBody = null
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
@@ -73,7 +76,7 @@ class AccountRepositoryTest {
                         null -> unauthorized()
                         else -> json(
                             200,
-                            """{"user":{"id":$meUserId,"email":"user@example.com","username":"user","locale":"en"}}""",
+                            """{"user":{"id":${tokenUserIds[token] ?: meUserId},"email":"user@example.com","username":"user","locale":"en"}}""",
                         )
                     }
                     "/api/auth/desktop/exchange" -> {
@@ -176,7 +179,7 @@ class AccountRepositoryTest {
 
         assertEquals(AuthResult.StateMismatch, result)
         assertEquals(pending, settings.pendingAuth.first())
-        assertEquals(AuthState.SignedOut, repository.authState.value)
+        assertEquals(AuthState.SignedOut, awaitAuthState<AuthState.SignedOut>(repository))
         assertTrue(repository.observeAccounts().first().isEmpty())
     }
 
@@ -194,7 +197,7 @@ class AccountRepositoryTest {
 
         assertEquals(AuthResult.AttemptExpired, result)
         assertNull(settings.pendingAuth.first())
-        assertEquals(AuthState.SignedOut, repository.authState.value)
+        assertEquals(AuthState.SignedOut, awaitAuthState<AuthState.SignedOut>(repository))
         assertTrue(repository.observeAccounts().first().isEmpty())
     }
 
@@ -205,14 +208,42 @@ class AccountRepositoryTest {
         advanceUntilIdle()
         assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
         advanceUntilIdle()
-        val signedIn = repository.authState.value as AuthState.SignedIn
+        val signedIn = awaitAuthState<AuthState.SignedIn>(repository)
         val account = signedIn.account
         val accountId = signedIn.accountId
 
         validTokens.remove("good-token")
         repository.refreshAccount(accountId)
+        advanceUntilIdle()
 
-        assertEquals(AuthState.Reauthenticate(accountId, account), repository.authState.value)
+        assertEquals(AuthState.Reauthenticate(accountId, account), awaitAuthState<AuthState.Reauthenticate>(repository))
+    }
+
+    @Test
+    fun a401OnOneAccountDoesNotMarkAnotherAccountForReauthentication() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+        tokenUserIds["good-token"] = 7L
+        tokenUserIds["new-token"] = 8L
+
+        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+        advanceUntilIdle()
+        val firstAccount = repository.observeAccounts().first().single { it.userId == 7L }
+        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "new-token"))
+        advanceUntilIdle()
+        val secondAccount = repository.observeAccounts().first().single { it.userId == 8L }
+
+        validTokens.remove("good-token")
+        repository.refreshAccount(firstAccount.id)
+        advanceUntilIdle()
+
+        assertTrue(repository.observeAuthState(firstAccount.id).first() is AuthState.Reauthenticate)
+        val secondState = repository.observeAuthState(secondAccount.id).first()
+        assertTrue(secondState is AuthState.SignedIn)
+        assertEquals(secondAccount.id, (secondState as AuthState.SignedIn).accountId)
+        assertEquals("new-token", tokens.read(secondAccount.id))
+        assertEquals(AuthState.SignedIn::class, repository.authState.first()::class)
     }
 
     @Test
@@ -223,50 +254,47 @@ class AccountRepositoryTest {
         assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
         advanceUntilIdle()
         validTokens.remove("good-token")
-        repository.refreshServerInfo((repository.authState.value as AuthState.Reauthenticate).accountId)
-        assertTrue(repository.authState.value is AuthState.Reauthenticate)
+        val signedIn = awaitAuthState<AuthState.SignedIn>(repository)
+        repository.refreshServerInfo(signedIn.accountId)
+        assertTrue(awaitAuthState<AuthState.Reauthenticate>(repository).accountId == signedIn.accountId)
 
         meUserId = 8L
-        val result = repository.signInWithToken(server.url("/").toString(), "new-token", (repository.authState.value as AuthState.Reauthenticate).accountId)
+        val result = repository.signInWithToken(server.url("/").toString(), "new-token", signedIn.accountId)
 
         assertEquals(AuthResult.DifferentUser, result)
-        assertEquals("good-token", tokens.read((repository.authState.value as AuthState.Reauthenticate).accountId))
-        assertTrue(repository.authState.value is AuthState.Reauthenticate)
+        assertEquals("good-token", tokens.read(signedIn.accountId))
+        assertTrue(awaitAuthState<AuthState.Reauthenticate>(repository).accountId == signedIn.accountId)
     }
 
     @Test
-    fun signOutCancelsWorkAndWipesDatabaseTokenAndSettings() = runTest {
-        val context = RuntimeEnvironment.getApplication()
-        val database = FilexDatabase.get(context)
-        database.accountDao().upsert(io.github.mgarmash.filex.data.db.AccountRow(
-            io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, "", 0, "", "", null, null, null, null, 0, 0,
-        ))
-        database.pinDao().insert(PinRow(accountId = LEGACY_ACCOUNT_ID, remotePath = "Files://", kind = PinKind.DIR, createdAt = 1L))
-        val databaseFile = context.getDatabasePath(FilexDatabase.NAME)
+    fun signOutCancelsWorkAndWipesAccountTokenDataAndSettings() = runTest {
+        val database = newTestDatabase(RuntimeEnvironment.getApplication())
         val (settings, tokens) = newStores(backgroundScope)
-        var cancelled = false
+        var cancelledAccount: io.github.mgarmash.filex.model.AccountId? = null
         val repository = newRepository(
             backgroundScope,
             settings,
             tokens,
-            cancelWork = { cancelled = true },
-            wipeLocalData = {
-                FilexDatabase.closeInstance()
-                context.deleteDatabase(FilexDatabase.NAME)
-            },
+            cancelWork = { cancelledAccount = it },
+            wipeLocalData = { database.accountDao().delete(it) },
+            database = database,
         )
         advanceUntilIdle()
         assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+        advanceUntilIdle()
+        val signedIn = awaitAuthState<AuthState.SignedIn>(repository)
+        database.pinDao().insert(PinRow(accountId = signedIn.accountId, remotePath = "Files://", kind = PinKind.DIR, createdAt = 1L))
 
-        val signedIn = repository.authState.value as AuthState.SignedIn
         repository.signOut(signedIn.accountId)
+        advanceUntilIdle()
 
-        assertTrue(cancelled)
-        assertEquals(AuthState.SignedOut, repository.authState.value)
+        assertEquals(signedIn.accountId, cancelledAccount)
+        assertNull(tokens.read(signedIn.accountId))
+        assertNull(settings.activeAccountId.first())
+        assertEquals(AuthState.SignedOut, awaitAuthState<AuthState.SignedOut>(repository))
         assertTrue(repository.observeAccounts().first().isEmpty())
-        assertFalse(databaseFile.exists())
-        val recreated = FilexDatabase.get(context)
-        assertTrue(recreated.pinDao().observeAll().first().isEmpty())
+        assertTrue(database.pinDao().observeAll().first().isEmpty())
+        database.close()
     }
 
     private fun newStores(scope: CoroutineScope): Pair<SettingsStore, TokenStore> {
@@ -286,8 +314,8 @@ class AccountRepositoryTest {
         cancelWork: suspend (io.github.mgarmash.filex.model.AccountId) -> Unit = {},
         wipeLocalData: suspend (io.github.mgarmash.filex.model.AccountId) -> Unit = {},
         nowMillis: () -> Long = System::currentTimeMillis,
+        database: FilexDatabase = newTestDatabase(RuntimeEnvironment.getApplication()),
     ): AccountRepository {
-        val database = newTestDatabase(RuntimeEnvironment.getApplication())
         return AccountRepository(
         settingsStore = settings,
         tokenStore = tokens,
@@ -308,6 +336,11 @@ class AccountRepositoryTest {
         scope = scope,
     )
     }
+
+    private suspend inline fun <reified T : AuthState> awaitAuthState(repository: AccountRepository): T =
+        withTimeout(3_000) {
+            repository.authState.first { it is T } as T
+        }
 
     private fun testDataStore(file: File, scope: CoroutineScope): DataStore<Preferences> =
         PreferenceDataStoreFactory.create(

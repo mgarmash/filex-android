@@ -56,7 +56,7 @@ class SyncRunner(
             val engine = SyncEngine(
                 remote = remoteOverride ?: ApiRemoteFs(api, uploader, bookmarks),
                 local = JvmLocalFs(localRoot(filesDir, pin.accountId, remotePath, isFile)),
-                store = RoomSyncStateStore(database),
+                store = RoomSyncStateStore(database, accountId),
                 clock = clock,
                 zone = zone,
                 transfers = settings.transfers.first().coerceIn(1, MAX_TRANSFERS),

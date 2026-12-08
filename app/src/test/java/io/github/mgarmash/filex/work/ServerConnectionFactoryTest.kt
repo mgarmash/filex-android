@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -42,7 +43,7 @@ class ServerConnectionFactoryTest {
         val context = RuntimeEnvironment.getApplication()
         val db = testDb(context)
         val other = AccountId("22222222-2222-4222-8222-222222222222")
-        db.accountDao().upsert(accountRow(other, server.url("/").toString()))
+        db.accountDao().upsert(accountRow(other, server.url("/").toString(), userId = 2L))
         db.accountDao().upsert(accountRow(LEGACY_ACCOUNT_ID, server.url("/").toString()))
         val settings = SettingsStore(context)
         val tokens = tokenStore(context)
@@ -57,6 +58,13 @@ class ServerConnectionFactoryTest {
         assertSame(first, same)
         assertNotSame(first, second)
         assertTrue(first.api != second.api)
+
+        server.enqueue(healthResponse())
+        server.enqueue(healthResponse())
+        check(first.api.health())
+        check(second.api.health())
+        assertEquals("Bearer token-a", server.takeRequest().getHeader("Authorization"))
+        assertEquals("Bearer token-b", server.takeRequest().getHeader("Authorization"))
         db.close()
     }
 
@@ -117,10 +125,10 @@ class ServerConnectionFactoryTest {
     private fun testDb(context: android.content.Context): FilexDatabase =
         Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java).allowMainThreadQueries().build()
 
-    private fun accountRow(accountId: AccountId, url: String) = io.github.mgarmash.filex.data.db.AccountRow(
+    private fun accountRow(accountId: AccountId, url: String, userId: Long = 1L) = io.github.mgarmash.filex.data.db.AccountRow(
         id = accountId,
         serverUrl = url,
-        userId = 1,
+        userId = userId,
         email = "a@example.com",
         username = "a",
         locale = null,

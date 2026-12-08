@@ -15,9 +15,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,13 +53,16 @@ class NotificationRepository(
     private val pollMutex = Mutex()
     private val bellMutex = Mutex()
 
-    private val _bellState = MutableStateFlow(BellState())
-    val bellState: StateFlow<BellState> = _bellState.asStateFlow()
+    private val bellStates = MutableStateFlow<Map<AccountId, BellState>>(emptyMap())
+    private val unreadCounts = MutableStateFlow<Map<AccountId, Int>>(emptyMap())
 
-    private val _unreadCount = MutableStateFlow<Int?>(null)
-    val unreadCount: StateFlow<Int?> = _unreadCount.asStateFlow()
+    fun observeBell(accountId: AccountId) = bellStates
+        .map { states -> states[accountId] ?: BellState() }
+        .distinctUntilChanged()
 
-    fun observeBell(): StateFlow<BellState> = bellState
+    fun unreadCount(accountId: AccountId) = unreadCounts
+        .map { counts -> counts[accountId] }
+        .distinctUntilChanged()
 
     suspend fun setSignInBaseline(accountId: AccountId, api: FilexApi) = withContext(workDispatcher) {
         pollMutex.withLock {
@@ -100,37 +103,40 @@ class NotificationRepository(
                 shownDao.insertIfAbsent(ShownNotificationRow(accountId = accountId, id = item.row.id, shownAt = now))
             }
             shownDao.pruneOlderThan(accountId, now - SHOWN_NOTIFICATION_RETENTION_MS)
-            _unreadCount.value = page.total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            setUnreadCount(accountId, page.total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             toShow
         }
     }
 
     suspend fun refreshBell(accountId: AccountId) {
         bellMutex.withLock {
-            _bellState.update { it.copy(refreshing = true, error = false) }
+            updateBell(accountId) { it.copy(refreshing = true, error = false) }
             try {
                 val api = apiProvider(accountId) ?: throw IOException("not signed in")
                 val page = api.notifications(unreadOnly = false, limit = BELL_PAGE_SIZE, offset = 0)
-                _bellState.value = BellState(
-                    items = page.items.distinctBy { it.id },
-                    total = page.total,
-                    refreshing = false,
-                    loadingMore = false,
-                    error = false,
+                setBell(
+                    accountId,
+                    BellState(
+                        items = page.items.distinctBy { it.id },
+                        total = page.total,
+                        refreshing = false,
+                        loadingMore = false,
+                        error = false,
+                    ),
                 )
             } catch (error: CancellationException) {
                 throw error
             } catch (error: IOException) {
-                _bellState.update { it.copy(refreshing = false, error = true) }
+                updateBell(accountId) { it.copy(refreshing = false, error = true) }
             }
         }
     }
 
     suspend fun loadMoreBell(accountId: AccountId) {
         bellMutex.withLock {
-            val current = _bellState.value
+            val current = bellStates.value[accountId] ?: BellState()
             if (!current.canLoadMore) return
-            _bellState.update { it.copy(loadingMore = true, error = false) }
+            updateBell(accountId) { it.copy(loadingMore = true, error = false) }
             try {
                 val api = apiProvider(accountId) ?: throw IOException("not signed in")
                 val page = api.notifications(
@@ -139,17 +145,20 @@ class NotificationRepository(
                     offset = current.items.size,
                 )
                 val merged = (current.items + page.items).distinctBy { it.id }
-                _bellState.value = current.copy(
-                    items = merged,
-                    total = maxOf(current.total, page.total),
-                    refreshing = false,
-                    loadingMore = false,
-                    error = false,
+                setBell(
+                    accountId,
+                    current.copy(
+                        items = merged,
+                        total = maxOf(current.total, page.total),
+                        refreshing = false,
+                        loadingMore = false,
+                        error = false,
+                    ),
                 )
             } catch (error: CancellationException) {
                 throw error
             } catch (error: IOException) {
-                _bellState.update { it.copy(loadingMore = false, error = true) }
+                updateBell(accountId) { it.copy(loadingMore = false, error = true) }
             }
         }
     }
@@ -159,7 +168,7 @@ class NotificationRepository(
         api.markRead(id)
         val readAt = Instant.now()
         var wasUnread = false
-        _bellState.update { state ->
+        updateBell(accountId) { state ->
             state.copy(
                 items = state.items.map { item ->
                     if (item.id == id) {
@@ -172,7 +181,9 @@ class NotificationRepository(
             )
         }
         if (wasUnread) {
-            _unreadCount.update { count -> count?.let { maxOf(0, it - 1) } }
+            unreadCounts.update { counts ->
+                counts[accountId]?.let { counts + (accountId to maxOf(0, it - 1)) } ?: counts
+            }
         }
     }
 
@@ -180,22 +191,36 @@ class NotificationRepository(
         val api = apiProvider(accountId) ?: return@withContext
         api.markAllRead()
         val readAt = Instant.now()
-        _bellState.update { state ->
+        updateBell(accountId) { state ->
             state.copy(items = state.items.map { it.copy(readAt = it.readAt ?: readAt) })
         }
-        _unreadCount.value = 0
+        setUnreadCount(accountId, 0)
     }
 
     suspend fun refreshUnreadCount(accountId: AccountId): Boolean {
         return try {
             val api = apiProvider(accountId) ?: return false
-            _unreadCount.value = api.unreadCount()
+            setUnreadCount(accountId, api.unreadCount())
             true
         } catch (error: CancellationException) {
             throw error
         } catch (error: IOException) {
             false
         }
+    }
+
+    private fun setBell(accountId: AccountId, state: BellState) {
+        bellStates.update { states -> states + (accountId to state) }
+    }
+
+    private fun updateBell(accountId: AccountId, transform: (BellState) -> BellState) {
+        bellStates.update { states ->
+            states + (accountId to transform(states[accountId] ?: BellState()))
+        }
+    }
+
+    private fun setUnreadCount(accountId: AccountId, count: Int) {
+        unreadCounts.update { counts -> counts + (accountId to count) }
     }
 
     private suspend fun saveBaselineLocked(accountId: AccountId, api: FilexApi) {

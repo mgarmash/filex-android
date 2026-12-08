@@ -171,19 +171,40 @@ class NotificationRepositoryTest {
         newRepository(backgroundScope)
         server.enqueue(json(page(notification(id = 3, event = "drop.received", read = false), total = 2)))
         repository.refreshBell(LEGACY_ACCOUNT_ID)
-        assertEquals(1, repository.observeBell().value.items.size)
-        assertTrue(repository.observeBell().value.canLoadMore)
+        assertEquals(1, repository.observeBell(LEGACY_ACCOUNT_ID).first().items.size)
+        assertTrue(repository.observeBell(LEGACY_ACCOUNT_ID).first().canLoadMore)
         assertEquals("/api/notifications?unread=false&limit=50&offset=0", server.takeRequest().path)
 
         server.enqueue(json(page(notification(id = 2, event = "comment.added", read = true), total = 2)))
         repository.loadMoreBell(LEGACY_ACCOUNT_ID)
-        assertEquals(listOf(3L, 2L), repository.observeBell().value.items.map { it.id })
+        assertEquals(listOf(3L, 2L), repository.observeBell(LEGACY_ACCOUNT_ID).first().items.map { it.id })
         assertEquals("/api/notifications?unread=false&limit=50&offset=1", server.takeRequest().path)
 
         server.enqueue(json("{}"))
         repository.markAllRead(LEGACY_ACCOUNT_ID)
-        assertFalse(repository.observeBell().value.items.any { it.readAt == null })
-        assertEquals(0, repository.unreadCount.first())
+        assertFalse(repository.observeBell(LEGACY_ACCOUNT_ID).first().items.any { it.readAt == null })
+        assertEquals(0, repository.unreadCount(LEGACY_ACCOUNT_ID).first())
+    }
+
+    @Test
+    fun bellAndUnreadStateAreIsolatedByAccount() = runTest {
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        newRepository(backgroundScope)
+        server.enqueue(json(page(notification(id = 3, event = "drop.received"), total = 1)))
+        repository.refreshBell(LEGACY_ACCOUNT_ID)
+        server.enqueue(json(page(notification(id = 8, event = "comment.added"), total = 1)))
+        repository.refreshBell(otherAccount)
+
+        assertEquals(listOf(3L), repository.observeBell(LEGACY_ACCOUNT_ID).first().items.map { it.id })
+        assertEquals(listOf(8L), repository.observeBell(otherAccount).first().items.map { it.id })
+
+        server.enqueue(json("""{"count":4}"""))
+        assertTrue(repository.refreshUnreadCount(LEGACY_ACCOUNT_ID))
+        server.enqueue(json("""{"count":1}"""))
+        assertTrue(repository.refreshUnreadCount(otherAccount))
+
+        assertEquals(4, repository.unreadCount(LEGACY_ACCOUNT_ID).first())
+        assertEquals(1, repository.unreadCount(otherAccount).first())
     }
 
     private fun newRepository(scope: CoroutineScope) {

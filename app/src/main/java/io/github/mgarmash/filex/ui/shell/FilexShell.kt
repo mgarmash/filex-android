@@ -90,6 +90,7 @@ import io.github.mgarmash.filex.ui.share.SharesRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationSettingsRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationsRoute
 import io.github.mgarmash.filex.ui.transfers.TransfersScreen
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @Composable
@@ -150,7 +151,10 @@ private fun SignedInNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val activeAccountId by container.accountRepository.activeAccountId.collectAsStateWithLifecycle()
-    val unreadCount by container.notificationRepository.unreadCount.collectAsStateWithLifecycle()
+    val unreadCountFlow = remember(container, activeAccountId) {
+        activeAccountId?.let(container.notificationRepository::unreadCount) ?: flowOf(null)
+    }
+    val unreadCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = null)
     val moreServerUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
     val moreServerInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
     val deepLinkRouter = remember(container) {
@@ -201,7 +205,7 @@ private fun SignedInNavHost(
         }
     }
 
-    LaunchedEffect(container.notificationRepository) {
+    LaunchedEffect(container.notificationRepository, activeAccountId) {
         activeAccountId?.let { container.notificationRepository.refreshUnreadCount(it) }
     }
     val onBottomLevel = destination?.hasRoute<Storages>() == true ||

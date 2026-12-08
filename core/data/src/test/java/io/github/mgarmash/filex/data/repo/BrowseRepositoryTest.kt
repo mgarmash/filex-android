@@ -3,6 +3,7 @@ package io.github.mgarmash.filex.data.repo
 import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.newTestDatabase
+import io.github.mgarmash.filex.data.db.testAccountRow
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
@@ -72,6 +73,21 @@ class BrowseRepositoryTest {
         assertEquals(listOf("sub", "new.txt"), after.entries.map { it.path.name })
         assertEquals(20L, after.entries.first { it.path.name == "new.txt" }.size)
         assertEquals(now, after.fetchedAt)
+    }
+
+    @Test
+    fun identicalRemotePathsAreCachedIndependentlyForTwoAccounts() = runTest {
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        database.accountDao().upsert(testAccountRow(otherAccount, server.url("/").toString()))
+        server.enqueue(json(folderListing(fileJson("account-a.txt"))))
+        assertEquals(RefreshResult.Success, repository.refresh(LEGACY_ACCOUNT_ID, "Files://docs"))
+        server.enqueue(json(folderListing(fileJson("account-b.txt"))))
+        assertEquals(RefreshResult.Success, repository.refresh(otherAccount, "Files://docs"))
+
+        val first = repository.observeFolder(LEGACY_ACCOUNT_ID, "Files://docs").first { it.entries.isNotEmpty() }
+        val second = repository.observeFolder(otherAccount, "Files://docs").first { it.entries.isNotEmpty() }
+        assertEquals(listOf("account-a.txt"), first.entries.map { it.path.name })
+        assertEquals(listOf("account-b.txt"), second.entries.map { it.path.name })
     }
 
     @Test

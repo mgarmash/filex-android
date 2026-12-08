@@ -3,6 +3,7 @@ package io.github.mgarmash.filex.data.repo
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.db.newTestDatabase
+import io.github.mgarmash.filex.data.db.testAccountRow
 import io.github.mgarmash.filex.data.syncstore.RoomSyncStateStore
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
@@ -70,7 +71,7 @@ class PinRepositoryTest {
         file.parentFile?.mkdirs()
         file.writeText("one")
         val signature = localSignature(file)
-        RoomSyncStateStore(db).saveBaseline(
+        RoomSyncStateStore(db, LEGACY_ACCOUNT_ID).saveBaseline(
             child.pinId,
             mapOf("one.txt" to BaselineEntry(local = signature, remote = signature, isDir = false)),
         )
@@ -84,6 +85,21 @@ class PinRepositoryTest {
     }
 
     @Test
+    fun identicalRemotePathCanBePinnedIndependentlyByTwoAccounts() = runTest {
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        db.accountDao().upsert(testAccountRow(otherAccount))
+
+        val first = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+        val second = repository.pin(otherAccount, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+
+        assertEquals(listOf("Files://docs"), repository.observePins(LEGACY_ACCOUNT_ID).first().map { it.remotePath })
+        assertEquals(listOf("Files://docs"), repository.observePins(otherAccount).first().map { it.remotePath })
+        assertTrue(File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/docs").isDirectory)
+        assertTrue(File(filesDir, "pins/${otherAccount.value}/Files/docs").isDirectory)
+        assertTrue(first.pinId != second.pinId)
+    }
+
+    @Test
     fun unpinWithLocalChangesReturnsNeedsDecision() = runTest {
         val pinned = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
         val changed = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs/changed.txt")
@@ -91,7 +107,7 @@ class PinRepositoryTest {
         changed.writeText("v1")
         val changedSig = localSignature(changed)
         val missingSig = "4:1000"
-        RoomSyncStateStore(db).saveBaseline(
+        RoomSyncStateStore(db, LEGACY_ACCOUNT_ID).saveBaseline(
             pinned.pinId,
             mapOf(
                 "changed.txt" to BaselineEntry(changedSig, changedSig, isDir = false),
@@ -130,7 +146,7 @@ class PinRepositoryTest {
         file.parentFile?.mkdirs()
         file.writeText("alpha")
         val signature = localSignature(file)
-        RoomSyncStateStore(db).saveBaseline(
+        RoomSyncStateStore(db, LEGACY_ACCOUNT_ID).saveBaseline(
             pinned.pinId,
             mapOf("a.txt" to BaselineEntry(signature, signature, isDir = false)),
         )
@@ -151,7 +167,7 @@ class PinRepositoryTest {
     fun availabilityTreatsMissingBaselineCopyAsIssue() = runTest {
         val pinned = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
         val signature = "5:1000"
-        RoomSyncStateStore(db).saveBaseline(
+        RoomSyncStateStore(db, LEGACY_ACCOUNT_ID).saveBaseline(
             pinned.pinId,
             mapOf("missing.txt" to BaselineEntry(signature, signature, isDir = false)),
         )

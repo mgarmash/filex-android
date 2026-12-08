@@ -29,11 +29,13 @@ internal class ContainerPinsDocumentsBackend(context: Context) : PinsDocumentsBa
         get() = appContext.filesDir
 
     override fun isSignedIn(): Boolean = runBlocking {
-        container.settingsStore.account.first() != null
+        container.accountRepository.observeAccounts().first().isNotEmpty()
     }
 
     override fun serverUrl(): String? = runBlocking {
-        container.settingsStore.serverUrl.first()
+        // DocumentsProvider document ids are account-unaware until T-24. Only the
+        // single-account shape can be represented without attributing a pin to the wrong server.
+        container.accountRepository.observeAccounts().first().singleOrNull()?.serverUrl
     }
 
     override fun listPins(): List<PinRow> = runBlocking {

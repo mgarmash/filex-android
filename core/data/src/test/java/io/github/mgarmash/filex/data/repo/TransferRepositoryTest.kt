@@ -8,6 +8,7 @@ import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.db.newTestDatabase
+import io.github.mgarmash.filex.data.db.testAccountRow
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
@@ -70,6 +71,24 @@ class TransferRepositoryTest {
         assertEquals(TransferPurpose.SHARE, row.purpose)
         assertTrue(row.localUri.contains("/open/"))
         assertEquals(listOf(id), scheduler.enqueued.map { it.first })
+    }
+
+    @Test
+    fun identicalDownloadsUseSeparateAccountRowsCachePathsAndWork() = runTest {
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        db.accountDao().upsert(testAccountRow(otherAccount))
+
+        val firstId = repository.enqueueDownload(LEGACY_ACCOUNT_ID, entry(size = 42, modified = 77), TransferPurpose.OPEN)
+        val secondId = repository.enqueueDownload(otherAccount, entry(size = 42, modified = 77), TransferPurpose.OPEN)
+        val first = db.transferDao().get(LEGACY_ACCOUNT_ID, firstId)!!
+        val second = db.transferDao().get(otherAccount, secondId)!!
+
+        assertEquals(LEGACY_ACCOUNT_ID, first.accountId)
+        assertEquals(otherAccount, second.accountId)
+        assertTrue(first.localUri.contains("/open/${LEGACY_ACCOUNT_ID.value}/"))
+        assertTrue(second.localUri.contains("/open/${otherAccount.value}/"))
+        assertTrue(first.localUri != second.localUri)
+        assertEquals(listOf(LEGACY_ACCOUNT_ID, otherAccount), scheduler.enqueuedAccounts)
     }
 
     @Test
@@ -161,10 +180,12 @@ class TransferRepositoryTest {
 
     private class RecordingScheduler : TransferScheduler {
         val enqueued = mutableListOf<Pair<Long, Boolean>>()
+        val enqueuedAccounts = mutableListOf<io.github.mgarmash.filex.model.AccountId>()
         val cancelled = mutableListOf<Long>()
         var cacheSweeps = 0
         override fun enqueueTransfer(accountId: io.github.mgarmash.filex.model.AccountId, id: Long, wifiOnly: Boolean): String {
             enqueued += id to wifiOnly
+            enqueuedAccounts += accountId
             return "work-$id"
         }
         override fun cancelTransfer(accountId: io.github.mgarmash.filex.model.AccountId, id: Long) {

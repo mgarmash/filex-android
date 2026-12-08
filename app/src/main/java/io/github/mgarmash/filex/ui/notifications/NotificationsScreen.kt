@@ -63,10 +63,10 @@ fun NotificationsRoute(
 ) {
     val repository = container.notificationRepository
     val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
-    val state by repository.observeBell().collectAsStateWithLifecycle()
+    val state by repository.observeBell(accountId).collectAsStateWithLifecycle(initialValue = BellState())
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(repository) {
+    LaunchedEffect(repository, accountId) {
         repository.refreshBell(accountId)
         repository.refreshUnreadCount(accountId)
     }

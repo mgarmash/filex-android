@@ -67,6 +67,24 @@ class TokenStoreTest {
         assertNull(preferences[TokenStore.tokenIvKey(LEGACY_ACCOUNT_ID)])
     }
 
+    @Test
+    fun tokensAreIndependentPerAccountAndClearOnlyDeletesThatAccount() = runTest {
+        val dataStore = testDataStore(File(temporaryFolder.root, "secure.preferences_pb"), backgroundScope)
+        val store = TokenStore(dataStore, FakeSecretCipher())
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+
+        store.save(LEGACY_ACCOUNT_ID, "legacy credential")
+        store.save(otherAccount, "other credential")
+
+        assertEquals("legacy credential", store.read(LEGACY_ACCOUNT_ID))
+        assertEquals("other credential", store.read(otherAccount))
+
+        store.clear(LEGACY_ACCOUNT_ID)
+
+        assertNull(store.read(LEGACY_ACCOUNT_ID))
+        assertEquals("other credential", store.read(otherAccount))
+    }
+
 
     @Test
     fun legacyTokenMigrationReencryptsScopedCopyAndDeactivatesOldCiphertext() = runTest {

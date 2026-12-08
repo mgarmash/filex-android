@@ -5,6 +5,7 @@ import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.ShareCacheRow
 import io.github.mgarmash.filex.data.db.ShareCacheState
 import io.github.mgarmash.filex.data.db.newTestDatabase
+import io.github.mgarmash.filex.data.db.testAccountRow
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.time.Instant
@@ -15,6 +16,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -133,6 +135,37 @@ class ShareRepositoryTest {
         assertEquals("DELETE", request.method)
         assertEquals("/api/files/share/9", request.path)
         assertNull(database.shareDao().get(LEGACY_ACCOUNT_ID, 9L))
+    }
+
+    @Test
+    fun revokingAShareIdInOneAccountKeepsTheSameServerLocalIdInAnotherAccount() = runTest {
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        database.accountDao().upsert(testAccountRow(otherAccount, server.url("/").toString()))
+        for (accountId in listOf(LEGACY_ACCOUNT_ID, otherAccount)) {
+            database.shareDao().upsertAll(
+                listOf(
+                    ShareCacheRow(
+                        accountId = accountId,
+                        id = 9L,
+                        token = "tok-${accountId.value}",
+                        url = "http://test/s/tok",
+                        remotePath = "Files://same.txt",
+                        hasPin = false,
+                        expiresAt = null,
+                        maxDownloads = null,
+                        downloadCount = 0,
+                        state = ShareCacheState.ACTIVE,
+                        createdAt = 1L,
+                    ),
+                ),
+            )
+        }
+        enqueue(200, """{"ok":true}""")
+
+        assertEquals(ShareOperationResult.Success, repository.revoke(LEGACY_ACCOUNT_ID, 9L))
+
+        assertNull(database.shareDao().get(LEGACY_ACCOUNT_ID, 9L))
+        assertNotNull(database.shareDao().get(otherAccount, 9L))
     }
 
     private fun client(): FilexClient = FilexClient(

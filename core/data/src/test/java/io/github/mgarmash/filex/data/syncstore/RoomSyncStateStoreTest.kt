@@ -30,7 +30,7 @@ class RoomSyncStateStoreTest {
     @Before
     fun setUp() {
         db = newTestDatabase(RuntimeEnvironment.getApplication())
-        store = RoomSyncStateStore(db)
+        store = RoomSyncStateStore(db, LEGACY_ACCOUNT_ID)
     }
 
     @After
