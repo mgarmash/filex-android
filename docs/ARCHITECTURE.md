@@ -297,8 +297,9 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `SystemForegroundService` in the manifest with
   `FOREGROUND_SERVICE_DATA_SYNC` permission; `POST_NOTIFICATIONS` requested on
   Android 13+ from a settings toggle or the first pin, never at launch.
-- Providers: `FileProvider` (`${applicationId}.files`, paths `pins/`, `cache/open/`),
-  `PinsDocumentsProvider` (`${applicationId}.documents`, T-16).
-  The files provider also exposes `cache/diag/` for exported diagnostics.
+- Providers: `FileProvider` (`${applicationId}.files`; T-15 exposes
+  `cache/diag/` for exported diagnostics, and transfer/viewer tasks add
+  `pins/` or `cache/open/` only when they need them), `PinsDocumentsProvider`
+  (`${applicationId}.documents`, T-16).
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).
