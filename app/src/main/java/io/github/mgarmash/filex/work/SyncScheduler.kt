@@ -88,7 +88,7 @@ class SyncScheduler(
         if (active && policy == ExistingWorkPolicy.KEEP) return@withContext
         val builder = OneTimeWorkRequestBuilder<SyncPinWorker>()
             .setInputData(workDataOf(SyncPinWorker.KEY_ACCOUNT_ID to accountId.value, SyncPinWorker.KEY_PIN_ID to pinId, SyncPinWorker.KEY_MODE to mode.name))
-            .setConstraints(currentConstraints())
+            .setConstraints(currentConstraints(expedited))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .addTag(TAG_SYNC_PIN)
             .addTag(accountTag(accountId))
@@ -101,18 +101,26 @@ class SyncScheduler(
         workManager.cancelUniqueWork(SyncPinWorker.uniqueName(accountId, pinId)).result.get()
     }
 
-    private suspend fun currentConstraints(): Constraints {
+    private suspend fun currentConstraints(expedited: Boolean): Constraints {
         val store = settingsStore ?: return Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
-            .setRequiresBatteryNotLow(true)
+            .apply { if (!expedited) setRequiresBatteryNotLow(true) }
             .build()
-        return constraints(store.wifiOnly.first(), store.chargingOnly.first())
+        return constraints(store.wifiOnly.first(), store.chargingOnly.first(), includePowerRequirements = !expedited)
     }
 
-    private fun constraints(wifiOnly: Boolean, chargingOnly: Boolean): Constraints = Constraints.Builder()
+    private fun constraints(
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        includePowerRequirements: Boolean = true,
+    ): Constraints = Constraints.Builder()
         .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-        .setRequiresCharging(chargingOnly)
-        .setRequiresBatteryNotLow(true)
+        .apply {
+            if (includePowerRequirements) {
+                setRequiresCharging(chargingOnly)
+                setRequiresBatteryNotLow(true)
+            }
+        }
         .build()
 
     companion object {

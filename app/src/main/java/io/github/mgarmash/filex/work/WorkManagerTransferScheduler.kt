@@ -8,6 +8,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import io.github.mgarmash.filex.data.repo.TransferScheduler
@@ -21,6 +22,11 @@ class WorkManagerTransferScheduler(
     private val workManager = WorkManager.getInstance(context.applicationContext)
 
     override fun enqueueTransfer(accountId: AccountId, id: Long, wifiOnly: Boolean): String {
+        val uniqueName = transferWorkName(accountId, id)
+        val activeExisting = workManager.getWorkInfosForUniqueWork(uniqueName).get().firstOrNull {
+            it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.BLOCKED
+        }
+        if (activeExisting != null) return activeExisting.id.toString()
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .build()
@@ -31,7 +37,7 @@ class WorkManagerTransferScheduler(
             .addTag(TRANSFER_TAG)
             .addTag(accountTag(accountId))
             .build()
-        workManager.enqueueUniqueWork(transferWorkName(accountId, id), ExistingWorkPolicy.KEEP, request)
+        workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, request)
         return request.id.toString()
     }
 
