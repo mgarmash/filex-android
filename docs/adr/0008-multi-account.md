@@ -181,8 +181,11 @@ Migration is two coordinated pieces:
    use the database) reads the legacy DataStore values, updates the placeholder
    account with the normalized server URL and wire profile, re-encrypts the
    legacy token under the per-account alias, migrates legacy UnifiedPush
-   metadata into `push_registrations`, moves mirrors and removes legacy keys.
-   Only after every step succeeds does it mark the migration complete.
+   metadata into `push_registrations` and moves mirrors. Only after all copied
+   data is durable does it write the migration completion marker; legacy keys
+   are then cleaned up as a separately journaled best-effort step. A crash
+   before the marker leaves the inputs available for a rerun, while a crash
+   after the marker cannot make migration repeat destructive work.
 
 Mirror migration moves each `filesDir/pins/<storage>` directory to
 `filesDir/pins/<legacyAccountId>/<storage>` using `Files.move` on the same
@@ -423,6 +426,10 @@ action, not for ordinary sign-out.
   assistant is planned.
 - Live cross-account search, cross-account copy/move and storage deduplication
   are out of scope.
+- The diagnostic ring remains device-wide rather than retroactively partitioned
+  by account. It is already redacted and bounded; per-account diagnostic
+  retention/deletion is deferred. Tokens and push endpoints must never be
+  written to it.
 - A polished recovery UI for a corrupt legacy v0.1 metadata state is deferred;
   migration must preserve the data and fail visibly rather than discard it.
 - UnifiedPush cannot be silently re-registered with filex because registration

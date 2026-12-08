@@ -39,8 +39,9 @@ Read first: ADR-0008 sections 1–5, ADR-0001, ADR-0003, T-04, T-11 and
     scoped view-cache paths and reset their partial byte counters, then clear
     only the unscoped view cache (an evictable cache); never touch user mirrors
     or SAF destinations;
-  - remove legacy keys only after every step succeeds and record a migration
-    completion marker.
+  - write the completion marker only after copied data is durable, then clean
+    up legacy keys as a separately journaled best-effort step (crash-safe in
+    both directions).
 - Update `PinRoots` and immediate call sites enough to compile with an explicit
   account id. Temporary legacy-account shims are allowed only where T-21/T-22
   replace them; every shim must be marked `TODO(T-21)` or `TODO(T-22)` and must
