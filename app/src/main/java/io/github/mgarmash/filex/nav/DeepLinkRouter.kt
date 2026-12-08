@@ -4,11 +4,15 @@ import android.content.Intent
 import android.net.Uri
 import io.github.mgarmash.filex.api.NotificationTarget
 import io.github.mgarmash.filex.api.NotificationTargetKind
+import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.RemotePath
 
 data class PendingNotificationDeepLink(
     val notifId: Long,
     val target: NotificationTarget,
+    val accountId: AccountId?,
+    val hasAccountId: Boolean,
 )
 
 sealed interface NotificationDeepLinkAction {
@@ -23,7 +27,8 @@ sealed interface NotificationDeepLinkAction {
 }
 
 class NotificationDeepLinkRouter(
-    private val serverUrlProvider: () -> String?,
+    private val serverUrlProvider: (AccountId?) -> String?,
+    private val accountExists: suspend (AccountId) -> Boolean = { false },
 ) {
     fun parseIntent(intent: Intent): PendingNotificationDeepLink? {
         val kindText = intent.getStringExtra(EXTRA_TARGET_KIND) ?: return null
@@ -35,6 +40,7 @@ class NotificationDeepLinkRouter(
             "app" -> NotificationTargetKind.APP
             else -> NotificationTargetKind.NONE
         }
+        val hasAccountId = intent.hasExtra(EXTRA_ACCOUNT_ID)
         return PendingNotificationDeepLink(
             notifId = intent.getLongExtra(EXTRA_NOTIFICATION_ID, 0L),
             target = NotificationTarget(
@@ -43,15 +49,30 @@ class NotificationDeepLinkRouter(
                 path = intent.getStringExtra(EXTRA_TARGET_PATH),
                 id = intent.getStringExtra(EXTRA_TARGET_SHARE),
             ),
+            accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID)?.let { raw ->
+                runCatching { AccountId(raw) }.getOrNull()
+            },
+            hasAccountId = hasAccountId,
         )
     }
 
-    fun actionFor(link: PendingNotificationDeepLink): NotificationDeepLinkAction = actionFor(link.target)
+    suspend fun resolveAccountId(link: PendingNotificationDeepLink): AccountId? =
+        resolveAccountId(link.accountId, link.hasAccountId)
 
-    fun actionFor(target: NotificationTarget): NotificationDeepLinkAction = when (target.kind) {
+    suspend fun resolveAccountId(accountId: AccountId?, hasAccountId: Boolean): AccountId? {
+        if (hasAccountId) {
+            return accountId?.takeIf { accountExists(it) }
+        }
+        return LEGACY_ACCOUNT_ID.takeIf { accountExists(it) }
+    }
+
+    fun actionFor(link: PendingNotificationDeepLink, accountId: AccountId? = link.accountId): NotificationDeepLinkAction =
+        actionFor(link.target, accountId)
+
+    fun actionFor(target: NotificationTarget, accountId: AccountId? = null): NotificationDeepLinkAction = when (target.kind) {
         NotificationTargetKind.SHARE -> {
             val token = target.id?.trim().orEmpty()
-            val base = serverUrlProvider()?.trim()?.trimEnd('/')
+            val base = serverUrlProvider(accountId)?.trim()?.trimEnd('/')
             if (token.isEmpty() || base.isNullOrEmpty()) {
                 NotificationDeepLinkAction.OpenNotifications
             } else {
@@ -85,8 +106,8 @@ class NotificationDeepLinkRouter(
         -> NotificationDeepLinkAction.OpenNotifications
     }
 
-    fun trashBrowserUrl(trashPath: String): String? {
-        val base = serverUrlProvider()?.trim()?.trimEnd('/').orEmpty()
+    fun trashBrowserUrl(trashPath: String, accountId: AccountId? = null): String? {
+        val base = serverUrlProvider(accountId)?.trim()?.trimEnd('/').orEmpty()
         if (base.isEmpty()) return null
         return "$base/drive/explore?select=${Uri.encode(trashPath)}#.trash"
     }
@@ -112,5 +133,6 @@ class NotificationDeepLinkRouter(
         const val EXTRA_TARGET_SHARE = "nav_share"
         const val EXTRA_OPEN_NOTIFICATION_SETTINGS = "nav_open_notification_settings"
         const val EXTRA_PIN_ID = "nav_pin_id"
+        const val EXTRA_ACCOUNT_ID = "nav_account_id"
     }
 }

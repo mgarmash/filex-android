@@ -61,6 +61,23 @@ class AccountWorkSchedulingTest {
     }
 
     @Test
+    fun notificationWorkerNamesTagsAndInputAreAccountScoped() = runTest {
+        NotificationPollWorker.enqueuePeriodic(workManager, LEGACY_ACCOUNT_ID)
+        NotificationPollWorker.enqueueNow(workManager, OTHER_ACCOUNT_ID)
+
+        val periodicName = NotificationPollWorker.periodicWorkName(LEGACY_ACCOUNT_ID)
+        val nowName = NotificationPollWorker.nowWorkName(OTHER_ACCOUNT_ID)
+        assertEquals("notif-poll-00000000-0000-4000-8000-000000000001", periodicName)
+        assertEquals("notif-now-00000000-0000-4000-8000-000000000002", nowName)
+        val periodic = workManager.getWorkInfosForUniqueWork(periodicName).get().single()
+        val now = workManager.getWorkInfosForUniqueWork(nowName).get().single()
+        assertTrue(periodic.tags.contains(NotificationPollWorker.TAG_NOTIF_POLL))
+        assertTrue(periodic.tags.contains(NotificationPollWorker.accountTag(LEGACY_ACCOUNT_ID)))
+        assertTrue(now.tags.contains(NotificationPollWorker.TAG_NOTIF_POLL))
+        assertTrue(now.tags.contains(NotificationPollWorker.accountTag(OTHER_ACCOUNT_ID)))
+    }
+
+    @Test
     fun transferKeepSemanticsArePerAccountAndAccountCancellationIsSelective() = runTest {
         val scheduler = WorkManagerTransferScheduler(RuntimeEnvironment.getApplication())
         val transferId = 8_770_001L

@@ -6,11 +6,13 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.room.Room
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.workDataOf
 import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.NotifStateRow
 import io.github.mgarmash.filex.data.repo.NotificationRepository
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.notify.FilexNotifier
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -19,6 +21,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,21 +58,19 @@ class NotificationPollWorkerTest {
         notifier = FilexNotifier(context, notificationsEnabled = { true })
         NotificationPollWorker.testRepository = repository
         NotificationPollWorker.testNotifier = notifier
-        NotificationPollWorker.testAccountIds = listOf(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID)
     }
 
     @After
     fun tearDown() {
         NotificationPollWorker.testRepository = null
         NotificationPollWorker.testNotifier = null
-        NotificationPollWorker.testAccountIds = null
         database.close()
         server.shutdown()
     }
 
     @Test
     fun workerPostsExpectedNotifications() = runTest {
-        database.notifStateDao().save(NotifStateRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
         server.enqueue(
             json(
                 page(
@@ -84,8 +85,8 @@ class NotificationPollWorkerTest {
 
         assertEquals(androidx.work.ListenableWorker.Result.Success(), result)
         val shadow = Shadows.shadowOf(notificationManager())
-        val first = shadow.getNotification("filex-1", FilexNotifier.NOTIFICATION_ID)
-        val second = shadow.getNotification("filex-2", FilexNotifier.NOTIFICATION_ID)
+        val first = shadow.getNotification("filex-${LEGACY_ACCOUNT_ID.value}-1", FilexNotifier.NOTIFICATION_ID)
+        val second = shadow.getNotification("filex-${LEGACY_ACCOUNT_ID.value}-2", FilexNotifier.NOTIFICATION_ID)
         assertNotNull(first)
         assertNotNull(second)
         assertEquals("A file arrived", first.extras.getString(Notification.EXTRA_TITLE))
@@ -94,7 +95,7 @@ class NotificationPollWorkerTest {
 
     @Test
     fun workerPostsOneSummaryPerCategoryWhenMoreThanThreeRowsArrive() = runTest {
-        database.notifStateDao().save(NotifStateRow(accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
         server.enqueue(
             json(
                 page(
@@ -111,14 +112,28 @@ class NotificationPollWorkerTest {
 
         assertEquals(androidx.work.ListenableWorker.Result.Success(), result)
         val shadow = Shadows.shadowOf(notificationManager())
-        val summary = shadow.getNotification("filex-summary-incoming-4", FilexNotifier.NOTIFICATION_ID)
+        val summary = shadow.getNotification("filex-summary-${LEGACY_ACCOUNT_ID.value}-incoming-4", FilexNotifier.NOTIFICATION_ID)
         assertNotNull(summary)
         assertEquals("4 new notifications", summary.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(1, shadow.size())
     }
 
+    @Test
+    fun missingOrMalformedAccountInputFailsValidation() = runTest {
+        val missing = TestListenableWorkerBuilder<NotificationPollWorker>(context).build().doWork()
+        val malformed = TestListenableWorkerBuilder<NotificationPollWorker>(context)
+            .setInputData(workDataOf(NotificationPollWorker.KEY_ACCOUNT_ID to "not-a-uuid"))
+            .build()
+            .doWork()
+
+        assertTrue(missing is androidx.work.ListenableWorker.Result.Failure)
+        assertTrue(malformed is androidx.work.ListenableWorker.Result.Failure)
+    }
+
     private fun notificationWorker(): NotificationPollWorker =
-        TestListenableWorkerBuilder<NotificationPollWorker>(context).build()
+        TestListenableWorkerBuilder<NotificationPollWorker>(context)
+            .setInputData(workDataOf(NotificationPollWorker.KEY_ACCOUNT_ID to LEGACY_ACCOUNT_ID.value))
+            .build()
 
     private fun notificationManager(): NotificationManager =
         context.getSystemService(NotificationManager::class.java)

@@ -54,6 +54,7 @@ class LegacyWorkMigrationTest {
             .allowMainThreadQueries()
             .build()
         insertLegacyAccountPlaceholder(db)
+        db.openHelper.writableDatabase.execSQL("UPDATE accounts SET server_url = 'https://legacy.example' WHERE id = '${LEGACY_ACCOUNT_ID.value}'")
         settings = SettingsStore(context)
     }
 
@@ -98,6 +99,26 @@ class LegacyWorkMigrationTest {
         assertEquals(1, activeWork(SyncPinWorker.uniqueName(LEGACY_ACCOUNT_ID, pinId)).size)
         assertEquals(1, activeWork(WorkManagerTransferScheduler.transferWorkName(LEGACY_ACCOUNT_ID, queuedTransferId)).size)
         assertTrue(settings.legacyWorkMigrationJournal.first().completed)
+    }
+
+    @Test
+    fun legacyNotificationWorkIsCancelledAndRequeuedWithAccountIdentity() = runTest {
+        settings.clear()
+        enqueueLegacyOneTime(NotificationPollWorker.LEGACY_UNIQUE_PERIODIC_WORK)
+        enqueueLegacyOneTime(NotificationPollWorker.LEGACY_UNIQUE_NOW_WORK)
+        val migration = newMigration()
+
+        migration.migrate()
+
+        assertCancelled(NotificationPollWorker.LEGACY_UNIQUE_PERIODIC_WORK)
+        assertCancelled(NotificationPollWorker.LEGACY_UNIQUE_NOW_WORK)
+        val periodic = activeWork(NotificationPollWorker.periodicWorkName(LEGACY_ACCOUNT_ID))
+        val now = activeWork(NotificationPollWorker.nowWorkName(LEGACY_ACCOUNT_ID))
+        assertEquals(1, periodic.size)
+        assertEquals(1, now.size)
+        assertTrue(periodic.single().tags.contains(NotificationPollWorker.TAG_NOTIF_POLL))
+        assertTrue(periodic.single().tags.contains(NotificationPollWorker.accountTag(LEGACY_ACCOUNT_ID)))
+        assertTrue(now.single().tags.contains(NotificationPollWorker.accountTag(LEGACY_ACCOUNT_ID)))
     }
 
     private suspend fun insertTransfer(state: TransferState): Long = db.transferDao().insert(

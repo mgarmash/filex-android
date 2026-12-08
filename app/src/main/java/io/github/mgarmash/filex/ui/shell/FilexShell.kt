@@ -62,6 +62,7 @@ import androidx.navigation.toRoute
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.repo.AuthState
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.nav.About
 import io.github.mgarmash.filex.nav.Account
 import io.github.mgarmash.filex.nav.Folder
@@ -157,11 +158,37 @@ private fun SignedInNavHost(
     val unreadCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = null)
     val moreServerUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
     val moreServerInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
-    val deepLinkRouter = remember(container) {
-        NotificationDeepLinkRouter { container.accountRepository.serverUrl.value }
-    }
+    val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
+    val resolvedServerUrls = remember { mutableMapOf<AccountId, String>() }
+    val deepLinkRouter = NotificationDeepLinkRouter(
+        serverUrlProvider = { accountId ->
+            accountId?.let { id ->
+                resolvedServerUrls[id] ?: accounts.firstOrNull { it.id == id }?.serverUrl
+            } ?: container.accountRepository.serverUrl.value
+        },
+        accountExists = { accountId ->
+            container.database.accountDao().get(accountId)?.serverUrl?.isNotBlank() == true
+        },
+    )
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+
+    suspend fun selectAccountForIntent(intent: Intent): AccountId? {
+        val explicitAccountId = intent.getStringExtra(NotificationDeepLinkRouter.EXTRA_ACCOUNT_ID)?.let { raw ->
+            runCatching { AccountId(raw) }.getOrNull()
+        }
+        val resolved = deepLinkRouter.resolveAccountId(
+            accountId = explicitAccountId,
+            hasAccountId = intent.hasExtra(NotificationDeepLinkRouter.EXTRA_ACCOUNT_ID),
+        )
+        if (resolved != null) {
+            container.database.accountDao().get(resolved)?.serverUrl?.takeUnless { it.isBlank() }?.let {
+                resolvedServerUrls[resolved] = it
+            }
+            runCatching { container.accountRepository.selectActive(resolved) }
+        }
+        return resolved
+    }
 
     fun performDeepLink(action: NotificationDeepLinkAction) {
         when (action) {
@@ -177,30 +204,49 @@ private fun SignedInNavHost(
         }
     }
 
-    fun openNotificationTarget(target: io.github.mgarmash.filex.api.NotificationTarget, notifId: Long) {
-        performDeepLink(deepLinkRouter.actionFor(target))
+    fun openNotificationTarget(
+        target: io.github.mgarmash.filex.api.NotificationTarget,
+        notifId: Long,
+        accountId: AccountId?,
+    ) {
+        performDeepLink(deepLinkRouter.actionFor(target, accountId))
         if (notifId > 0) {
             scope.launch {
-                runCatching { activeAccountId?.let { container.notificationRepository.markRead(it, notifId) } }
+                runCatching { accountId?.let { container.notificationRepository.markRead(it, notifId) } }
             }
         }
     }
 
     LaunchedEffect(deepLinkIntent) {
-        if (deepLinkIntent?.getBooleanExtra(NotificationDeepLinkRouter.EXTRA_OPEN_NOTIFICATION_SETTINGS, false) == true) {
-            navController.navigate(NotificationSettings)
+        val intent = deepLinkIntent ?: return@LaunchedEffect
+        if (intent.getBooleanExtra(NotificationDeepLinkRouter.EXTRA_OPEN_NOTIFICATION_SETTINGS, false)) {
+            val accountId = selectAccountForIntent(intent)
+            if (accountId != null) {
+                navController.navigate(NotificationSettings)
+            } else {
+                navController.navigate(Notifications)
+            }
             onDeepLinkConsumed()
             return@LaunchedEffect
         }
-        val pinId = deepLinkIntent?.getLongExtra(NotificationDeepLinkRouter.EXTRA_PIN_ID, -1L) ?: -1L
+        val pinId = intent.getLongExtra(NotificationDeepLinkRouter.EXTRA_PIN_ID, -1L)
         if (pinId >= 0) {
-            navController.navigate(PinDetail(pinId))
+            if (selectAccountForIntent(intent) != null) {
+                navController.navigate(PinDetail(pinId))
+            } else {
+                navController.navigate(Notifications)
+            }
             onDeepLinkConsumed()
             return@LaunchedEffect
         }
-        val link = deepLinkIntent?.let(deepLinkRouter::parseIntent)
+        val link = deepLinkRouter.parseIntent(intent)
         if (link != null) {
-            openNotificationTarget(link.target, link.notifId)
+            val accountId = selectAccountForIntent(intent)
+            if (accountId == null) {
+                navController.navigate(Notifications)
+            } else {
+                openNotificationTarget(link.target, link.notifId, accountId)
+            }
             onDeepLinkConsumed()
         }
     }
@@ -308,7 +354,7 @@ private fun SignedInNavHost(
                     NotificationsRoute(
                         container = container,
                         onBack = { navController.popBackStack() },
-                        onOpenNotification = { row -> openNotificationTarget(row.target, row.id) },
+                        onOpenNotification = { row -> openNotificationTarget(row.target, row.id, activeAccountId) },
                         onOpenSettings = { navController.navigate(NotificationSettings) },
                     )
                 }
