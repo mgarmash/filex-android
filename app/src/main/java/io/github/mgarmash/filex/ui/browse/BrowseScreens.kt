@@ -40,13 +40,11 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -98,7 +96,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -110,8 +107,11 @@ import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.api.CreatedShare
 import io.github.mgarmash.filex.data.db.TransferDirection
 import io.github.mgarmash.filex.data.db.TransferPurpose
+import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.repo.Availability
+import io.github.mgarmash.filex.ui.offline.PinBadgeIcon
+import io.github.mgarmash.filex.ui.offline.PinBadgeState
 import io.github.mgarmash.filex.data.repo.PinResult
 import io.github.mgarmash.filex.data.repo.RefreshError
 import io.github.mgarmash.filex.data.repo.UnpinResult
@@ -148,6 +148,7 @@ fun StoragesRoute(
     val viewModel: BrowseViewModel = viewModel(
         factory = BrowseViewModel.Factory(
             path = io.github.mgarmash.filex.data.repo.BrowseRepository.STORAGES_PARENT,
+            context = LocalContext.current,
             repository = container.browseRepository,
             settingsStore = container.settingsStore,
             pinRepository = container.pinRepository,
@@ -176,6 +177,7 @@ fun FolderRoute(
     val viewModel: BrowseViewModel = viewModel(
         factory = BrowseViewModel.Factory(
             path = path,
+            context = LocalContext.current,
             repository = container.browseRepository,
             settingsStore = container.settingsStore,
             pinRepository = container.pinRepository,
@@ -414,6 +416,19 @@ fun FolderRoute(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
+            onSyncPin = { pinId ->
+                scope.launch {
+                    if (pins.firstOrNull { it.id == pinId }?.status != PinStatus.SYNCING) {
+                        container.pinRepository.markQueued(pinId)
+                    }
+                    container.syncScheduler.enqueuePin(
+                        pinId = pinId,
+                        mode = io.github.mgarmash.filex.sync.RunMode.MANUAL,
+                        expedited = true,
+                        replaceWhenIdle = true,
+                    )
+                }
+            },
         )
     }
 
@@ -664,8 +679,9 @@ fun FolderBrowseContent(
     onOpenFile: (RemoteEntry) -> Unit,
     onShowDetails: (RemoteEntry) -> Unit,
     modifier: Modifier = Modifier,
-    availability: Map<String, Availability> = emptyMap(),
+    availability: Map<String, PinBadgeState> = emptyMap(),
     downloadProgress: Map<String, Pair<Long, Long>> = emptyMap(),
+    onSyncPin: (Long) -> Unit = {},
 ) {
     val sortedEntries = remember(state.entries, state.sort) {
         sortBrowseEntries(state.entries, state.sort)
@@ -711,9 +727,14 @@ fun FolderBrowseContent(
                             }
                         },
                         onShowDetails = { onShowDetails(entry) },
-                        availability = availability[entry.path.toString()] ?: Availability.ONLINE,
+                        badge = availability[entry.path.toString()] ?: PinBadgeState(Availability.ONLINE),
                         downloadProgress = downloadProgress[entry.path.toString()],
                         offlineMode = state.refreshError == RefreshError.OFFLINE || state.offlineOnly,
+                        serverUnreachable = state.refreshError == RefreshError.OFFLINE ||
+                            state.refreshError == RefreshError.SERVER ||
+                            state.offlineOnly ||
+                            !state.networkAvailable,
+                        onSyncPin = onSyncPin,
                     )
                     HorizontalDivider()
                 }
@@ -729,9 +750,11 @@ private fun BrowseEntryRow(
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     onShowDetails: () -> Unit,
-    availability: Availability = Availability.ONLINE,
+    badge: PinBadgeState = PinBadgeState(Availability.ONLINE),
     downloadProgress: Pair<Long, Long>? = null,
     offlineMode: Boolean = false,
+    serverUnreachable: Boolean = false,
+    onSyncPin: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val sizeText = when (entry.type) {
@@ -742,7 +765,7 @@ private fun BrowseEntryRow(
     val supporting = listOf(sizeText, modifiedText)
         .filter { it.isNotEmpty() }
         .joinToString(" • ")
-    val unavailableOffline = offlineMode && availability == Availability.ONLINE
+    val unavailableOffline = offlineMode && badge.availability == Availability.ONLINE
 
     ListItem(
         headlineContent = {
@@ -781,7 +804,23 @@ private fun BrowseEntryRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AvailabilityBadge(availability)
+                val pinId = badge.pinId
+                if (pinId != null) {
+                    IconButton(
+                        onClick = { onSyncPin(pinId) },
+                        modifier = Modifier.testTag("pin-badge-sync-${entry.path}"),
+                    ) {
+                        PinBadgeIcon(
+                            badge = badge,
+                            serverUnreachable = serverUnreachable,
+                        )
+                    }
+                } else {
+                    PinBadgeIcon(
+                        badge = badge,
+                        serverUnreachable = serverUnreachable,
+                    )
+                }
                 IconButton(
                     onClick = onShowDetails,
                     modifier = Modifier.testTag("entry-details-${entry.path}"),
@@ -841,26 +880,6 @@ private fun EntryThumbnail(
             modifier = Modifier.size(32.dp),
         )
     }
-}
-
-@Composable
-private fun AvailabilityBadge(availability: Availability) {
-    val (icon, label, tint) = when (availability) {
-        Availability.OFFLINE -> Triple(Icons.Default.Check, stringResource(R.string.availability_offline), MaterialTheme.colorScheme.primary)
-        Availability.PARTIAL -> Triple(Icons.Default.Archive, stringResource(R.string.availability_partial), MaterialTheme.colorScheme.primary)
-        Availability.SYNCING -> Triple(Icons.Default.Sync, stringResource(R.string.availability_syncing), MaterialTheme.colorScheme.tertiary)
-        Availability.ONLINE -> Triple(Icons.Default.Cloud, stringResource(R.string.availability_online), MaterialTheme.colorScheme.onSurfaceVariant)
-        Availability.ISSUE -> Triple(Icons.Default.ErrorOutline, stringResource(R.string.availability_issue), MaterialTheme.colorScheme.error)
-    }
-    Icon(
-        imageVector = icon,
-        contentDescription = label,
-        tint = tint,
-        modifier = Modifier
-            .size(22.dp)
-            .semantics { stateDescription = label }
-            .testTag("availability-$availability"),
-    )
 }
 
 @Composable

@@ -378,6 +378,14 @@
     <string name="availability_syncing">Syncing</string>
     <string name="availability_online">Online only</string>
     <string name="availability_issue">Sync issue</string>
+    <string name="pin_freshness_in_sync">In sync</string>
+    <string name="pin_freshness_in_sync_at_format">In sync, last sync %1$s</string>
+    <string name="pin_freshness_queued">Queued to sync</string>
+    <string name="pin_freshness_syncing">Syncing</string>
+    <string name="pin_freshness_stale_error">Stale or sync problem</string>
+    <string name="pin_freshness_stale_error_short">Stale / error</string>
+    <string name="pin_freshness_offline_unknown">Offline copy, freshness unknown</string>
+    <string name="pin_freshness_unknown_short">Offline · unknown</string>
 
     <string name="offline_summary_title">Offline storage</string>
     <string name="offline_pins_size_format">Pins: %1$s</string>

@@ -25,6 +25,8 @@ import io.github.mgarmash.filex.ui.browse.BrowseUiState
 import io.github.mgarmash.filex.ui.browse.FolderBrowseContent
 import io.github.mgarmash.filex.ui.browse.FolderTopBar
 import io.github.mgarmash.filex.ui.offline.OfflineContent
+import io.github.mgarmash.filex.ui.offline.PinBadgeState
+import io.github.mgarmash.filex.ui.offline.PinFreshness
 import io.github.mgarmash.filex.ui.offline.OfflineUiState
 import io.github.mgarmash.filex.ui.offline.PinListItem
 import org.junit.Assert.assertTrue
@@ -67,7 +69,7 @@ class FontScaleAccessibilityTest {
                             fetchedAt = System.currentTimeMillis(),
                             loaded = true,
                         ),
-                        availability = mapOf(entry.path.toString() to Availability.OFFLINE),
+                        availability = mapOf(entry.path.toString() to PinBadgeState(Availability.OFFLINE, PinFreshness.IN_SYNC, System.currentTimeMillis())),
                         serverBaseUrl = null,
                         imageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
                         onRefresh = {},
@@ -88,7 +90,7 @@ class FontScaleAccessibilityTest {
         val mergedText = rowConfig.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ")
         val mergedDescriptions = rowConfig.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
         assertTrue(mergedText.contains("report.pdf"))
-        assertTrue(mergedDescriptions.any { it.contains("Available offline") })
+        assertTrue(mergedDescriptions.any { it.contains("In sync") })
         org.junit.Assert.assertEquals(Role.Button, rowConfig.getOrNull(SemanticsProperties.Role))
         assertMinHeight(rowTag)
         composeRule.onNodeWithTag("entry-details-${entry.path}")
@@ -116,7 +118,7 @@ class FontScaleAccessibilityTest {
             FontScale2Content {
                 OfflineContent(
                     state = OfflineUiState(
-                        pins = listOf(PinListItem(pin)),
+                        pins = listOf(PinListItem(pin, freshness = PinFreshness.STALE_ERROR)),
                         pinsBytes = pin.localBytes,
                         cacheBytes = 1_024L,
                     ),
@@ -139,6 +141,7 @@ class FontScaleAccessibilityTest {
         val pinConfig = composeRule.onNodeWithTag("pin-row-1").fetchSemanticsNode().config
         val pinText = pinConfig.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ")
         assertTrue(pinText.contains("Files://docs"))
+        assertTrue(pinText.contains("Stale / error"))
         org.junit.Assert.assertEquals(Role.Button, pinConfig.getOrNull(SemanticsProperties.Role))
         assertMinHeight("pin-row-1")
         composeRule.onNodeWithTag("pin-sync-1", useUnmergedTree = true)

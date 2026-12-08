@@ -1,5 +1,6 @@
 package io.github.mgarmash.filex.ui.browse
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -8,9 +9,15 @@ import io.github.mgarmash.filex.data.repo.BrowseRepository
 import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.repo.RefreshError
 import io.github.mgarmash.filex.data.repo.RefreshResult
+import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.model.RemoteEntry
+import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.ui.offline.PinBadgeState
+import io.github.mgarmash.filex.ui.offline.aggregatePinFreshness
+import io.github.mgarmash.filex.ui.offline.networkAvailableFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -19,8 +26,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class BrowseUiState(
@@ -32,11 +41,44 @@ data class BrowseUiState(
     val refreshing: Boolean = false,
     val actionInProgress: Boolean = false,
     val loaded: Boolean = false,
-    val availability: Map<String, Availability> = emptyMap(),
+    val availability: Map<String, PinBadgeState> = emptyMap(),
     val offlineOnly: Boolean = false,
+    val networkAvailable: Boolean = true,
 ) {
     val hasCache: Boolean
         get() = fetchedAt != null
+}
+
+private data class BrowseDisplayInputs(
+    val sort: BrowseSort,
+    val syncInterval: SyncInterval,
+    val nowMillis: Long,
+    val networkAvailable: Boolean,
+)
+
+private fun pinBadgeState(
+    entry: RemoteEntry,
+    availability: Availability,
+    pins: List<PinRow>,
+    inputs: BrowseDisplayInputs,
+): PinBadgeState {
+    val covering = pins
+        .filter { PinRepository.rowCovers(it.remotePath, it.kind, entry.path) }
+        .maxByOrNull { it.remotePath.length }
+    val descendants = if (entry.type == io.github.mgarmash.filex.model.EntryType.DIR) {
+        pins.filter { row ->
+            row.id != covering?.id && PinRepository.pinIsInside(RemotePath.parse(row.remotePath), entry.path)
+        }
+    } else {
+        emptyList()
+    }
+    val relevant = (listOfNotNull(covering) + descendants).distinctBy { it.id }
+    return PinBadgeState(
+        availability = availability,
+        freshness = aggregatePinFreshness(relevant, inputs.syncInterval, inputs.nowMillis),
+        lastSuccessAt = relevant.mapNotNull { it.lastSuccessAt }.maxOrNull(),
+        pinId = covering?.id,
+    )
 }
 
 sealed interface BrowseEvent {
@@ -47,6 +89,7 @@ sealed interface BrowseEvent {
 
 class BrowseViewModel(
     private val path: String,
+    context: Context,
     private val repository: BrowseRepository,
     private val settingsStore: SettingsStore,
     private val pinRepository: PinRepository? = null,
@@ -57,6 +100,21 @@ class BrowseViewModel(
     private val _events = MutableSharedFlow<BrowseEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<BrowseEvent> = _events.asSharedFlow()
 
+    private val freshnessClock = flow {
+        while (true) {
+            emit(nowMillis())
+            delay(FRESHNESS_TICK_MS)
+        }
+    }
+    private val displayInputs = combine(
+        settingsStore.browseSort,
+        settingsStore.syncInterval,
+        freshnessClock,
+        networkAvailableFlow(context.applicationContext),
+    ) { sort, interval, now, networkAvailable ->
+        BrowseDisplayInputs(sort, interval, now, networkAvailable)
+    }
+
     private val folderWithPins = combine(
         repository.observeFolder(path),
         pinRepository?.observePins() ?: flowOf(emptyList()),
@@ -64,11 +122,12 @@ class BrowseViewModel(
 
     val uiState: StateFlow<BrowseUiState> = combine(
         folderWithPins,
-        settingsStore.browseSort,
+        displayInputs,
         refreshing,
         actionInProgress,
-    ) { folderAndPins, sort, isRefreshing, isActing ->
+    ) { folderAndPins, inputs, isRefreshing, isActing ->
         val (folder, pins) = folderAndPins
+        val sort = inputs.sort
         val localFallback = if (folder.entries.isEmpty() && folder.refreshError != null && pinRepository != null) {
             pinRepository.localChildren(path).orEmpty()
         } else {
@@ -79,7 +138,13 @@ class BrowseViewModel(
             emptyMap()
         } else {
             entries.associate { entry ->
-                entry.path.toString() to pinRepository.availabilityFor(entry.path.toString(), pins)
+                val entryAvailability = pinRepository.availabilityFor(entry.path.toString(), pins)
+                entry.path.toString() to pinBadgeState(
+                    entry = entry,
+                    availability = entryAvailability,
+                    pins = pins,
+                    inputs = inputs,
+                )
             }
         }
         BrowseUiState(
@@ -93,6 +158,7 @@ class BrowseViewModel(
             loaded = true,
             availability = availability,
             offlineOnly = localFallback.isNotEmpty(),
+            networkAvailable = inputs.networkAvailable,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -162,6 +228,7 @@ class BrowseViewModel(
 
     class Factory(
         private val path: String,
+        private val context: Context,
         private val repository: BrowseRepository,
         private val settingsStore: SettingsStore,
         private val pinRepository: PinRepository? = null,
@@ -169,11 +236,12 @@ class BrowseViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(BrowseViewModel::class.java))
             @Suppress("UNCHECKED_CAST")
-            return BrowseViewModel(path, repository, settingsStore, pinRepository) as T
+            return BrowseViewModel(path, context.applicationContext, repository, settingsStore, pinRepository) as T
         }
     }
 
     companion object {
         const val REFRESH_AFTER_MS = 30_000L
+        private const val FRESHNESS_TICK_MS = 30_000L
     }
 }

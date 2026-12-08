@@ -13,10 +13,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import coil3.ImageLoader
+import io.github.mgarmash.filex.data.repo.Availability
 import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.ui.offline.PinBadgeState
+import io.github.mgarmash.filex.ui.offline.PinFreshness
 import io.github.mgarmash.filex.ui.theme.FilexTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -127,6 +130,43 @@ class FolderBrowseContentTest {
         composeRule.onNodeWithTag("entry-details-${file.path}").performClick()
         composeRule.waitForIdle()
         assertEquals(file, details)
+    }
+
+    @Test
+    fun pinBadgeSyncActionUsesTheCoveringPin() {
+        val entry = entry("pinned.txt", size = 10L, modified = 100L)
+        var syncedPinId = -1L
+
+        composeRule.setContent {
+            FilexTheme {
+                FolderBrowseContent(
+                    state = BrowseUiState(
+                        entries = listOf(entry),
+                        fetchedAt = 1_000L,
+                        loaded = true,
+                    ),
+                    serverBaseUrl = null,
+                    imageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
+                    onRefresh = {},
+                    onOpenFolder = {},
+                    onOpenFile = {},
+                    onShowDetails = {},
+                    availability = mapOf(
+                        entry.path.toString() to PinBadgeState(
+                            availability = Availability.OFFLINE,
+                            freshness = PinFreshness.STALE_ERROR,
+                            lastSuccessAt = 1_000L,
+                            pinId = 42L,
+                        ),
+                    ),
+                    onSyncPin = { syncedPinId = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("pin-badge-sync-${entry.path}", useUnmergedTree = true).performClick()
+
+        assertEquals(42L, syncedPinId)
     }
 
     private fun entry(name: String, size: Long, modified: Long): RemoteEntry = RemoteEntry(
