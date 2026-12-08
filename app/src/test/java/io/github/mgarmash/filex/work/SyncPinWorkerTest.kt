@@ -17,6 +17,7 @@ import io.github.mgarmash.filex.api.upload.Uploader
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
@@ -80,7 +81,6 @@ class SyncPinWorkerTest {
         assertTrue(db.baselineDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId) > 0)
         assertTrue(db.pinDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId)!!.localBytes > 0)
     }
-
 
     @Test
     fun completedRunNotifiesThePinsDocumentsChildrenUri() = runBlocking {
@@ -148,6 +148,24 @@ class SyncPinWorkerTest {
         assertTrue("baseline rows=${db.baselineDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId)}", db.baselineDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, pinId) > 0)
     }
 
+    @Test
+    fun rowAccountMismatchIsNoopSuccessAndNeverRunsAnotherAccount() = runBlocking {
+        val pinId = insertPin()
+        val wrongAccount = AccountId("00000000-0000-4000-8000-000000000002")
+
+        val result = worker(pinId, wrongAccount).doWork()
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertEquals(io.github.mgarmash.filex.data.db.PinStatus.IDLE, db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)?.status)
+    }
+
+    @Test
+    fun deletedPinIsNoopSuccess() = runBlocking {
+        val result = worker(7_777_777L).doWork()
+
+        assertEquals(ListenableWorker.Result.success(), result)
+    }
+
     private suspend fun insertPin(): Long {
         File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/docs").mkdirs()
         return db.pinDao().insert(
@@ -155,11 +173,11 @@ class SyncPinWorkerTest {
         )
     }
 
-    private fun worker(pinId: Long): SyncPinWorker {
+    private fun worker(pinId: Long, accountId: AccountId = LEGACY_ACCOUNT_ID): SyncPinWorker {
         val executor = newExecutor()
         SyncPinWorker.executorFactory = { executor }
         return TestListenableWorkerBuilder<SyncPinWorker>(context)
-            .setInputData(workDataOf(SyncPinWorker.KEY_ACCOUNT_ID to io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID.value, SyncPinWorker.KEY_PIN_ID to pinId, SyncPinWorker.KEY_MODE to RunMode.MANUAL.name))
+            .setInputData(workDataOf(SyncPinWorker.KEY_ACCOUNT_ID to accountId.value, SyncPinWorker.KEY_PIN_ID to pinId, SyncPinWorker.KEY_MODE to RunMode.MANUAL.name))
             .build()
     }
 

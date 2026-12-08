@@ -15,9 +15,11 @@ import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.repo.RoomUploadBookmarkStore
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.TransferNotifier
 import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -32,6 +34,8 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -151,6 +155,9 @@ class TransferWorkerTest {
 
         assertEquals(listOf(0L to 3L), fakeServer.putRanges)
         assertEquals(1L, db.uploadBookmarkDao().count(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID))
+        val legacyDigest = sha256Hex("${FilexClient.normalizeBaseUrl(fakeServer.url())}|Files://docs/a.bin|${source.absolutePath}")
+        assertNotNull(db.uploadBookmarkDao().find(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, legacyDigest))
+        assertNull(db.uploadBookmarkDao().find(AccountId("00000000-0000-4000-8000-000000000002"), legacyDigest))
         assertEquals(TransferState.QUEUED, db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, id)?.state)
 
         val secondWorker = worker(id, newExecutor(realBookmarks))
@@ -176,13 +183,84 @@ class TransferWorkerTest {
         assertTrue(unauthorizedReported)
     }
 
+    @Test
+    fun rowAccountMismatchIsNoopSuccessAndDoesNotTouchTheServer() = runTest {
+        val destination = File(context.cacheDir, "worker-test-mismatch-${System.nanoTime()}/file.bin")
+        val id = insertDownload(destination)
+        val wrongAccount = AccountId("00000000-0000-4000-8000-000000000002")
+
+        val result = worker(id, newExecutor(), wrongAccount).doWork()
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertEquals(TransferState.QUEUED, db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, id)?.state)
+        assertTrue(fakeServer.downloadRanges.isEmpty())
+    }
+
+    @Test
+    fun deletedTransferIsNoopSuccess() = runTest {
+        val result = worker(8_888_888L, newExecutor()).doWork()
+
+        assertEquals(ListenableWorker.Result.success(), result)
+    }
+
+    @Test
+    fun transfersWithTheSameRemotePathInDifferentAccountsUseTheirOwnServerAndToken() = runTest {
+        fakeServer.fileBytes = byteArrayOf(1, 2, 3, 4, 5)
+        val otherServer = FakeTransferServer()
+        otherServer.fileBytes = byteArrayOf(5, 4, 3, 2, 1)
+        otherServer.start()
+        try {
+            val otherAccount = AccountId("00000000-0000-4000-8000-000000000002")
+            insertAccount(otherAccount, otherServer.url())
+            val legacyDestination = File(context.cacheDir, "worker-test-account-a-${System.nanoTime()}/file.bin")
+            val otherDestination = File(context.cacheDir, "worker-test-account-b-${System.nanoTime()}/file.bin")
+            val legacyId = insertDownload(legacyDestination)
+            val otherId = insertDownload(otherDestination, accountId = otherAccount)
+            val executor = newExecutor(
+                serverForAccount = { accountId -> if (accountId == otherAccount) otherServer else fakeServer },
+            )
+
+            val legacyResult = worker(legacyId, executor).doWork()
+            val otherResult = worker(otherId, executor, otherAccount).doWork()
+
+            assertEquals(ListenableWorker.Result.success(), legacyResult)
+            assertEquals(ListenableWorker.Result.success(), otherResult)
+            assertArrayEquals(fakeServer.fileBytes, legacyDestination.readBytes())
+            assertArrayEquals(otherServer.fileBytes, otherDestination.readBytes())
+            assertEquals(TransferState.DONE, db.transferDao().get(io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID, legacyId)?.state)
+            assertEquals(TransferState.DONE, db.transferDao().get(otherAccount, otherId)?.state)
+            assertEquals(listOf("bytes=0-"), fakeServer.downloadRanges)
+            assertEquals(listOf("bytes=0-"), otherServer.downloadRanges)
+            assertTrue(fakeServer.authorizationHeaders.isNotEmpty())
+            assertTrue(fakeServer.authorizationHeaders.all { it == "Bearer legacy-token" })
+            assertTrue(otherServer.authorizationHeaders.isNotEmpty())
+            assertTrue(otherServer.authorizationHeaders.all { it == "Bearer other-token" })
+        } finally {
+            otherServer.shutdown()
+        }
+    }
+
+    private fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+    private fun insertAccount(accountId: AccountId, serverUrl: String) {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT OR IGNORE INTO accounts " +
+                "(id, server_url, user_id, email, username, locale, display_name, server_info_json, server_info_fetched_at, created_at, last_used_at) " +
+                "VALUES (?, ?, 1, '', '', NULL, NULL, NULL, NULL, 0, 0)",
+            arrayOf(accountId.value, serverUrl),
+        )
+    }
+
     private suspend fun insertDownload(
         destination: File,
         purpose: TransferPurpose = TransferPurpose.USER,
+        accountId: AccountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
     ): Long = db.transferDao().insert(
         TransferRow(
 
-            accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,            direction = TransferDirection.DOWN,
+            accountId = accountId,
+            direction = TransferDirection.DOWN,
             remotePath = "Files://docs/file.bin",
             localUri = destination.absolutePath,
             displayName = "file.bin",
@@ -199,10 +277,14 @@ class TransferWorkerTest {
         ),
     )
 
-    private suspend fun insertUpload(source: File): Long = db.transferDao().insert(
+    private suspend fun insertUpload(
+        source: File,
+        accountId: AccountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
+    ): Long = db.transferDao().insert(
         TransferRow(
 
-            accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,            direction = TransferDirection.UP,
+            accountId = accountId,
+            direction = TransferDirection.UP,
             remotePath = "Files://docs/a.bin",
             localUri = source.absolutePath,
             displayName = "a.bin",
@@ -223,27 +305,32 @@ class TransferWorkerTest {
         bookmarks: UploadBookmarkStore = RoomUploadBookmarkStore(db.uploadBookmarkDao(), io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID),
         openFileBus: OpenFileBus = OpenFileBus(),
         isForeground: () -> Boolean = { false },
+        serverForAccount: (AccountId) -> FakeTransferServer = { fakeServer },
     ): TransferExecutor {
-        val api = FilexClient(
-            FilexClient.Config(
-                baseUrl = fakeServer.url(),
-                tokenProvider = { "api-token" },
-                userAgent = "filex-android/test (Android test)",
-                okHttp = OkHttpClient(),
-            ),
-        )
-        val connection = ServerConnection(
-            accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
-            api = api,
-            uploader = Uploader(api, fakeServer.url(), stagedThreshold = 4, sleeper = {}),
-            baseUrl = fakeServer.url(),
-        )
+        fun connection(accountId: io.github.mgarmash.filex.model.AccountId): ServerConnection {
+            val server = serverForAccount(accountId)
+            val token = if (accountId == io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID) "legacy-token" else "other-token"
+            val api = FilexClient(
+                FilexClient.Config(
+                    baseUrl = server.url(),
+                    tokenProvider = { token },
+                    userAgent = "filex-android/test (Android test)",
+                    okHttp = OkHttpClient(),
+                ),
+            )
+            return ServerConnection(
+                accountId = accountId,
+                api = api,
+                uploader = Uploader(api, server.url(), stagedThreshold = 4, sleeper = {}),
+                baseUrl = server.url(),
+            )
+        }
         unauthorizedReported = false
         return TransferExecutor(
             context = context,
             database = db,
             connectionFactory = object : ServerConnectionProvider {
-                override suspend fun connection(accountId: io.github.mgarmash.filex.model.AccountId): ServerConnection? = connection
+                override suspend fun connection(accountId: io.github.mgarmash.filex.model.AccountId): ServerConnection? = connection(accountId)
             },
             bookmarks = { bookmarks },
             notifier = TransferNotifier(context),
@@ -255,10 +342,10 @@ class TransferWorkerTest {
         )
     }
 
-    private fun worker(id: Long, executor: TransferExecutor): TransferWorker {
+    private fun worker(id: Long, executor: TransferExecutor, accountId: AccountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID): TransferWorker {
         TransferWorker.executorFactory = { executor }
         return TestListenableWorkerBuilder<TransferWorker>(context)
-            .setInputData(workDataOf(TransferWorker.KEY_ACCOUNT_ID to io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID.value, TransferWorker.KEY_TRANSFER_ID to id))
+            .setInputData(workDataOf(TransferWorker.KEY_ACCOUNT_ID to accountId.value, TransferWorker.KEY_TRANSFER_ID to id))
             .build()
     }
 }
@@ -271,6 +358,7 @@ private class FakeTransferServer(
     private var nextUpload = 0
     private val ranges = mutableListOf<Pair<Long, Long>>()
     private val downloadRangeHeaders = mutableListOf<String>()
+    private val authHeaders = mutableListOf<String?>()
     private var multipart = 0
 
     var fileBytes: ByteArray = byteArrayOf(1, 2, 3, 4, 5)
@@ -280,6 +368,8 @@ private class FakeTransferServer(
         get() = synchronized(ranges) { ranges.toList() }
     val downloadRanges: List<String>
         get() = synchronized(downloadRangeHeaders) { downloadRangeHeaders.toList() }
+    val authorizationHeaders: List<String?>
+        get() = synchronized(authHeaders) { authHeaders.toList() }
     val multipartCalls: Int
         get() = synchronized(this) { multipart }
 
@@ -294,6 +384,7 @@ private class FakeTransferServer(
     fun url(): String = server.url("/").toString()
 
     private fun handle(request: RecordedRequest): MockResponse {
+        synchronized(authHeaders) { authHeaders += request.getHeader("Authorization") }
         if (unauthorized) return json(401, """{"error":"unauthorized"}""")
         val url = request.requestUrl ?: return json(404, """{"error":"no url"}""")
         val path = url.encodedPath

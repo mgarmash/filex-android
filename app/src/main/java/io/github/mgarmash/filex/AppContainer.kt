@@ -35,6 +35,8 @@ import io.github.mgarmash.filex.push.AndroidUnifiedPushGateway
 import io.github.mgarmash.filex.push.FilexPushSessionApi
 import io.github.mgarmash.filex.push.RoomUnifiedPushStorage
 import io.github.mgarmash.filex.push.UnifiedPushController
+import io.github.mgarmash.filex.work.AccountWorkCancellation
+import io.github.mgarmash.filex.work.LegacyWorkMigration
 import io.github.mgarmash.filex.work.NotificationPollWorker
 import io.github.mgarmash.filex.work.OpenFileBus
 import io.github.mgarmash.filex.work.AccountConnectionProvider
@@ -68,7 +70,27 @@ class AppContainer(private val context: Context) {
     val database: FilexDatabase
         get() = FilexDatabase.get(context)
     val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
-    val syncScheduler: SyncScheduler by lazy { SyncScheduler(workManager, settingsStore) }
+    val syncScheduler: SyncScheduler by lazy {
+        SyncScheduler(
+            workManager = workManager,
+            settingsStore = settingsStore,
+            accountIdsProvider = {
+                database.accountDao().observeAll().first()
+                    .filter { it.serverUrl.isNotBlank() }
+                    .map { it.id }
+            },
+        )
+    }
+    val accountWorkCancellation: AccountWorkCancellation by lazy { AccountWorkCancellation(workManager) }
+    val legacyWorkMigration: LegacyWorkMigration by lazy {
+        LegacyWorkMigration(
+            workManager = workManager,
+            database = database,
+            settingsStore = settingsStore,
+            syncScheduler = syncScheduler,
+            transferScheduler = workManagerScheduler,
+        )
+    }
     val appLog: AppLog by lazy {
         AppLog(
             logEventDaoProvider = { database.logEventDao() },
@@ -226,15 +248,12 @@ class AppContainer(private val context: Context) {
             }
             NotificationPollWorker.enqueuePeriodic(workManager)
             NotificationPollWorker.enqueueNow(workManager)
+            rescheduleSync()
         },
         beforeSignOut = {
             unifiedPushController.unregisterForSignOut()
         },
-        cancelWork = { accountId ->
-            withContext(Dispatchers.IO) {
-                workManager.cancelAllWorkByTag("account:${accountId.value}").result.get()
-            }
-        },
+        cancelWork = { accountId -> accountWorkCancellation.cancel(accountId) },
         wipeLocalData = { accountId -> AccountWipe(database, tokenStore, context.filesDir, context.cacheDir).wipeAccount(accountId) },
             scope = applicationScope,
         )
@@ -322,6 +341,14 @@ class AppContainer(private val context: Context) {
         onUnauthorized = ::reportUnauthorized,
         syncUpdateNotificationsEnabled = { settingsStore.syncUpdateNotifications.first() },
     )
+
+    suspend fun rescheduleSync() {
+        syncScheduler.reschedule(
+            interval = settingsStore.syncInterval.first(),
+            wifiOnly = settingsStore.wifiOnly.first(),
+            chargingOnly = settingsStore.chargingOnly.first(),
+        )
+    }
 
     private suspend fun loadWorkStateSummaries(): List<WorkStateSummary> = withContext(Dispatchers.IO) {
         val query = WorkQuery.Builder.fromStates(

@@ -6,7 +6,7 @@ import androidx.work.WorkerParameters
 import io.github.mgarmash.filex.FilexApp
 import io.github.mgarmash.filex.model.AccountId
 
-/** Executes exactly one transfer row as unique work named `transfer-<id>`. */
+/** Executes exactly one transfer row as unique work named `transfer-<accountId>-<id>`. */
 class TransferWorker(
     context: Context,
     params: WorkerParameters,

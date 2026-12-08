@@ -60,6 +60,16 @@ sealed interface OfflineEvent {
     data class NeedsDecision(val pin: PinRow, val decision: UnpinResult.NeedsDecision) : OfflineEvent
 }
 
+internal suspend fun enqueueManualSyncAll(
+    pinRepository: PinRepository,
+    syncScheduler: SyncScheduler,
+) {
+    pinRepository.observeAllPins().first().forEach { pin ->
+        if (pin.status != PinStatus.SYNCING) pinRepository.markQueued(pin.accountId, pin.id)
+        syncScheduler.enqueuePin(pin.accountId, pin.id, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
+    }
+}
+
 class OfflineViewModel(
     private val accountId: AccountId,
     private val context: Context,
@@ -147,10 +157,7 @@ class OfflineViewModel(
 
     fun syncAll() {
         viewModelScope.launch {
-            pinRepository.observePins(accountId).first().forEach { pin ->
-                if (pin.status != PinStatus.SYNCING) pinRepository.markQueued(pin.accountId, pin.id)
-                syncScheduler.enqueuePin(pin.accountId, pin.id, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
-            }
+            enqueueManualSyncAll(pinRepository, syncScheduler)
         }
     }
 

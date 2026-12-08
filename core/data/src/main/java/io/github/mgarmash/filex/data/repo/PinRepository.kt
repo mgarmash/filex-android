@@ -136,6 +136,8 @@ class PinRepository(
 
     fun observePins(accountId: AccountId): Flow<List<PinRow>> = pinDao.observeForAccount(accountId)
 
+    fun observeAllPins(): Flow<List<PinRow>> = pinDao.observeAll()
+
     fun observePin(accountId: AccountId, pinId: Long): Flow<PinRow?> = pinDao.observeById(accountId, pinId)
 
     suspend fun exactPin(accountId: AccountId, path: String): PinRow? = withContext(workDispatcher) {

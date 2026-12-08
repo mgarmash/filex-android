@@ -63,7 +63,8 @@ class TransferExecutor(
         transferId: Long,
         setWorkerForeground: suspend (ForegroundInfo) -> Unit,
     ): ListenableWorker.Result {
-        val row = dao.get(accountId, transferId) ?: return ListenableWorker.Result.success()
+        val row = dao.getAnyAccount(transferId) ?: return ListenableWorker.Result.success()
+        if (row.accountId != accountId) return ListenableWorker.Result.success()
         when (row.state) {
             TransferState.DONE -> return ListenableWorker.Result.success()
             TransferState.FAILED -> return ListenableWorker.Result.failure()

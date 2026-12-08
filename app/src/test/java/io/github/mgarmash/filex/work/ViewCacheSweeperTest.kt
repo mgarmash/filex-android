@@ -38,6 +38,35 @@ class ViewCacheSweeperTest {
         }
     }
 
+
+    @Test
+    fun sweepCoversLegacyAndAccountScopedViewCacheLayouts() = runTest {
+        val root = createTempDirectory(prefix = "filex-cache").toFile()
+        try {
+            var now = 1_000L
+            val sweeper = ViewCacheSweeper(root) { now }
+            val legacyFile = File(root, "open/legacy-digest/report.bin").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(4))
+            }
+            val accountFile = File(root, "open/00000000-0000-4000-8000-000000000001/digest/report.bin").apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(4))
+            }
+            sweeper.touch(legacyFile)
+            now = 2_000L
+            sweeper.touch(accountFile)
+
+            val freed = sweeper.sweep(limitBytes = 4)
+
+            assertEquals(4L, freed)
+            assertFalse(legacyFile.exists())
+            assertTrue(accountFile.isFile)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun touchDoesNotOverwriteTheServerModificationTime() {
         val root = createTempDirectory(prefix = "filex-cache").toFile()
