@@ -22,9 +22,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -141,6 +143,7 @@ fun ServerStepContent(
             placeholder = { Text(stringResource(R.string.server_url_placeholder)) },
             singleLine = true,
             enabled = !checking,
+            colors = onboardingTextFieldColors(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Go,
@@ -156,22 +159,33 @@ fun ServerStepContent(
         }
         Button(
             onClick = onContinue,
-            enabled = !checking && serverUrl.isNotBlank(),
+            enabled = serverUrl.isNotBlank(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 24.dp)
                 .testTag("server_continue_button"),
         ) {
             if (checking) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                )
+                ButtonProgressIndicator()
             } else {
                 Text(stringResource(R.string.continue_button))
             }
         }
     }
+}
+
+@Composable
+private fun onboardingTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+@Composable
+private fun ButtonProgressIndicator() {
+    CircularProgressIndicator(
+        color = LocalContentColor.current,
+        modifier = Modifier.size(18.dp),
+        strokeWidth = 2.dp,
+    )
 }
 
 @Composable
@@ -241,18 +255,23 @@ private fun SignInStepContent(
                     }
                 },
                 enabled = !signingIn,
+                colors = onboardingTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp),
             )
             Button(
                 onClick = { onToken(token) },
-                enabled = !signingIn && token.isNotBlank(),
+                enabled = token.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp),
             ) {
-                Text(stringResource(R.string.validate_token))
+                if (signingIn) {
+                    ButtonProgressIndicator()
+                } else {
+                    Text(stringResource(R.string.validate_token))
+                }
             }
         }
         if (!reauth) {
@@ -296,6 +315,7 @@ private fun WaitingForBrowserContent(
             label = { Text(stringResource(R.string.manual_code_label)) },
             singleLine = true,
             enabled = !signingIn,
+            colors = onboardingTextFieldColors(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onCode(code) }),
             modifier = Modifier
@@ -304,16 +324,13 @@ private fun WaitingForBrowserContent(
         )
         Button(
             onClick = { onCode(code) },
-            enabled = !signingIn && code.isNotBlank(),
+            enabled = code.isNotBlank(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 16.dp),
         ) {
             if (signingIn) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                )
+                ButtonProgressIndicator()
             } else {
                 Text(stringResource(R.string.enter_code))
             }
