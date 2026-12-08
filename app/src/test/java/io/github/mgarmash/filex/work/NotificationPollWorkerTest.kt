@@ -44,6 +44,7 @@ class NotificationPollWorkerTest {
         database = Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        insertLegacyAccountPlaceholder(database)
         val settingsStore = SettingsStore(context)
         repository = NotificationRepository(
             notifStateDaoProvider = { database.notifStateDao() },

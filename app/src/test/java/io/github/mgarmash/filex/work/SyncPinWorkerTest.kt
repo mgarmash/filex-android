@@ -17,6 +17,7 @@ import io.github.mgarmash.filex.api.upload.Uploader
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
 import io.github.mgarmash.filex.notify.FilexNotifier
@@ -54,6 +55,7 @@ class SyncPinWorkerTest {
         db = Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        insertLegacyAccountPlaceholder(db)
         filesDir = File(context.cacheDir, "sync-worker-files-${System.nanoTime()}")
         filesDir.mkdirs()
         remote = FakeRemoteFs()
@@ -74,7 +76,7 @@ class SyncPinWorkerTest {
         val result = worker(pinId).doWork()
 
         assertEquals(db.pinDao().get(pinId)!!.statusDetail, ListenableWorker.Result.success(), result)
-        assertEquals("alpha", File(filesDir, "pins/Files/docs/a.txt").readText())
+        assertEquals("alpha", File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/docs/a.txt").readText())
         assertTrue(db.baselineDao().count(pinId) > 0)
         assertTrue(db.pinDao().get(pinId)!!.localBytes > 0)
     }
@@ -147,7 +149,7 @@ class SyncPinWorkerTest {
     }
 
     private suspend fun insertPin(): Long {
-        File(filesDir, "pins/Files/docs").mkdirs()
+        File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/docs").mkdirs()
         return db.pinDao().insert(
             PinRow(remotePath = "Files://docs", kind = PinKind.DIR, createdAt = 1L),
         )

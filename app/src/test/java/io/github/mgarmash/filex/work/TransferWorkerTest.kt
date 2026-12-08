@@ -52,6 +52,7 @@ class TransferWorkerTest {
         db = Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        insertLegacyAccountPlaceholder(db)
         fakeServer = FakeTransferServer()
         fakeServer.start()
     }
