@@ -9,15 +9,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.FileProvider
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.TransferDirection
 import io.github.mgarmash.filex.data.db.TransferRow
+import io.github.mgarmash.filex.files.FileIntents
 import io.github.mgarmash.filex.work.TransferCancelReceiver
 import java.io.File
 
@@ -91,10 +90,7 @@ class TransferNotifier(
     @SuppressLint("MissingPermission")
     fun showOpenReady(row: TransferRow, file: File, mimeType: String?) {
         if (!canPostNotifications()) return
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
-        val view = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, mimeType ?: "application/octet-stream")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val view = FileIntents.view(context, file, mimeType, edit = false)
         val canOpen = context.packageManager.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
         val builder = NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -106,6 +102,29 @@ class TransferNotifier(
                 context,
                 (row.id xor OPEN_REQUEST_OFFSET).toInt(),
                 view,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.setContentIntent(pending)
+        }
+        runCatching { manager.notify(finishedNotificationId(row.id), builder.build()) }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showShareReady(row: TransferRow, file: File, mimeType: String?) {
+        if (!canPostNotifications()) return
+        val share = FileIntents.share(context, file, mimeType)
+        val canShare = context.packageManager.queryIntentActivities(share, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
+        val builder = NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(row.displayName)
+            .setContentText(context.getString(if (canShare) R.string.tap_to_share else R.string.share_error))
+            .setAutoCancel(true)
+        if (canShare) {
+            val chooser = FileIntents.chooser(share, context.getString(R.string.share_file_chooser_title))
+            val pending = PendingIntent.getActivity(
+                context,
+                (row.id xor OPEN_REQUEST_OFFSET).toInt(),
+                chooser,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             builder.setContentIntent(pending)

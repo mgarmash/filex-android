@@ -222,7 +222,7 @@ interface SyncListener {
 | `pins` | `id` PK auto, `remote_path` UNIQUE, `kind` (FILE/DIR), `created_at`, `status`, `status_detail`, `last_success_at`, `last_run_json`, `cursor`, `last_full_walk_at`, `holding`, `held_count`, `local_bytes`, `has_baseline` (false until the first baseline save) | |
 | `baseline` | (`pin_id`, `rel`) PK, `local_sig`, `remote_sig`, `is_dir` | FK pins ON DELETE CASCADE |
 | `sync_issues` | `id` PK, `pin_id` FK, `rel`, `kind` (CONFLICT_COPY/MIXED/NAME_TOO_LONG/FAILED), `detail`, `created_at` | |
-| `transfers` | `id` PK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS), `mime`, `remote_sig`, `expect` | user transfers only; sync has its own progress. `remote_sig` (`size:lastModified`) guards partial-download resume; `expect` is the conditional upload precondition |
+| `transfers` | `id` PK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS/SHARE), `mime`, `remote_sig`, `expect` | user transfers only; sync has its own progress. `remote_sig` (`size:lastModified`) guards partial-download resume; `expect` is the conditional upload precondition |
 | `upload_bookmarks` | `key` PK, `upload_id`, `remote`, `local_path`, `size`, `mtime`, `chunk_size`, `offset`, `hash`, `created_at` | `UploadBookmarkStore` |
 | `shares_cache` | `id` PK, `token`, `url`, `remote_path`, `has_pin`, `expires_at`, `max_downloads`, `download_count`, `state`, `created_at` | refreshed from `/api/shares` |
 | `notif_state` | `id` PK = 1, `last_seen_id`, `last_poll_at` | |
@@ -351,9 +351,10 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   returns categorized rows to show and `Notifier.notifyBell(rows)` posts them;
   deep links use the extras listed above and `NotificationDeepLinkRouter`.
   `TransferNotifier` only builds the specialized foreground progress and
-  open-ready notifications needed by transfer workers.
-- Browse transfer entry points: the file details sheet wires Open and Save to
-  device (`ACTION_CREATE_DOCUMENT` + SAVE_AS), and the writable-folder FAB wires
+  open/share-ready notifications needed by transfer workers.
+- Browse transfer entry points: file rows open directly, the file details sheet
+  wires Open in another app, Share content (`ACTION_SEND` through FileProvider)
+  and Save to device (`ACTION_CREATE_DOCUMENT` + SAVE_AS), and the writable-folder FAB wires
   multi-file `ACTION_OPEN_DOCUMENT` uploads with replace/keep-both/cancel
   collision prompts. `ShareTargetActivity` provides the share-sheet folder
   picker and enqueues into the chosen writable folder.

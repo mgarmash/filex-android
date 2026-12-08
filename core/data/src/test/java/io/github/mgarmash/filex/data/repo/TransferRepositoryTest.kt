@@ -62,6 +62,16 @@ class TransferRepositoryTest {
     }
 
     @Test
+    fun enqueueShareDownloadUsesManagedViewCache() = runTest {
+        val id = repository.enqueueDownload(entry(size = 42, modified = 77), TransferPurpose.SHARE)
+
+        val row = db.transferDao().get(id)!!
+        assertEquals(TransferPurpose.SHARE, row.purpose)
+        assertTrue(row.localUri.contains("/open/"))
+        assertEquals(listOf(id), scheduler.enqueued.map { it.first })
+    }
+
+    @Test
     fun observeQueuePutsActiveFirstAndCapsFinishedHistory() = runTest {
         val dao = db.transferDao()
         val activeId = dao.insert(row(1, TransferState.QUEUED, updatedAt = 1))

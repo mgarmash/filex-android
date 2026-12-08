@@ -280,11 +280,16 @@ class TransferExecutor(
     }
 
     private suspend fun finishVisible(row: TransferRow) {
-        if (row.direction == TransferDirection.DOWN && row.purpose == TransferPurpose.OPEN) {
+        if (row.direction == TransferDirection.DOWN &&
+            (row.purpose == TransferPurpose.OPEN || row.purpose == TransferPurpose.SHARE)
+        ) {
             val file = File(row.localUri)
             if (file.isFile) {
+                val action = if (row.purpose == TransferPurpose.SHARE) OpenFileAction.SHARE else OpenFileAction.VIEW
                 if (isForeground()) {
-                    openFileBus.emit(OpenFileRequest(file, row.mime))
+                    openFileBus.emit(OpenFileRequest(file, row.mime, action))
+                } else if (row.purpose == TransferPurpose.SHARE) {
+                    notifier.showShareReady(row, file, row.mime)
                 } else {
                     notifier.showOpenReady(row, file, row.mime)
                 }

@@ -17,7 +17,7 @@ enum class TransferDirection { UP, DOWN }
 
 enum class TransferState { QUEUED, RUNNING, DONE, FAILED, CANCELLED }
 
-enum class TransferPurpose { USER, OPEN, SAVE_AS }
+enum class TransferPurpose { USER, OPEN, SAVE_AS, SHARE }
 
 enum class ShareCacheState { ACTIVE, EXPIRED, EXHAUSTED, REVOKED, UNKNOWN }
 
