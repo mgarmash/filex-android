@@ -133,6 +133,7 @@ class SettingsViewModelTest {
                 pinsDirectory = File(context.filesDir, "test-pins"),
                 viewCacheDirectory = viewCache,
                 imageLoader = ImageLoader.Builder(context).build(),
+                ioDispatcher = Dispatchers.Unconfined,
                 debugBuild = true,
             )
             advanceUntilIdle()

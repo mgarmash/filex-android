@@ -12,6 +12,7 @@ import io.github.mgarmash.filex.data.settings.Theme
 import io.github.mgarmash.filex.work.SyncScheduler
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +55,7 @@ class SettingsViewModel(
     private val viewCacheDirectory: File,
     private val imageLoader: ImageLoader,
     debugBuild: Boolean,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SettingsUiState(debugBuild = debugBuild))
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -125,14 +127,14 @@ class SettingsViewModel(
 
     fun clearViewCache() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { clearCompletedFiles(viewCacheDirectory) }
+            withContext(ioDispatcher) { clearCompletedFiles(viewCacheDirectory) }
             refreshStorageSizes()
         }
     }
 
     fun clearThumbnailCache() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            withContext(ioDispatcher) {
                 imageLoader.memoryCache?.clear()
                 imageLoader.diskCache?.clear()
             }
@@ -159,7 +161,7 @@ class SettingsViewModel(
 
     fun refreshStorageSizes() {
         viewModelScope.launch {
-            val sizes = withContext(Dispatchers.IO) {
+            val sizes = withContext(ioDispatcher) {
                 Triple(
                     directorySize(pinsDirectory),
                     directorySize(viewCacheDirectory),
