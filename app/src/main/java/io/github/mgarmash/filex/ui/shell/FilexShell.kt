@@ -58,11 +58,14 @@ import androidx.navigation.toRoute
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.repo.AuthState
+import io.github.mgarmash.filex.nav.About
 import io.github.mgarmash.filex.nav.Account
 import io.github.mgarmash.filex.nav.Folder
+import io.github.mgarmash.filex.nav.Licenses
 import io.github.mgarmash.filex.nav.More
 import io.github.mgarmash.filex.nav.NotificationDeepLinkAction
 import io.github.mgarmash.filex.nav.NotificationDeepLinkRouter
+import io.github.mgarmash.filex.nav.NotificationSettings
 import io.github.mgarmash.filex.nav.Notifications
 import io.github.mgarmash.filex.nav.Offline
 import io.github.mgarmash.filex.nav.Onboarding
@@ -73,6 +76,9 @@ import io.github.mgarmash.filex.nav.Transfers
 import io.github.mgarmash.filex.ui.browse.FolderRoute
 import io.github.mgarmash.filex.ui.browse.StoragesRoute
 import io.github.mgarmash.filex.ui.onboarding.OnboardingScreen
+import io.github.mgarmash.filex.ui.settings.AboutRoute
+import io.github.mgarmash.filex.ui.settings.LicensesRoute
+import io.github.mgarmash.filex.ui.settings.SettingsRoute
 import io.github.mgarmash.filex.ui.share.SharesRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationSettingsRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationsRoute
@@ -137,6 +143,8 @@ private fun SignedInNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val unreadCount by container.notificationRepository.unreadCount.collectAsStateWithLifecycle()
+    val moreServerUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
+    val moreServerInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
     val deepLinkRouter = remember(container) {
         NotificationDeepLinkRouter { container.accountRepository.serverUrl.value }
     }
@@ -168,7 +176,7 @@ private fun SignedInNavHost(
 
     LaunchedEffect(deepLinkIntent) {
         if (deepLinkIntent?.getBooleanExtra(NotificationDeepLinkRouter.EXTRA_OPEN_NOTIFICATION_SETTINGS, false) == true) {
-            navController.navigate(Settings)
+            navController.navigate(NotificationSettings)
             onDeepLinkConsumed()
             return@LaunchedEffect
         }
@@ -246,10 +254,13 @@ private fun SignedInNavHost(
                     MoreScreen(
                         authState = authState,
                         unreadCount = unreadCount ?: 0,
+                        serverUrl = moreServerUrl,
+                        serverRelease = moreServerInfo?.let { info -> info.release.ifBlank { info.version } },
                         onAccount = { navController.navigate(Account) },
                         onNotifications = { navController.navigate(Notifications) },
                         onSettings = { navController.navigate(Settings) },
                         onShares = { navController.navigate(Shares) },
+                        onAbout = { navController.navigate(About) },
                     )
                 }
                 composable<Shares> {
@@ -263,14 +274,31 @@ private fun SignedInNavHost(
                         container = container,
                         onBack = { navController.popBackStack() },
                         onOpenNotification = { row -> openNotificationTarget(row.target, row.id) },
-                        onOpenSettings = { navController.navigate(Settings) },
+                        onOpenSettings = { navController.navigate(NotificationSettings) },
                     )
                 }
                 composable<Settings> {
+                    SettingsRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
+                        onNotifications = { navController.navigate(NotificationSettings) },
+                    )
+                }
+                composable<NotificationSettings> {
                     NotificationSettingsRoute(
                         container = container,
                         onBack = { navController.popBackStack() },
                     )
+                }
+                composable<About> {
+                    AboutRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
+                        onLicenses = { navController.navigate(Licenses) },
+                    )
+                }
+                composable<Licenses> {
+                    LicensesRoute(onBack = { navController.popBackStack() })
                 }
                 composable<Account> {
                     AccountScreen(
@@ -377,10 +405,13 @@ private fun ComingSoonScreen(title: String) {
 private fun MoreScreen(
     authState: AuthState,
     unreadCount: Int,
+    serverUrl: String?,
+    serverRelease: String?,
     onAccount: () -> Unit,
     onNotifications: () -> Unit,
     onSettings: () -> Unit,
     onShares: () -> Unit,
+    onAbout: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -397,16 +428,20 @@ private fun MoreScreen(
             is AuthState.Reauthenticate -> authState.account.email
             AuthState.SignedOut -> null
         }
+        val accountDetails = listOfNotNull(
+            serverUrl?.let { stringResource(R.string.account_server_format, it) },
+            serverRelease?.let { stringResource(R.string.server_version_format, it) },
+        ).joinToString("\n").ifBlank { null }
+        MoreRowCard(
+            title = email ?: stringResource(R.string.account_title),
+            supporting = accountDetails,
+            onClick = onAccount,
+            modifier = Modifier.padding(top = 16.dp),
+        )
         MoreRowCard(
             title = stringResource(R.string.shares_title),
             supporting = stringResource(R.string.shares_menu_summary),
             onClick = onShares,
-            modifier = Modifier.padding(top = 16.dp),
-        )
-        MoreRowCard(
-            title = stringResource(R.string.account_title),
-            supporting = email?.let { stringResource(R.string.account_email_format, it) },
-            onClick = onAccount,
         )
         MoreRowCard(
             title = stringResource(R.string.notifications_title),
@@ -419,8 +454,13 @@ private fun MoreScreen(
         )
         MoreRowCard(
             title = stringResource(R.string.settings_title),
-            supporting = null,
+            supporting = stringResource(R.string.settings_menu_summary),
             onClick = onSettings,
+        )
+        MoreRowCard(
+            title = stringResource(R.string.about_title),
+            supporting = stringResource(R.string.about_menu_summary),
+            onClick = onAbout,
         )
     }
 }

@@ -23,17 +23,20 @@ class ServerConnectionFactory(
     private val tokenProvider: () -> String?,
     private val okHttp: OkHttpClient,
     private val userAgent: String,
-    private val debugLogging: Boolean,
+    private val debugBuild: Boolean,
+    private val logger: (String) -> Unit = {},
 ) : ServerConnectionProvider {
     private var cachedBaseUrl: String? = null
     private var cached: ServerConnection? = null
+    private var cachedDebugLogging: Boolean? = null
 
     override suspend fun current(): ServerConnection? {
         val raw = settingsStore.serverUrl.first() ?: return null
         val baseUrl = FilexClient.normalizeBaseUrl(raw)
+        val debugLogging = debugBuild && settingsStore.diagnosticsHttpLogging.first()
         synchronized(this) {
             val existing = cached
-            if (existing != null && cachedBaseUrl == baseUrl) return existing
+            if (existing != null && cachedBaseUrl == baseUrl && cachedDebugLogging == debugLogging) return existing
             val api = FilexClient(
                 FilexClient.Config(
                     baseUrl = baseUrl,
@@ -41,10 +44,12 @@ class ServerConnectionFactory(
                     userAgent = userAgent,
                     okHttp = okHttp,
                     debugLogging = debugLogging,
+                    logger = logger,
                 ),
             )
             return ServerConnection(api, Uploader(api, baseUrl), baseUrl).also {
                 cachedBaseUrl = baseUrl
+                cachedDebugLogging = debugLogging
                 cached = it
             }
         }

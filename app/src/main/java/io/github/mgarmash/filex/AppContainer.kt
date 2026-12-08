@@ -5,21 +5,25 @@ import android.app.Application.ActivityLifecycleCallbacks
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkQuery
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.data.Wipe
 import io.github.mgarmash.filex.data.db.FilexDatabase
+import io.github.mgarmash.filex.data.logging.AppLog
 import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.BrowseRepository
+import io.github.mgarmash.filex.data.repo.DiagnosticsRepository
 import io.github.mgarmash.filex.data.repo.FilexApiFactory
 import io.github.mgarmash.filex.data.repo.NotificationRepository
 import io.github.mgarmash.filex.data.repo.RoomUploadBookmarkStore
 import io.github.mgarmash.filex.data.repo.ShareRepository
 import io.github.mgarmash.filex.data.repo.TransferRepository
+import io.github.mgarmash.filex.data.repo.WorkStateSummary
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.notify.FilexNotifier
@@ -32,6 +36,7 @@ import io.github.mgarmash.filex.push.UnifiedPushController
 import io.github.mgarmash.filex.work.NotificationPollWorker
 import io.github.mgarmash.filex.work.OpenFileBus
 import io.github.mgarmash.filex.work.ServerConnectionFactory
+import io.github.mgarmash.filex.work.SyncScheduler
 import io.github.mgarmash.filex.work.TransferExecutor
 import io.github.mgarmash.filex.work.WorkManagerTransferScheduler
 import java.io.IOException
@@ -40,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.Interceptor
@@ -61,6 +67,14 @@ class AppContainer(private val context: Context) {
     val database: FilexDatabase
         get() = FilexDatabase.get(context)
     val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
+    val syncScheduler: SyncScheduler by lazy { SyncScheduler(workManager) }
+    val appLog: AppLog by lazy {
+        AppLog(
+            logEventDaoProvider = { database.logEventDao() },
+            scope = applicationScope,
+            debugBuild = BuildConfig.DEBUG,
+        )
+    }
     val transferNotifier: TransferNotifier by lazy { TransferNotifier(context) }
     val openFileBus: OpenFileBus by lazy { OpenFileBus() }
     val bookmarkStore: RoomUploadBookmarkStore by lazy { RoomUploadBookmarkStore(database.uploadBookmarkDao()) }
@@ -120,14 +134,17 @@ class AppContainer(private val context: Context) {
 
     fun filexClient(baseUrl: String): FilexClient = newFilexClient(baseUrl, storedTokenProvider)
 
+    private fun httpDebugLoggingEnabled(): Boolean =
+        BuildConfig.DEBUG && runBlocking { settingsStore.diagnosticsHttpLogging.first() }
+
     private fun newFilexClient(baseUrl: String, tokenProvider: () -> String?): FilexClient = FilexClient(
         FilexClient.Config(
             baseUrl = baseUrl,
             tokenProvider = tokenProvider,
             userAgent = "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
             okHttp = okHttpClient,
-            debugLogging = BuildConfig.DEBUG,
-            logger = { message -> Log.d("FilexClient", message) },
+            debugLogging = httpDebugLoggingEnabled(),
+            logger = { message -> appLog.d("FilexClient", message) },
         ),
     )
 
@@ -218,7 +235,8 @@ class AppContainer(private val context: Context) {
             tokenProvider = storedTokenProvider,
             okHttp = okHttpClient,
             userAgent = "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
-            debugLogging = BuildConfig.DEBUG,
+            debugBuild = BuildConfig.DEBUG,
+            logger = { message -> appLog.d("FilexClient", message) },
         )
     }
 
@@ -230,6 +248,16 @@ class AppContainer(private val context: Context) {
             scheduler = workManagerScheduler,
         )
     }
+
+    val diagnosticsRepository = DiagnosticsRepository(
+        context = context,
+        databaseProvider = { database },
+        settingsStore = settingsStore,
+        workStateProvider = ::loadWorkStateSummaries,
+        appVersionName = BuildConfig.VERSION_NAME,
+        appVersionCode = BuildConfig.VERSION_CODE,
+        buildType = BuildConfig.BUILD_TYPE,
+    )
 
     fun newTransferExecutor(): TransferExecutor = TransferExecutor(
         context = context,
@@ -243,6 +271,28 @@ class AppContainer(private val context: Context) {
         enqueueCacheSweep = workManagerScheduler::enqueueCacheSweep,
         isForeground = isForeground,
     )
+
+    private suspend fun loadWorkStateSummaries(): List<WorkStateSummary> = withContext(Dispatchers.IO) {
+        val query = WorkQuery.Builder.fromStates(
+            listOf(
+                WorkInfo.State.ENQUEUED,
+                WorkInfo.State.RUNNING,
+                WorkInfo.State.BLOCKED,
+                WorkInfo.State.CANCELLED,
+                WorkInfo.State.FAILED,
+                WorkInfo.State.SUCCEEDED,
+            ),
+        ).build()
+        workManager.getWorkInfos(query).get().map { info ->
+            WorkStateSummary(
+                id = info.id.toString(),
+                state = info.state.name,
+                runAttemptCount = info.runAttemptCount,
+                nextScheduleTimeMillis = info.nextScheduleTimeMillis,
+                tags = info.tags.toList(),
+            )
+        }
+    }
 
     init {
         unauthorizedInterceptor.listener = { accountRepository.onUnauthorizedResponse() }

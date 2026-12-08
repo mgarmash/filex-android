@@ -55,15 +55,24 @@ data class Account(val userId: Long, val email: String, val username: String, va
 
 ## :core:api — `FilexClient`
 
-One instance per signed-in account. Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent, okHttp: OkHttpClient, debugLogging: Boolean = false, logger: (String) -> Unit = {})`.
+Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent,
+okHttp: OkHttpClient, debugLogging: Boolean = false, logger: (String) -> Unit = {})`.
+`AppContainer` does not cache a long-lived client for repository operations;
+repositories construct clients lazily for server operations, so the diagnostics
+logging gate below is evaluated for each new client. The transfer
+`ServerConnectionFactory` may reuse its connection only while both the server URL
+and diagnostics logging state are unchanged; changing the setting rebuilds it for
+the next transfer.
 `baseUrl` is normalised: scheme required (`https://` added if missing), no
 trailing `/`, path prefix kept (a server under `/filex` works).
 
 OkHttp: connect 15 s, read 60 s (per read, so long bodies are fine), write
 60 s, no call timeout; HTTP/2 ping interval 30 s; `Authorization: Bearer`
 added by an interceptor; `User-Agent: filex-android/<versionName> (Android <release>)`.
-A logging interceptor exists only in debug and redacts `Authorization`,
-`Cookie`, `Set-Cookie` and any `token`/`code`/`verifier`/`password` JSON field.
+A logging interceptor can exist only in debug builds; at runtime it is also
+gated by the diagnostics HTTP logging setting, which defaults to off. It
+redacts `Authorization`, `Cookie`, `Set-Cookie` and any
+`token`/`code`/`verifier`/`password`/push-secret JSON field.
 
 Errors: every non-2xx becomes `FilexApiException(status, code, message, body)`
 (`code` = the envelope's `error` or `code` string, `message` = `message`, else
@@ -226,11 +235,13 @@ migration and a migration test.
 Other `:core:data` pieces: `TokenStore` (ADR-0002), `SettingsStore`
 (DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
 category toggles, UnifiedPush registration (`enabled`, distributor, endpoint hash,
-device id, registered-at, reauth-required), view-cache limit, theme, pending auth
-attempt, cached ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
+device id, registered-at, reauth-required), view-cache limit, theme,
+diagnostics HTTP logging (default off), pending auth attempt, cached
+ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
-`NotificationRepository`, `DiagnosticsRepository`; `RoomSyncStateStore`,
-`RoomUploadBookmarkStore` (implements `UploadBookmarkStore`),
+`NotificationRepository`, `DiagnosticsRepository` (writes redacted text reports
+to `cacheDir/diag/`); `AppLog` (redacting logger backed by `log_events`);
+`RoomSyncStateStore`, `RoomUploadBookmarkStore` (implements `UploadBookmarkStore`),
 `ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`), and
 `SyncRunner`.
 
@@ -292,8 +303,9 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 - Navigation (type-safe routes): `Onboarding`, `Storages`,
   `Folder(path: String, selectedPath: String? = null, trashPath: String? = null)`,
   `Offline`, `PinDetail(id)`, `Transfers`, `Shares`, `Notifications`,
-  `Settings`, `Diagnostics`, `Licenses`, `More`, `Account`. The optional fields
-  are used only by notification deep links. Bottom bar:
+  `Settings`, `NotificationSettings`, `Diagnostics`, `Licenses`, `About`,
+  `More`, `Account`. The optional fields are used only by notification deep
+  links. Bottom bar:
   Files · Offline · Transfers · More.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`,
@@ -308,7 +320,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `FOREGROUND_SERVICE_DATA_SYNC` permission; `POST_NOTIFICATIONS` requested on
   Android 13+ when the user first starts a transfer (or from later settings/pin
   flows), never at launch.
-- Providers: `FileProvider` (`${applicationId}.files`, paths `pins/`, `cache/open/`),
+- Providers: `FileProvider` (`${applicationId}.files`, paths `cache/diag/` for
+  exported diagnostics plus `pins/` and `cache/open/` for transfer/viewer files),
   `PinsDocumentsProvider` (`${applicationId}.documents`, T-16).
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).

@@ -34,10 +34,16 @@ data object Notifications
 data object Settings
 
 @Serializable
+data object NotificationSettings
+
+@Serializable
 data object Diagnostics
 
 @Serializable
 data object Licenses
+
+@Serializable
+data object About
 
 @Serializable
 data object More

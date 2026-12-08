@@ -9,11 +9,15 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mgarmash.filex.data.settings.Theme as AppTheme
 import io.github.mgarmash.filex.ui.shell.FilexRoot
 import io.github.mgarmash.filex.ui.theme.FilexTheme
 import io.github.mgarmash.filex.work.OpenFileRequest
@@ -27,8 +31,16 @@ class MainActivity : ComponentActivity() {
         deepLinkIntent.value = intent
         enableEdgeToEdge()
         setContent {
-            FilexTheme {
-                val container = (application as FilexApp).container
+            val container = (application as FilexApp).container
+            val theme by container.settingsStore.theme.collectAsStateWithLifecycle(initialValue = AppTheme.SYSTEM)
+            val systemDark = isSystemInDarkTheme()
+            FilexTheme(
+                darkTheme = when (theme) {
+                    AppTheme.SYSTEM -> systemDark
+                    AppTheme.LIGHT -> false
+                    AppTheme.DARK -> true
+                },
+            ) {
                 LaunchedEffect(container.openFileBus) {
                     container.openFileBus.requests.collect { request ->
                         openDownloadedFile(this@MainActivity, request)

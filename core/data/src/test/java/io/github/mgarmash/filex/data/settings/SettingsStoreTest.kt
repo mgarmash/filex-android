@@ -11,6 +11,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -41,8 +42,17 @@ class SettingsStoreTest {
         assertEquals(false, store.unifiedPushEnabled.first())
         assertEquals(UnifiedPushRegistration(), store.unifiedPushRegistration.first())
         assertEquals(false, store.onboardingDone.first())
+        assertEquals(false, store.diagnosticsHttpLogging.first())
         assertEquals(Theme.SYSTEM, store.theme.first())
         assertEquals(BrowseSort(), store.browseSort.first())
+    }
+
+
+    @Test
+    fun diagnosticsHttpLoggingDefaultsOff() = runTest {
+        val store = newStore(backgroundScope)
+
+        assertFalse(store.diagnosticsHttpLogging.first())
     }
 
     @Test
@@ -76,6 +86,7 @@ class SettingsStoreTest {
         store.setPendingAuth(pending)
         store.setUnifiedPushEnabled(true)
         store.setOnboardingDone(true)
+        store.setDiagnosticsHttpLogging(true)
         store.setTheme(Theme.DARK)
         store.setBrowseSort(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING))
 
@@ -91,6 +102,7 @@ class SettingsStoreTest {
         assertEquals(pending, store.pendingAuth.first())
         assertEquals(true, store.unifiedPushEnabled.first())
         assertEquals(true, store.onboardingDone.first())
+        assertEquals(true, store.diagnosticsHttpLogging.first())
         assertEquals(Theme.DARK, store.theme.first())
         assertEquals(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING), store.browseSort.first())
     }
@@ -161,6 +173,7 @@ class SettingsStoreTest {
         store.clear()
 
         assertEquals(false, store.onboardingDone.first())
+        assertEquals(false, store.diagnosticsHttpLogging.first())
         assertEquals(Theme.SYSTEM, store.theme.first())
     }
 
