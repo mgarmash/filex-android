@@ -23,7 +23,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -160,7 +159,7 @@ fun ServerStepContent(
         }
         Button(
             onClick = onContinue,
-            enabled = serverUrl.isNotBlank(),
+            enabled = !checking && serverUrl.isNotBlank(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 24.dp)
@@ -183,7 +182,7 @@ private fun onboardingTextFieldColors() = OutlinedTextFieldDefaults.colors(
 @Composable
 private fun ButtonProgressIndicator() {
     CircularProgressIndicator(
-        color = LocalContentColor.current,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.size(18.dp),
         strokeWidth = 2.dp,
     )
@@ -232,7 +231,10 @@ private fun SignInStepContent(
         OutlinedButton(
             onClick = { showTokenEntry = !showTokenEntry },
             enabled = !signingIn,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant),
+            border = BorderStroke(
+                1.dp,
+                if (signingIn) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
@@ -264,7 +266,7 @@ private fun SignInStepContent(
             )
             Button(
                 onClick = { onToken(token) },
-                enabled = token.isNotBlank(),
+                enabled = !signingIn && token.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp),
@@ -326,7 +328,7 @@ private fun WaitingForBrowserContent(
         )
         Button(
             onClick = { onCode(code) },
-            enabled = code.isNotBlank(),
+            enabled = !signingIn && code.isNotBlank(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 16.dp),

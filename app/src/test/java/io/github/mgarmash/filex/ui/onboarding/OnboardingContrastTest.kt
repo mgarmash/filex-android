@@ -3,6 +3,7 @@ package io.github.mgarmash.filex.ui.onboarding
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import io.github.mgarmash.filex.ui.theme.FilexTheme
@@ -40,11 +41,12 @@ class OnboardingContrastTest {
         val scheme = requireNotNull(colors)
         assertContrast(scheme.onBackground, scheme.background, "root content color on the app background")
         assertContrast(scheme.onSurface, scheme.background, "primary text on the app background")
-        assertContrast(scheme.onSurfaceVariant, scheme.background, "field labels and secondary text on the app background")
+        assertContrast(scheme.onSurfaceVariant, scheme.background, "field labels, secondary text and control outlines")
         assertContrast(scheme.error, scheme.background, "error text on the app background")
         assertContrast(scheme.primary, scheme.background, "text buttons and progress on the app background")
-        assertContrast(scheme.onSurfaceVariant, scheme.background, "text field outlines on the app background")
-        assertContrast(scheme.onPrimary, scheme.primary, "filled button text and progress")
+        assertContrast(scheme.onPrimary, scheme.primary, "filled button text")
+        val disabledButtonContainer = scheme.onSurface.copy(alpha = 0.12f).compositeOver(scheme.background)
+        assertContrast(scheme.onSurface, disabledButtonContainer, "button progress on the disabled button container")
         assertContrast(scheme.onSurface, scheme.surfaceVariant, "server summary primary text")
         assertContrast(scheme.onSurfaceVariant, scheme.surfaceVariant, "server summary secondary text")
         assertContrast(scheme.error, scheme.surfaceVariant, "server warnings on the summary card")
