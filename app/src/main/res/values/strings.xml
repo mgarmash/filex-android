@@ -105,10 +105,52 @@
     <string name="file_type">File</string>
     <string name="folder_type">Folder</string>
 
+    <string name="settings_title">Settings</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="mark_all_read">Mark all read</string>
+    <string name="load_more">Load more</string>
+    <string name="notifications_empty_title">No notifications</string>
+    <string name="notifications_empty_body">New server events will appear here.</string>
+    <string name="notifications_refresh_error">Could not refresh notifications</string>
+    <string name="notification_settings_title">Notification settings</string>
+    <string name="notification_permission_title">Android notifications</string>
+    <string name="notification_permission_not_required">Notifications do not need a runtime permission on this Android version.</string>
+    <string name="notification_permission_allowed">Android notifications are allowed.</string>
+    <string name="notification_permission_denied">Android notifications are off. filex can poll the server, but Android will not show its notifications.</string>
+    <string name="allow_notifications">Allow</string>
+    <string name="notification_categories_title">Categories</string>
+    <string name="notification_category_incoming_files">Incoming files</string>
+    <string name="notification_category_comments">Comments</string>
+    <string name="notification_category_problems">Problems</string>
+    <string name="notification_category_shares">Shares</string>
+    <string name="notification_category_my_file_activity">My file activity</string>
+    <string name="notification_category_server">Server</string>
+    <string name="notification_category_sync">Sync</string>
+    <string name="notification_category_transfers">Transfers</string>
+    <string name="android_channel_settings">Android channel settings</string>
+    <string name="android_channel_settings_body">Manage sound, importance and badges for each channel.</string>
+    <string name="notification_delivery_limits">While the app is open, the bell is checked every 30 seconds. In the background Android checks it at most about every 15 minutes; battery saver and Doze can delay this further, and a force-stopped app delivers nothing until it is opened again.</string>
+    <string name="notifications_unread_format">%1$d unread</string>
+    <string name="open_in_browser">Open in browser</string>
+    <string name="trash_item_message">This item is in the server trash.</string>
+
+    <plurals name="notification_summary_title">
+        <item quantity="one">%1$d new notification</item>
+        <item quantity="other">%1$d new notifications</item>
+    </plurals>
+
+    <string name="channel_progress">Background progress</string>
+    <string name="channel_incoming_files">Incoming files</string>
+    <string name="channel_comments">Comments</string>
+    <string name="channel_problems">Problems</string>
+    <string name="channel_shares">Shares</string>
+    <string name="channel_my_file_activity">My file activity</string>
+    <string name="channel_server">Server</string>
+    <string name="channel_sync">Sync</string>
+    <string name="channel_transfers">Transfers</string>
     <string name="details">Details</string>
     <string name="copy">Copy</string>
     <string name="share">Share</string>
-    <string name="open_in_browser">Open in browser</string>
 
     <string name="shares_title">Shares</string>
     <string name="shares_menu_summary">Create and manage your public links</string>

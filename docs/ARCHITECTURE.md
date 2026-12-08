@@ -278,9 +278,11 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   factory, database, stores, repositories, WorkManager facade, notifier).
 - Single `MainActivity` (Compose, edge-to-edge). `AuthCallbackActivity` for
   `filex://auth`. `ShareTargetActivity` for inbound `ACTION_SEND`/`SEND_MULTIPLE`.
-- Navigation (type-safe routes): `Onboarding`, `Storages`, `Folder(path: String)`,
+- Navigation (type-safe routes): `Onboarding`, `Storages`,
+  `Folder(path: String, selectedPath: String? = null, trashPath: String? = null)`,
   `Offline`, `PinDetail(id)`, `Transfers`, `Shares`, `Notifications`,
-  `Settings`, `Diagnostics`, `Licenses`, `More`, `Account`. Bottom bar:
+  `Settings`, `Diagnostics`, `Licenses`, `More`, `Account`. The optional fields
+  are used only by notification deep links. Bottom bar:
   Files · Offline · Transfers · More.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`.
@@ -297,3 +299,7 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `PinsDocumentsProvider` (`${applicationId}.documents`, T-16).
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).
+- `Notifier` (`.notify`) is the single Android-notification surface for server
+  bell rows and local transfer/sync events. `NotificationRepository.poll()`
+  returns categorized rows to show and `Notifier.notifyBell(rows)` posts them;
+  deep links use the extras listed above and `NotificationDeepLinkRouter`.

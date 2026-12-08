@@ -17,13 +17,13 @@ dependency is used now, or which later task is expected to add the usage.
 | Compose Material 3 | BOM-managed (1.4.0) | Apache-2.0 | `:app` | Material 3 theme and components |
 | Compose Material Icons Extended | BOM-managed (1.7.8) | Apache-2.0 | `:app` | Bottom-navigation and form icons |
 | Activity Compose | 1.13.0 | Apache-2.0 | `:app` | `ComponentActivity`, `setContent`, edge-to-edge |
-| Lifecycle Runtime/ViewModel Compose | 2.11.1 | Apache-2.0 | `:app` | Lifecycle-aware Compose state and manually-created ViewModels |
+| Lifecycle Runtime/ViewModel Compose + Lifecycle Process | 2.11.1 | Apache-2.0 | `:app` | Lifecycle-aware Compose state, manually-created ViewModels and foreground detection for notification polling |
 | Navigation Compose | 2.10.2 | Apache-2.0 | `:app` | Type-safe navigation |
 | Room runtime/ktx/compiler | 2.8.5 | Apache-2.0 | `:core:data` | Offline-first database and exported schemas |
 | WorkManager runtime/testing | 2.12.0 | Apache-2.0 | `:app` (runtime; workers in T-09/T-11/T-13) | Reliable background transfers, sync and polling; sign-out cancellation |
 | DataStore Preferences | 1.3.0 | Apache-2.0 | `:core:data` | Settings, pending-auth and encrypted-token storage |
 | OkHttp | 5.5.1 | Apache-2.0 | `:core:api`, `:app`; `:core:data` tests | HTTP client |
-| MockWebServer | 5.5.1 | Apache-2.0 | `:core:api`, `:core:data` tests | HTTP API, account-state and sync adapter unit tests |
+| MockWebServer | 5.5.1 | Apache-2.0 | `:core:api`, `:core:data`, `:app` tests | HTTP API, account-state and sync adapter unit tests |
 | kotlinx.serialization JSON | 1.13.0 | Apache-2.0 | `:core:api`, `:core:data`, `:app` | JSON DTO parsing, persistence with forward compatibility and type-safe routes |
 | kotlinx.coroutines core/android/test | 1.11.0 | Apache-2.0 | `:core:api` (core/test), `:core:sync`, `:core:data` (core/test), `:app` (android/test) | Coroutines, Android integration and tests |
 | Coil Compose / OkHttp networking | 3.6.3 | Apache-2.0 | `:app` | Image thumbnails with a separate authenticated loader and 200 MiB disk cache |
