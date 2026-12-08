@@ -126,6 +126,7 @@ fun SettingsRoute(
             onClearThumbnailCache = viewModel::clearThumbnailCache,
             onThemeChange = viewModel::setTheme,
             onDiagnosticsHttpLoggingChange = viewModel::setDiagnosticsHttpLogging,
+            onSyncUpdateNotificationsChange = viewModel::setSyncUpdateNotifications,
             onExportDiagnostics = viewModel::exportDiagnostics,
             onNotifications = onNotifications,
             modifier = Modifier
@@ -151,6 +152,7 @@ private fun SettingsContent(
     onClearThumbnailCache: () -> Unit,
     onThemeChange: (Theme) -> Unit,
     onDiagnosticsHttpLoggingChange: (Boolean) -> Unit,
+    onSyncUpdateNotificationsChange: (Boolean) -> Unit,
     onExportDiagnostics: () -> Unit,
     onNotifications: () -> Unit,
     modifier: Modifier = Modifier,
@@ -215,6 +217,14 @@ private fun SettingsContent(
                 title = stringResource(R.string.settings_parallel_transfers),
                 value = state.transfers.toString(),
                 onClick = { dialog = SettingsDialog.Transfers },
+            )
+            HorizontalDivider()
+            SwitchRow(
+                title = stringResource(R.string.settings_sync_update_notifications),
+                summary = stringResource(R.string.settings_sync_update_notifications_summary),
+                checked = state.syncUpdateNotifications,
+                onCheckedChange = onSyncUpdateNotificationsChange,
+                testTag = "settings-sync-update-notifications",
             )
         }
 

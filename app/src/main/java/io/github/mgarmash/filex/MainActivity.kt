@@ -68,16 +68,21 @@ class MainActivity : ComponentActivity() {
 
 private fun openDownloadedFile(context: Context, request: OpenFileRequest) {
     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", File(request.file.absolutePath))
-    val view = Intent(Intent.ACTION_VIEW)
+    val view = Intent(if (request.edit) Intent.ACTION_EDIT else Intent.ACTION_VIEW)
         .setDataAndType(uri, request.mimeType ?: "application/octet-stream")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        .addFlags(if (request.edit) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
     val canOpen = context.packageManager.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
     if (!canOpen) {
         Toast.makeText(context, R.string.open_error, Toast.LENGTH_LONG).show()
         return
     }
     try {
-        context.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        context.startActivity(
+            Intent.createChooser(view, null)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .addFlags(if (request.edit) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0),
+        )
     } catch (error: ActivityNotFoundException) {
         Toast.makeText(context, R.string.open_error, Toast.LENGTH_LONG).show()
     }

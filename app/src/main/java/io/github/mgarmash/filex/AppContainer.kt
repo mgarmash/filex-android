@@ -20,6 +20,7 @@ import io.github.mgarmash.filex.data.repo.BrowseRepository
 import io.github.mgarmash.filex.data.repo.DiagnosticsRepository
 import io.github.mgarmash.filex.data.repo.FilexApiFactory
 import io.github.mgarmash.filex.data.repo.NotificationRepository
+import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.repo.RoomUploadBookmarkStore
 import io.github.mgarmash.filex.data.repo.ShareRepository
 import io.github.mgarmash.filex.data.repo.TransferRepository
@@ -36,6 +37,8 @@ import io.github.mgarmash.filex.push.UnifiedPushController
 import io.github.mgarmash.filex.work.NotificationPollWorker
 import io.github.mgarmash.filex.work.OpenFileBus
 import io.github.mgarmash.filex.work.ServerConnectionFactory
+import io.github.mgarmash.filex.data.syncstore.SyncRunner
+import io.github.mgarmash.filex.work.SyncPinExecutor
 import io.github.mgarmash.filex.work.SyncScheduler
 import io.github.mgarmash.filex.work.TransferExecutor
 import io.github.mgarmash.filex.work.WorkManagerTransferScheduler
@@ -67,7 +70,7 @@ class AppContainer(private val context: Context) {
     val database: FilexDatabase
         get() = FilexDatabase.get(context)
     val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
-    val syncScheduler: SyncScheduler by lazy { SyncScheduler(workManager) }
+    val syncScheduler: SyncScheduler by lazy { SyncScheduler(workManager, settingsStore) }
     val appLog: AppLog by lazy {
         AppLog(
             logEventDaoProvider = { database.logEventDao() },
@@ -215,6 +218,8 @@ class AppContainer(private val context: Context) {
         scope = applicationScope,
     )
 
+    val pinRepository: PinRepository by lazy { PinRepository(context.filesDir, database) }
+
     val browseRepository = BrowseRepository(
         remoteEntryDaoProvider = { database.remoteEntryDao() },
         apiProvider = {
@@ -270,6 +275,28 @@ class AppContainer(private val context: Context) {
         onUnauthorized = accountRepository::onUnauthorizedResponse,
         enqueueCacheSweep = workManagerScheduler::enqueueCacheSweep,
         isForeground = isForeground,
+    )
+
+
+    fun newSyncPinExecutor(): SyncPinExecutor = SyncPinExecutor(
+        context = context,
+        database = database,
+        notifier = notifier,
+        runnerFactory = { listener ->
+            connectionFactory.current()?.let { connection ->
+                SyncRunner(
+                    filesDir = context.filesDir,
+                    database = database,
+                    api = connection.api,
+                    uploader = connection.uploader,
+                    bookmarks = bookmarkStore,
+                    settings = settingsStore,
+                    listener = listener,
+                )
+            }
+        },
+        onUnauthorized = accountRepository::onUnauthorizedResponse,
+        syncUpdateNotificationsEnabled = { settingsStore.syncUpdateNotifications.first() },
     )
 
     private suspend fun loadWorkStateSummaries(): List<WorkStateSummary> = withContext(Dispatchers.IO) {

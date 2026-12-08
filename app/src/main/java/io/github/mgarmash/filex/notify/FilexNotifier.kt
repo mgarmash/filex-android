@@ -78,6 +78,7 @@ class FilexNotifier(
             title = title,
             body = body,
             target = null,
+            pinId = pinId,
         )
     }
 
@@ -88,6 +89,18 @@ class FilexNotifier(
             title = title,
             body = body,
             target = null,
+            pinId = pinId,
+        )
+    }
+
+    override fun notifySyncUpdated(pinId: Long, title: String, body: String) {
+        postLocal(
+            channel = NotificationCategory.SYNC.id,
+            tag = "sync-$pinId-updated",
+            title = title,
+            body = body,
+            target = null,
+            pinId = pinId,
         )
     }
 
@@ -155,10 +168,10 @@ class FilexNotifier(
         notificationManager.notify("filex-summary-${category.id}-$maxId", NOTIFICATION_ID, notification)
     }
 
-    private fun postLocal(channel: String, tag: String, title: String, body: String, target: NotificationTarget?) {
+    private fun postLocal(channel: String, tag: String, title: String, body: String, target: NotificationTarget?, pinId: Long = -1L) {
         if (!notificationsEnabled()) return
         ensureChannels()
-        val notification = bellBuilder(channel = channel, target = target, notifId = 0L)
+        val notification = bellBuilder(channel = channel, target = target, notifId = 0L, pinId = pinId)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
@@ -176,16 +189,17 @@ class FilexNotifier(
         channel: String,
         target: NotificationTarget?,
         notifId: Long,
+        pinId: Long = -1L,
     ): Notification.Builder {
         val builder = Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.stat_notify_more)
             .setAutoCancel(true)
             .setGroup(groupForChannel(channel))
-            .setContentIntent(deepLinkPendingIntent(target, notifId))
+            .setContentIntent(deepLinkPendingIntent(target, notifId, pinId))
         return builder
     }
 
-    private fun deepLinkPendingIntent(target: NotificationTarget?, notifId: Long): PendingIntent {
+    private fun deepLinkPendingIntent(target: NotificationTarget?, notifId: Long, pinId: Long = -1L): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(NotificationDeepLinkRouter.EXTRA_NOTIFICATION_ID, notifId)
@@ -193,6 +207,7 @@ class FilexNotifier(
             target?.storage?.let { putExtra(NotificationDeepLinkRouter.EXTRA_TARGET_STORAGE, it) }
             target?.path?.let { putExtra(NotificationDeepLinkRouter.EXTRA_TARGET_PATH, it) }
             target?.id?.let { putExtra(NotificationDeepLinkRouter.EXTRA_TARGET_SHARE, it) }
+            if (pinId >= 0) putExtra(NotificationDeepLinkRouter.EXTRA_PIN_ID, pinId)
         }
         val requestCode = ((notifId xor (target?.hashCode() ?: 0).toLong()) and Int.MAX_VALUE.toLong()).toInt()
         return PendingIntent.getActivity(

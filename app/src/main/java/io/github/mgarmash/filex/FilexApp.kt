@@ -10,6 +10,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class FilexApp : Application() {
@@ -27,6 +28,13 @@ class FilexApp : Application() {
         NotificationPollWorker.enqueueNow(container.workManager)
         registerActivityLifecycleCallbacks(container.activityVisibilityCallbacks)
         runCatching { container.workManagerScheduler.scheduleDailyCacheSweep() }
+        container.applicationScope.launch {
+            container.syncScheduler.reschedule(
+                interval = container.settingsStore.syncInterval.first(),
+                wifiOnly = container.settingsStore.wifiOnly.first(),
+                chargingOnly = container.settingsStore.chargingOnly.first(),
+            )
+        }
         container.applicationScope.launch {
             TransferFileJanitor(cacheDir, container.database).sweep()
         }

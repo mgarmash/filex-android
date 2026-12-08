@@ -317,4 +317,75 @@
     <string name="open_error">Нет приложения для открытия файла</string>
     <string name="transfer_enqueued">Передача добавлена в очередь</string>
     <string name="upload_files">Отправить файлы</string>
+
+    <string name="syncing_title">Синхронизация офлайн-файлов</string>
+    <string name="sync_progress_format">Синхронизация %1$s — %2$d/%3$d, %4$s из %5$s</string>
+    <string name="sync_conflict_notification_title">Конфликт синхронизации в %1$s</string>
+    <string name="sync_conflict_notification_body">Обе версии сохранены в %1$s. Откройте закрепление, чтобы посмотреть копию конфликта.</string>
+    <string name="sync_error_notification_title">Проблема синхронизации в %1$s</string>
+    <string name="sync_error_notification_body">Последняя синхронизация %1$s не завершилась. Откройте закрепление для подробностей.</string>
+    <string name="sync_updated_notification_title">%1$s обновлено</string>
+    <plurals name="sync_updated_notification_body">
+        <item quantity="one">Обновлён %1$d файл в %2$s</item>
+        <item quantity="few">Обновлено %1$d файла в %2$s</item>
+        <item quantity="many">Обновлено %1$d файлов в %2$s</item>
+        <item quantity="other">Обновлено %1$d файлов в %2$s</item>
+    </plurals>
+
+    <string name="make_available_offline">Сделать доступным офлайн</string>
+    <string name="remove_offline_copy">Удалить офлайн-копию</string>
+    <string name="already_available_offline">Уже доступно офлайн</string>
+    <string name="available_via_parent_format">Доступно офлайн через %1$s</string>
+    <string name="pin_error">Не удалось обновить офлайн-копию</string>
+    <string name="offline_copy_removed">Офлайн-копия удалена</string>
+    <string name="unpin_changes_title">Удалить офлайн-копию?</string>
+    <string name="unpin_changes_body">%1$d локальных элементов ждут отправки, а %2$d удалений ещё не синхронизированы. Сначала синхронизируйте или отмените эти локальные изменения.</string>
+    <string name="sync_now">Синхронизировать</string>
+    <string name="discard_local_changes">Отменить изменения</string>
+    <string name="open_for_editing">Открыть для редактирования</string>
+    <string name="not_available_offline">Недоступно офлайн</string>
+    <string name="availability_offline">Доступно офлайн</string>
+    <string name="availability_partial">Содержит офлайн-элементы</string>
+    <string name="availability_syncing">Синхронизируется</string>
+    <string name="availability_online">Только онлайн</string>
+    <string name="availability_issue">Проблема синхронизации</string>
+
+    <string name="offline_summary_title">Офлайн-хранилище</string>
+    <string name="offline_pins_size_format">Закрепления: %1$s</string>
+    <string name="view_cache_size_format">Кэш просмотра: %1$s</string>
+    <string name="clear_cache">Очистить кэш</string>
+    <string name="cache_cleared">Кэш просмотра очищен</string>
+    <string name="sync_all">Синхронизировать всё</string>
+    <string name="no_pins_title">Ничего не закреплено</string>
+    <string name="no_pins_body">Используйте «Сделать доступным офлайн» для файла или папки, чтобы хранить их здесь.</string>
+    <string name="pin_status_idle">Ожидание</string>
+    <string name="pin_status_queued">В очереди</string>
+    <string name="pin_status_syncing">Синхронизация</string>
+    <string name="pin_status_error">Ошибка</string>
+    <string name="pin_status_missing_server">Отсутствует на сервере</string>
+    <string name="pin_status_missing_local">Локальная копия отсутствует</string>
+    <string name="pin_status_holding">Удерживается: %1$d</string>
+    <string name="pin_status_auth">Требуется вход</string>
+    <string name="last_success_format">Последняя синхронизация: %1$s</string>
+    <string name="never_synced">Ещё не синхронизировалось</string>
+    <string name="local_size_format">На устройстве: %1$s</string>
+    <string name="pin_detail_title">Офлайн-копия</string>
+    <string name="open_folder">Открыть папку</string>
+    <string name="remove">Удалить</string>
+    <string name="last_run_title">Последний запуск</string>
+    <string name="last_run_summary_format">Запланировано %1$d · применено %2$d · отправлено %3$d · скачано %4$d · удалено здесь %5$d · удалено на сервере %6$d · конфликтов %7$d · одинаковых %8$d · удержано %9$d · ошибок %10$d · %11$s мс</string>
+    <string name="issues_title">Проблемы</string>
+    <string name="no_issues">Нет проблем синхронизации</string>
+    <string name="hold_card_body">%1$d локальных элементов ожидают. Они не были отправлены автоматически, потому что первая синхронизация нашла много новых локальных элементов.</string>
+    <string name="upload_them">Отправить их</string>
+    <string name="missing_server_body">Этот закреплённый путь отсутствует на сервере. Ничего не удалено локально и ничего не будет отправлено.</string>
+    <string name="open_parent_folder">Открыть родительскую папку</string>
+    <string name="issue_conflict_copy">Копия конфликта: %1$s</string>
+    <string name="issue_mixed">Конфликт папки и файла: %1$s</string>
+    <string name="issue_name_too_long">Слишком длинное имя: %1$s</string>
+    <string name="issue_failed">Ошибка: %1$s</string>
+    <string name="syncing_progress_short">%1$d/%2$d · %3$s из %4$s</string>
+    <string name="settings_sync_update_notifications">Уведомлять об обновлении файлов синхронизацией</string>
+    <string name="settings_sync_update_notifications_summary">По умолчанию выключено. Конфликты и ошибки показываются всегда.</string>
+
 </resources>

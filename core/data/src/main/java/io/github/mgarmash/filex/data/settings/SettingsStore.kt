@@ -79,6 +79,7 @@ class SettingsStore internal constructor(
     }
     val onboardingDone: Flow<Boolean> = dataStore.data.map { it[ONBOARDING_DONE] ?: false }
     val diagnosticsHttpLogging: Flow<Boolean> = dataStore.data.map { it[DIAGNOSTICS_HTTP_LOGGING] ?: false }
+    val syncUpdateNotifications: Flow<Boolean> = dataStore.data.map { it[SYNC_UPDATE_NOTIFICATIONS] ?: false }
     val theme: Flow<Theme> = dataStore.data.map { preferences ->
         preferences[THEME]?.let { value ->
             runCatching { Theme.valueOf(value) }.getOrNull()
@@ -178,6 +179,8 @@ class SettingsStore internal constructor(
 
     suspend fun setDiagnosticsHttpLogging(value: Boolean) = putOrRemove(DIAGNOSTICS_HTTP_LOGGING, value)
 
+    suspend fun setSyncUpdateNotifications(value: Boolean) = putOrRemove(SYNC_UPDATE_NOTIFICATIONS, value)
+
     suspend fun setTheme(value: Theme) = putOrRemove(THEME, value.name)
 
     suspend fun setBrowseSort(value: BrowseSort) {
@@ -223,6 +226,7 @@ class SettingsStore internal constructor(
         val UNIFIED_PUSH_REAUTH_REQUIRED = booleanPreferencesKey("unified_push_reauth_required")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val DIAGNOSTICS_HTTP_LOGGING = booleanPreferencesKey("diagnostics_http_logging")
+        val SYNC_UPDATE_NOTIFICATIONS = booleanPreferencesKey("sync_update_notifications")
         val THEME = stringPreferencesKey("theme")
         val BROWSE_SORT_FIELD = stringPreferencesKey("browse_sort_field")
         val BROWSE_SORT_DIRECTION = stringPreferencesKey("browse_sort_direction")
