@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
@@ -44,14 +43,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -64,6 +58,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -113,7 +108,9 @@ import coil3.compose.AsyncImage
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.api.CreatedShare
+import io.github.mgarmash.filex.data.db.TransferDirection
 import io.github.mgarmash.filex.data.db.TransferPurpose
+import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.repo.Availability
 import io.github.mgarmash.filex.data.repo.PinResult
 import io.github.mgarmash.filex.data.repo.RefreshError
@@ -128,9 +125,12 @@ import io.github.mgarmash.filex.data.settings.BrowseSortField
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.files.FileTypes
+import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
 import io.github.mgarmash.filex.ui.share.CreatedShareSheet
 import io.github.mgarmash.filex.ui.share.ShareLinkCreateDialog
+import io.github.mgarmash.filex.work.OpenFileAction
 import io.github.mgarmash.filex.work.OpenFileRequest
 import java.text.DateFormat
 import java.text.NumberFormat
@@ -199,6 +199,13 @@ fun FolderRoute(
     var uploadCollision by remember { mutableStateOf<PendingUploadCollision?>(null) }
     var unpinDecision by remember { mutableStateOf<Pair<RemoteEntry, UnpinResult.NeedsDecision>?>(null) }
     val pins by container.pinRepository.observePins().collectAsStateWithLifecycle(initialValue = emptyList())
+    val transfers by container.transferRepository.observeQueue().collectAsStateWithLifecycle(initialValue = emptyList())
+    val downloadProgress = remember(transfers) {
+        transfers.filter {
+            it.direction == TransferDirection.DOWN &&
+                (it.state == TransferState.QUEUED || it.state == TransferState.RUNNING)
+        }.associate { it.remotePath to (it.bytesDone to it.size) }
+    }
 
     val transferEnqueuedMessage = stringResource(R.string.transfer_enqueued)
     val notAvailableOfflineMessage = stringResource(R.string.not_available_offline)
@@ -268,14 +275,14 @@ fun FolderRoute(
         .filter { io.github.mgarmash.filex.data.repo.PinRepository.rowCovers(it.remotePath, it.kind, entry.path) }
         .maxByOrNull { it.remotePath.length }
 
-    fun openPinnedOrRemote(entry: RemoteEntry, edit: Boolean) {
+    fun openPinnedOrRemote(entry: RemoteEntry, action: OpenFileAction) {
         detailsEntry = null
         scope.launch {
             val pin = coveringPin(entry)
             val local = container.pinRepository.localFile(entry.path.toString())
             if (pin != null && local != null) {
-                container.openFileBus.emit(OpenFileRequest(local, entry.mimeType, edit = edit))
-                if (edit) {
+                container.openFileBus.emit(OpenFileRequest(local, entry.mimeType, action))
+                if (action == OpenFileAction.EDIT) {
                     container.pinRepository.markQueued(pin.id)
                     container.syncScheduler.enqueuePin(
                         pinId = pin.id,
@@ -289,7 +296,10 @@ fun FolderRoute(
                 snackbarHostState.showSnackbar(notAvailableOfflineMessage)
             } else {
                 askNotificationPermission()
-                container.transferRepository.enqueueDownload(entry, TransferPurpose.OPEN)
+                container.transferRepository.enqueueDownload(
+                    entry,
+                    if (action == OpenFileAction.SHARE) TransferPurpose.SHARE else TransferPurpose.OPEN,
+                )
                 snackbarHostState.showSnackbar(transferEnqueuedMessage)
             }
         }
@@ -392,10 +402,12 @@ fun FolderRoute(
         FolderBrowseContent(
             state = state,
             availability = state.availability,
+            downloadProgress = downloadProgress,
             serverBaseUrl = serverBaseUrl,
             imageLoader = container.imageLoader,
             onRefresh = viewModel::refresh,
             onOpenFolder = onOpenFolder,
+            onOpenFile = { openPinnedOrRemote(it, OpenFileAction.VIEW) },
             onShowDetails = { detailsEntry = it },
             modifier = Modifier
                 .fillMaxSize()
@@ -408,8 +420,9 @@ fun FolderRoute(
             FileDetailsContent(
                 entry = entry,
                 readOnly = state.readOnly,
-                onOpen = { openPinnedOrRemote(entry, edit = false) },
-                onEdit = { openPinnedOrRemote(entry, edit = true) },
+                onOpen = { openPinnedOrRemote(entry, OpenFileAction.VIEW) },
+                onEdit = { openPinnedOrRemote(entry, OpenFileAction.EDIT) },
+                onShareContent = { openPinnedOrRemote(entry, OpenFileAction.SHARE) },
                 onSave = {
                     detailsEntry = null
                     saveAsEntry = entry
@@ -646,9 +659,11 @@ fun FolderBrowseContent(
     imageLoader: ImageLoader,
     onRefresh: () -> Unit,
     onOpenFolder: (String) -> Unit,
+    onOpenFile: (RemoteEntry) -> Unit,
     onShowDetails: (RemoteEntry) -> Unit,
     modifier: Modifier = Modifier,
     availability: Map<String, Availability> = emptyMap(),
+    downloadProgress: Map<String, Pair<Long, Long>> = emptyMap(),
 ) {
     val sortedEntries = remember(state.entries, state.sort) {
         sortBrowseEntries(state.entries, state.sort)
@@ -690,11 +705,12 @@ fun FolderBrowseContent(
                         onClick = {
                             when (entry.type) {
                                 EntryType.DIR -> onOpenFolder(entry.path.toString())
-                                EntryType.FILE -> onShowDetails(entry)
+                                EntryType.FILE -> onOpenFile(entry)
                             }
                         },
                         onShowDetails = { onShowDetails(entry) },
                         availability = availability[entry.path.toString()] ?: Availability.ONLINE,
+                        downloadProgress = downloadProgress[entry.path.toString()],
                         offlineMode = state.refreshError == RefreshError.OFFLINE || state.offlineOnly,
                     )
                     HorizontalDivider()
@@ -712,6 +728,7 @@ private fun BrowseEntryRow(
     onClick: () -> Unit,
     onShowDetails: () -> Unit,
     availability: Availability = Availability.ONLINE,
+    downloadProgress: Pair<Long, Long>? = null,
     offlineMode: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -734,8 +751,23 @@ private fun BrowseEntryRow(
             )
         },
         supportingContent = {
-            if (supporting.isNotEmpty()) {
-                Text(text = supporting, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column {
+                if (supporting.isNotEmpty()) {
+                    Text(text = supporting, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                downloadProgress?.let { (bytesDone, size) ->
+                    val progressModifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                    if (bytesDone <= 0L || size <= 0L) {
+                        LinearProgressIndicator(modifier = progressModifier)
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { (bytesDone.toFloat() / size).coerceIn(0f, 1f) },
+                            modifier = progressModifier,
+                        )
+                    }
+                }
             }
         },
         leadingContent = {
@@ -753,7 +785,7 @@ private fun BrowseEntryRow(
                     modifier = Modifier.testTag("entry-details-${entry.path}"),
                 ) {
                     Icon(
-                        Icons.Default.Info,
+                        Icons.Default.MoreVert,
                         contentDescription = stringResource(R.string.details_for_format, entry.path.name),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1257,6 +1289,7 @@ private fun FileDetailsContent(
     coveredOffline: Boolean,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
+    onShareContent: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onShareLink: () -> Unit,
@@ -1313,24 +1346,30 @@ private fun FileDetailsContent(
             modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
         )
         ActionButtonRow(
-            firstLabel = stringResource(R.string.open),
-            secondLabel = stringResource(R.string.save_to_device),
+            firstLabel = stringResource(R.string.open_in_another_app),
+            secondLabel = stringResource(R.string.share_file),
             firstEnabled = entry.type == EntryType.FILE,
             secondEnabled = entry.type == EntryType.FILE,
             firstOnClick = onOpen,
-            secondOnClick = onSave,
+            secondOnClick = onShareContent,
+            secondTestTag = "details-share-content-button",
+        )
+        ActionButtonRow(
+            firstLabel = stringResource(R.string.save_to_device),
+            secondLabel = stringResource(R.string.share_link),
+            firstEnabled = entry.type == EntryType.FILE,
+            firstOnClick = onSave,
+            secondEnabled = true,
+            secondOnClick = onShareLink,
+            secondTestTag = "details-share-link-button",
         )
         ActionButtonRow(
             firstLabel = stringResource(
                 if (exactPin) R.string.remove_offline_copy else R.string.make_available_offline,
             ),
-            secondLabel = stringResource(R.string.share_link),
             firstEnabled = !coveredOffline || exactPin,
             firstOnClick = if (exactPin) onUnpin else onPin,
             firstTestTag = "details-pin-button",
-            secondEnabled = true,
-            secondOnClick = onShareLink,
-            secondTestTag = "details-share-link-button",
         )
         if (coveredOffline && entry.type == EntryType.FILE) {
             OutlinedButton(
@@ -1361,7 +1400,7 @@ private fun FileDetailsContent(
 @Composable
 private fun ActionButtonRow(
     firstLabel: String,
-    secondLabel: String,
+    secondLabel: String? = null,
     firstEnabled: Boolean = false,
     secondEnabled: Boolean = false,
     firstOnClick: () -> Unit = {},
@@ -1384,14 +1423,16 @@ private fun ActionButtonRow(
         ) {
             Text(firstLabel)
         }
-        OutlinedButton(
-            onClick = secondOnClick,
-            enabled = secondEnabled,
-            modifier = Modifier
-                .weight(1f)
-                .then(if (secondTestTag == null) Modifier else Modifier.testTag(secondTestTag)),
-        ) {
-            Text(secondLabel)
+        if (secondLabel != null) {
+            OutlinedButton(
+                onClick = secondOnClick,
+                enabled = secondEnabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (secondTestTag == null) Modifier else Modifier.testTag(secondTestTag)),
+            ) {
+                Text(secondLabel)
+            }
         }
     }
 }
@@ -1533,21 +1574,8 @@ private fun isInitialLoading(state: BrowseUiState): Boolean =
 
 private fun browseEntryIcon(entry: RemoteEntry): ImageVector {
     if (entry.type == EntryType.DIR) return Icons.Default.Folder
-    val mime = entry.mimeType.orEmpty().lowercase()
-    val extension = entry.path.name.substringAfterLast('.', "").lowercase()
-    return when {
-        mime.startsWith("image/") -> Icons.Default.Image
-        mime.startsWith("video/") -> Icons.Default.Movie
-        mime.startsWith("audio/") -> Icons.Default.MusicNote
-        mime == "application/pdf" || extension == "pdf" -> Icons.Default.PictureAsPdf
-        extension in ARCHIVE_EXTENSIONS -> Icons.Default.Archive
-        mime.startsWith("text/") || extension in TEXT_EXTENSIONS -> Icons.Default.Description
-        else -> Icons.AutoMirrored.Filled.InsertDriveFile
-    }
+    return fileTypeIcon(FileTypes.family(entry.path.name, entry.mimeType))
 }
-
-private val ARCHIVE_EXTENSIONS = setOf("zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar")
-private val TEXT_EXTENSIONS = setOf("txt", "md", "log", "json", "xml", "csv", "yaml", "yml")
 
 private fun formatDetailTime(timestamp: Long): String {
     if (timestamp <= 0L) return ""
