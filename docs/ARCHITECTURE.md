@@ -228,7 +228,15 @@ category toggles, view-cache limit, theme, pending auth attempt, cached
 ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
 `NotificationRepository`, `DiagnosticsRepository`; `RoomSyncStateStore`,
-`ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`).
+`ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`), and
+`SyncRunner`. `SyncRunner` runs one pin with its mirror under
+`filesDir/pins/<storage>/<path>` (for a file pin, the parent directory is the
+engine root), writes `SYNCING` before the pass and the terminal `RunStatus`
+afterwards (`SUCCESS`/`IN_STEP` become `IDLE`), stores the first failure detail
+in `status_detail`, preserves the previous `last_success_at` on failures, and
+writes `last_run_json` with the pass counters (`planned`, `applied`,
+`uploaded`, `downloaded`, `removedHere`, `removedServer`, `conflicts`,
+`identical`, `held`, `failed`, `durationMs`, `status`).
 
 ## :app
 
