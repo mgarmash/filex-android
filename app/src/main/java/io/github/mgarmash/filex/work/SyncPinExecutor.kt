@@ -14,6 +14,7 @@ import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
 import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.Notifier
+import io.github.mgarmash.filex.provider.PinsDocumentsProvider
 import io.github.mgarmash.filex.sync.AuthFailure
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.sync.RunStatus
@@ -103,7 +104,11 @@ class SyncPinExecutor(
 
         return try {
             val runner = runnerFactory(listener) ?: return Result.failure()
-            val result = runner.run(pinId, mode)
+            val result = try {
+                runner.run(pinId, mode)
+            } finally {
+                PinsDocumentsProvider.notifySyncFinished(context, pin)
+            }
             notifyResult(pinId, pinName, result.status, result.failed, result.conflicts, result.uploaded + result.downloaded, result.issues)
             when (result.status) {
                 RunStatus.AUTH_REQUIRED -> {
