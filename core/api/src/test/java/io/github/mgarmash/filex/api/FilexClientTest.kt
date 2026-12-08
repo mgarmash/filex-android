@@ -4,6 +4,7 @@ import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemotePath
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
@@ -320,6 +321,84 @@ class FilexClientTest {
         assertTrue(all.contains("Authorization: ██"))
         assertTrue(all.contains(""""password":"██""""))
         assertTrue(all.contains(""""token":"██""""))
+    }
+
+
+
+    @Test
+    fun stagedAbortDeletesTheSession() = runTest {
+        server.enqueue(json("""{"ok":true}"""))
+
+        client().stagedAbort("upload-1")
+
+        val request = server.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/api/files/upload/upload-1", request.path)
+    }
+
+    @Test
+    fun operationStatusMapsTheWholeAnswer() = runTest {
+        server.enqueue(json("""{"id":7,"kind":"upload","status":"running","total":10,"done":4,"failed":0,"error":"warning"}"""))
+
+        val op = client().op(7)
+
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/api/files/ops/7", request.path)
+        assertEquals(7L, op.id)
+        assertEquals("upload", op.kind)
+        assertEquals("running", op.status)
+        assertEquals(10L, op.total)
+        assertEquals(4L, op.done)
+        assertEquals(0L, op.failed)
+        assertEquals("warning", op.error)
+    }
+
+    @Test
+    fun debugLoggingOmitsDownloadFileContent() = runTest {
+        val lines = mutableListOf<String>()
+        val secret = "secret-file-content"
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/plain")
+                .setBody(secret),
+        )
+        val client = client(debugLogging = true, logger = lines::add)
+
+        client.download(RemotePath.parse("Files://docs/secret.txt"), secret.length.toLong(), 0) { input ->
+            assertEquals(secret, input.readBytes().toString(Charsets.UTF_8))
+        }
+
+        val all = lines.joinToString("\n")
+        assertFalse(all.contains(secret))
+        assertTrue(all.contains("(body omitted)"))
+        assertTrue(all.contains("--> GET"))
+        assertTrue(all.contains("<-- 200"))
+    }
+
+    @Test
+    fun debugLoggingRedactsWsTicketAndPushSecrets() {
+        val lines = mutableListOf<String>()
+        server.enqueue(json("""{"ticket":"ws-secret","keys":{"p256dh":"push-key","auth":"push-auth"},"secret":"push-secret"}"""))
+        val http = OkHttpClient.Builder()
+            .addInterceptor(RedactingLoggingInterceptor(lines::add))
+            .build()
+
+        http.newCall(
+            Request.Builder()
+                .url(server.url("/api/files/ws-ticket?ticket=query-secret"))
+                .build(),
+        ).execute().use { it.body.string() }
+
+        val all = lines.joinToString("\n")
+        assertFalse(all.contains("ws-secret"))
+        assertFalse(all.contains("query-secret"))
+        assertFalse(all.contains("push-key"))
+        assertFalse(all.contains("push-auth"))
+        assertFalse(all.contains("push-secret"))
+        assertTrue(all.contains(""""ticket":"██""""))
+        assertTrue(all.contains("ticket=██"))
     }
 
     private fun assertStandardHeaders(request: RecordedRequest, expectAuthorization: Boolean = true) {

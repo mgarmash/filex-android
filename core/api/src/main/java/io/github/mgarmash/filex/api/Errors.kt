@@ -45,6 +45,29 @@ class CaptchaRequiredException(
     body: String,
 ) : FilexApiException(status, code, message, body)
 
+
+class PushEndpointRefusedException(
+    status: Int,
+    code: String,
+    message: String,
+    body: String,
+) : FilexApiException(status, code, message, body)
+
+class PushKeysInvalidException(
+    status: Int,
+    code: String,
+    message: String,
+    body: String,
+) : FilexApiException(status, code, message, body)
+
+class PushUnavailableException(
+    status: Int,
+    code: String,
+    message: String,
+    body: String,
+    val reason: String,
+) : FilexApiException(status, code, message, body)
+
 /** A download body whose length is not what the directory listing promised. */
 class SizeMismatchException(
     val remote: String,
