@@ -59,7 +59,8 @@ class FilexApp : Application() {
 
     private suspend fun pollNotificationsOnce() {
         try {
-            val rows = container.notificationRepository.poll()
+            val rows = container.accountRepository.observeAccounts().first()
+                .flatMap { account -> container.notificationRepository.poll(account.id) }
             if (rows.isNotEmpty()) container.notifier.notifyBell(rows)
         } catch (error: CancellationException) {
             throw error

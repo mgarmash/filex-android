@@ -58,7 +58,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.work.WorkInfo
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
@@ -106,8 +105,10 @@ fun OfflineRoute(
     onOpenFolder: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
     val viewModel: OfflineViewModel = viewModel(
         factory = OfflineViewModel.Factory(
+            accountId = accountId,
             context = LocalContext.current,
             pinRepository = container.pinRepository,
             syncScheduler = container.syncScheduler,
@@ -389,11 +390,12 @@ fun PinDetailRoute(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // TODO(T-21): pass the owning account through navigation instead of using the legacy shim.
-    val pin by remember(container, pinId) { container.database.pinDao().observeById(LEGACY_ACCOUNT_ID, pinId) }
+    val pin by remember(container, pinId) { container.database.pinDao().observeByIdAnyAccount(pinId) }
         .collectAsStateWithLifecycle(initialValue = null)
-    val issues by remember(container, pinId) { container.database.syncIssueDao().observeForPin(LEGACY_ACCOUNT_ID, pinId) }
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val issues by remember(container, pinId, pin?.accountId) {
+        pin?.accountId?.let { container.database.syncIssueDao().observeForPin(it, pinId) }
+            ?: kotlinx.coroutines.flow.flowOf(emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
     val syncInterval by container.settingsStore.syncInterval.collectAsStateWithLifecycle(initialValue = SyncInterval.H1)
     val networkAvailable by remember(context) { networkAvailableFlow(context.applicationContext) }
@@ -413,7 +415,7 @@ fun PinDetailRoute(
 
     fun unpin(discard: Boolean = false) {
         scopeLaunch(scope) {
-            when (val result = container.pinRepository.unpin(pinId, discard)) {
+            when (val result = pin?.let { row -> container.pinRepository.unpin(row.accountId, pinId, discard) } ?: io.github.mgarmash.filex.data.repo.UnpinResult.Missing) {
                 io.github.mgarmash.filex.data.repo.UnpinResult.Removed -> {
                     snackbarHostState.showSnackbar(removed)
                     onBack()
@@ -446,8 +448,9 @@ fun PinDetailRoute(
                 networkAvailable = networkAvailable,
                 onSyncNow = {
                     scopeLaunch(scope) {
-                        if (row.status != PinStatus.SYNCING) container.pinRepository.markQueued(pinId)
+                        if (row.status != PinStatus.SYNCING) container.pinRepository.markQueued(row.accountId, pinId)
                         container.syncScheduler.enqueuePin(
+                            row.accountId,
                             pinId,
                             io.github.mgarmash.filex.sync.RunMode.MANUAL,
                             expedited = true,
@@ -457,9 +460,9 @@ fun PinDetailRoute(
                 },
                 onUploadHeld = {
                     scopeLaunch(scope) {
-                        container.database.pinDao().updateHold(LEGACY_ACCOUNT_ID, pinId, holding = false, heldCount = 0)
-                        container.database.pinDao().updateStatus(LEGACY_ACCOUNT_ID, pinId, io.github.mgarmash.filex.data.db.PinStatus.QUEUED, null)
-                        container.syncScheduler.enqueuePin(pinId, io.github.mgarmash.filex.sync.RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
+                        container.database.pinDao().updateHold(row.accountId, pinId, holding = false, heldCount = 0)
+                        container.database.pinDao().updateStatus(row.accountId, pinId, io.github.mgarmash.filex.data.db.PinStatus.QUEUED, null)
+                        container.syncScheduler.enqueuePin(row.accountId, pinId, io.github.mgarmash.filex.sync.RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
                     }
                 },
                 onOpen = {
@@ -481,9 +484,9 @@ fun PinDetailRoute(
                 decision = null
                 scopeLaunch(scope) {
                     pin?.let { row ->
-                        if (row.status != PinStatus.SYNCING) container.pinRepository.markQueued(pinId)
+                        if (row.status != PinStatus.SYNCING) container.pinRepository.markQueued(row.accountId, pinId)
+                        container.syncScheduler.enqueuePin(row.accountId, pinId, io.github.mgarmash.filex.sync.RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
                     }
-                    container.syncScheduler.enqueuePin(pinId, io.github.mgarmash.filex.sync.RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
                 }
             },
             onDiscard = {

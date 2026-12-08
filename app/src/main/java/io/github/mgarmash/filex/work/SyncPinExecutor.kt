@@ -11,7 +11,7 @@ import androidx.work.ListenableWorker.Result
 import androidx.work.workDataOf
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.FilexDatabase
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
 import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.Notifier
@@ -30,18 +30,18 @@ class SyncPinExecutor(
     private val context: Context,
     private val database: FilexDatabase,
     private val notifier: Notifier,
-    private val runnerFactory: suspend (SyncListener) -> SyncRunner?,
-    private val onUnauthorized: () -> Unit,
+    private val runnerFactory: suspend (AccountId, SyncListener) -> SyncRunner?,
+    private val onUnauthorized: (AccountId) -> Unit,
     private val syncUpdateNotificationsEnabled: suspend () -> Boolean = { false },
 ) {
     suspend fun execute(
+        accountId: AccountId,
         pinId: Long,
         mode: RunMode,
         setForeground: suspend (ForegroundInfo) -> Unit,
         setProgress: (Data) -> Unit,
     ): Result {
-        // TODO(T-22): carry account identity in pin work instead of using the legacy shim.
-        val pin = database.pinDao().get(LEGACY_ACCOUNT_ID, pinId) ?: return Result.success()
+        val pin = database.pinDao().get(accountId, pinId) ?: return Result.success()
         val pinName = pin.remotePath.substringAfterLast('/').ifEmpty { pin.remotePath.substringBefore(':') }
         var foreground = false
         var latestPhase = SyncPhase.INVENTORY
@@ -105,16 +105,16 @@ class SyncPinExecutor(
         }
 
         return try {
-            val runner = runnerFactory(listener) ?: return Result.failure()
+            val runner = runnerFactory(accountId, listener) ?: return Result.failure()
             val result = try {
-                runner.run(pinId, mode)
+                runner.run(accountId, pinId, mode)
             } finally {
                 PinsDocumentsProvider.notifySyncFinished(context, pin)
             }
             notifyResult(pinId, pinName, result.status, result.failed, result.conflicts, result.uploaded + result.downloaded, result.issues)
             when (result.status) {
                 RunStatus.AUTH_REQUIRED -> {
-                    onUnauthorized()
+                    onUnauthorized(accountId)
                     Result.failure()
                 }
                 RunStatus.ERROR -> Result.retry()
@@ -124,7 +124,7 @@ class SyncPinExecutor(
             throw error
         } catch (error: Exception) {
             if (hasCause<AuthFailure>(error)) {
-                onUnauthorized()
+                onUnauthorized(accountId)
                 Result.failure()
             } else {
                 Result.retry()

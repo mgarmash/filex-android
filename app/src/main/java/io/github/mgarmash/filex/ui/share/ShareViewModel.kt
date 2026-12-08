@@ -8,6 +8,7 @@ import io.github.mgarmash.filex.data.repo.ShareError
 import io.github.mgarmash.filex.data.repo.ShareLink
 import io.github.mgarmash.filex.data.repo.ShareOperationResult
 import io.github.mgarmash.filex.data.repo.ShareRepository
+import io.github.mgarmash.filex.model.AccountId
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -32,6 +33,7 @@ sealed interface SharesEvent {
 }
 
 class ShareViewModel(
+    private val accountId: AccountId,
     private val repository: ShareRepository,
 ) : ViewModel() {
     private val showExpired = MutableStateFlow(false)
@@ -42,7 +44,7 @@ class ShareViewModel(
     val events: SharedFlow<SharesEvent> = _events.asSharedFlow()
 
     val uiState: StateFlow<SharesUiState> = combine(
-        repository.observeMine(),
+        repository.observeMine(accountId),
         showExpired,
         refreshing,
         actionInProgress,
@@ -70,7 +72,7 @@ class ShareViewModel(
         viewModelScope.launch {
             refreshing.value = true
             val result = try {
-                repository.refreshMine()
+                repository.refreshMine(accountId)
             } finally {
                 refreshing.value = false
             }
@@ -90,7 +92,7 @@ class ShareViewModel(
         viewModelScope.launch {
             actionInProgress.value = true
             val result = try {
-                repository.revoke(id)
+                repository.revoke(accountId, id)
             } finally {
                 actionInProgress.value = false
             }
@@ -102,12 +104,13 @@ class ShareViewModel(
     }
 
     class Factory(
+        private val accountId: AccountId,
         private val repository: ShareRepository,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(ShareViewModel::class.java))
             @Suppress("UNCHECKED_CAST")
-            return ShareViewModel(repository) as T
+            return ShareViewModel(accountId, repository) as T
         }
     }
 }

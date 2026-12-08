@@ -145,8 +145,10 @@ fun StoragesRoute(
     onOpenStorage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
     val viewModel: BrowseViewModel = viewModel(
         factory = BrowseViewModel.Factory(
+            accountId = accountId,
             path = io.github.mgarmash.filex.data.repo.BrowseRepository.STORAGES_PARENT,
             context = LocalContext.current,
             repository = container.browseRepository,
@@ -174,8 +176,10 @@ fun FolderRoute(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
     val viewModel: BrowseViewModel = viewModel(
         factory = BrowseViewModel.Factory(
+            accountId = accountId,
             path = path,
             context = LocalContext.current,
             repository = container.browseRepository,
@@ -200,7 +204,7 @@ fun FolderRoute(
     var saveAsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var uploadCollision by remember { mutableStateOf<PendingUploadCollision?>(null) }
     var unpinDecision by remember { mutableStateOf<Pair<RemoteEntry, UnpinResult.NeedsDecision>?>(null) }
-    val pins by container.pinRepository.observePins().collectAsStateWithLifecycle(initialValue = emptyList())
+    val pins by container.pinRepository.observePins(accountId).collectAsStateWithLifecycle(initialValue = emptyList())
     val transfers by container.transferRepository.observeQueue().collectAsStateWithLifecycle(initialValue = emptyList())
     val downloadProgress = remember(transfers) {
         transfers.filter {
@@ -239,6 +243,7 @@ fun FolderRoute(
             }
             scope.launch {
                 container.transferRepository.enqueueDownload(
+                    accountId = accountId,
                     entry = entry,
                     purpose = TransferPurpose.SAVE_AS,
                     destinationUri = uri.toString(),
@@ -254,6 +259,7 @@ fun FolderRoute(
                 enqueueUploadsWithCollisions(
                     context = context,
                     repository = container.transferRepository,
+                    accountId = accountId,
                     dir = RemotePath.parse(path),
                     entries = state.entries,
                     uris = uris,
@@ -283,12 +289,13 @@ fun FolderRoute(
         detailsEntry = null
         scope.launch {
             val pin = coveringPin(entry)
-            val local = container.pinRepository.localFile(entry.path.toString())
+            val local = container.pinRepository.localFile(accountId, entry.path.toString())
             if (pin != null && local != null) {
                 container.openFileBus.emit(OpenFileRequest(local, entry.mimeType, action))
                 if (action == OpenFileAction.EDIT) {
-                    container.pinRepository.markQueued(pin.id)
+                    container.pinRepository.markQueued(accountId, pin.id)
                     container.syncScheduler.enqueuePin(
+                        accountId = accountId,
                         pinId = pin.id,
                         mode = io.github.mgarmash.filex.sync.RunMode.MANUAL,
                         expedited = false,
@@ -301,6 +308,7 @@ fun FolderRoute(
             } else {
                 askNotificationPermission()
                 container.transferRepository.enqueueDownload(
+                    accountId,
                     entry,
                     if (action == OpenFileAction.SHARE) TransferPurpose.SHARE else TransferPurpose.OPEN,
                 )
@@ -311,9 +319,10 @@ fun FolderRoute(
 
     fun pinEntry(entry: RemoteEntry) {
         scope.launch {
-            when (val result = container.pinRepository.pin(entry)) {
+            when (val result = container.pinRepository.pin(accountId, entry)) {
                 is PinResult.Pinned -> {
                     container.syncScheduler.enqueuePin(
+                        accountId,
                         result.pinId,
                         io.github.mgarmash.filex.sync.RunMode.MANUAL,
                         expedited = true,
@@ -332,8 +341,8 @@ fun FolderRoute(
     fun unpinEntry(entry: RemoteEntry, discard: Boolean = false) {
         val pin = exactPin(entry) ?: return
         scope.launch {
-            container.syncScheduler.cancelPin(pin.id)
-            when (val result = container.pinRepository.unpin(pin.id, discard)) {
+            container.syncScheduler.cancelPin(accountId, pin.id)
+            when (val result = container.pinRepository.unpin(accountId, pin.id, discard)) {
                 UnpinResult.Removed -> {
                     detailsEntry = null
                     snackbarHostState.showSnackbar(removedOfflineMessage)
@@ -408,6 +417,7 @@ fun FolderRoute(
             availability = state.availability,
             downloadProgress = downloadProgress,
             serverBaseUrl = serverBaseUrl,
+            accountId = accountId,
             imageLoader = container.imageLoader,
             onRefresh = viewModel::refresh,
             onOpenFolder = onOpenFolder,
@@ -419,9 +429,10 @@ fun FolderRoute(
             onSyncPin = { pinId ->
                 scope.launch {
                     if (pins.firstOrNull { it.id == pinId }?.status != PinStatus.SYNCING) {
-                        container.pinRepository.markQueued(pinId)
+                        container.pinRepository.markQueued(accountId, pinId)
                     }
                     container.syncScheduler.enqueuePin(
+                        accountId = accountId,
                         pinId = pinId,
                         mode = io.github.mgarmash.filex.sync.RunMode.MANUAL,
                         expedited = true,
@@ -470,6 +481,7 @@ fun FolderRoute(
                 exactPin(entry)?.let { pin ->
                     scope.launch {
                         container.syncScheduler.enqueuePin(
+                            accountId,
                             pin.id,
                             io.github.mgarmash.filex.sync.RunMode.MANUAL,
                             expedited = true,
@@ -499,7 +511,7 @@ fun FolderRoute(
                     shareCreateBusy = true
                     shareCreateError = null
                     scope.launch {
-                        val result = container.shareRepository.create(entry.path, options)
+                        val result = container.shareRepository.create(accountId, entry.path, options)
                         shareCreateBusy = false
                         when (result) {
                             is ShareCreateResult.Success -> {
@@ -673,6 +685,7 @@ private fun StoragesContent(
 fun FolderBrowseContent(
     state: BrowseUiState,
     serverBaseUrl: String?,
+    accountId: io.github.mgarmash.filex.model.AccountId,
     imageLoader: ImageLoader,
     onRefresh: () -> Unit,
     onOpenFolder: (String) -> Unit,
@@ -719,6 +732,8 @@ fun FolderBrowseContent(
                     BrowseEntryRow(
                         entry = entry,
                         serverBaseUrl = serverBaseUrl,
+                accountId = accountId,
+                    accountId = accountId,
                         imageLoader = imageLoader,
                         onClick = {
                             when (entry.type) {
@@ -747,6 +762,7 @@ fun FolderBrowseContent(
 private fun BrowseEntryRow(
     entry: RemoteEntry,
     serverBaseUrl: String?,
+    accountId: io.github.mgarmash.filex.model.AccountId,
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     onShowDetails: () -> Unit,
@@ -799,6 +815,7 @@ private fun BrowseEntryRow(
             EntryThumbnail(
                 entry = entry,
                 serverBaseUrl = serverBaseUrl,
+                accountId = accountId,
                 imageLoader = imageLoader,
             )
         },
@@ -850,10 +867,11 @@ private fun BrowseEntryRow(
 private fun EntryThumbnail(
     entry: RemoteEntry,
     serverBaseUrl: String?,
+    accountId: io.github.mgarmash.filex.model.AccountId,
     imageLoader: ImageLoader,
 ) {
     val icon = browseEntryIcon(entry)
-    val model = thumbnailUrl(serverBaseUrl, entry.thumbUrl)
+    val model = thumbnailUrl(serverBaseUrl, entry.thumbUrl, accountId)
     if (entry.type == EntryType.FILE && model != null) {
         val placeholder = rememberVectorPainter(icon)
         AsyncImage(
@@ -1469,6 +1487,7 @@ private data class PendingUploadCollision(
 private suspend fun enqueueUploadsWithCollisions(
     context: Context,
     repository: TransferRepository,
+    accountId: io.github.mgarmash.filex.model.AccountId,
     dir: RemotePath,
     entries: List<RemoteEntry>,
     uris: List<Uri>,
@@ -1516,6 +1535,7 @@ private suspend fun enqueueUploadsWithCollisions(
             }
         }
         repository.enqueueUpload(
+            accountId = accountId,
             dir = dir,
             uri = uri,
             displayName = displayName,

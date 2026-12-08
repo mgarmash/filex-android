@@ -133,7 +133,7 @@ private fun SharePickerScreen(
             Toast.makeText(context, R.string.share_sign_in_first, Toast.LENGTH_LONG).show()
             finish()
         } else {
-            connection = container.connectionFactory.current()
+            connection = container.accountRepository.activeAccountId.value?.let { container.connectionProvider.connection(it) }
             signedIn = true
         }
     }
@@ -179,6 +179,7 @@ private fun SharePickerScreen(
         collision = null
         scope.launch {
             container.transferRepository.enqueueUpload(
+                accountId = connection?.accountId ?: return@launch,
                 dir = stack.last(),
                 uri = item.uri,
                 displayName = item.displayName,
@@ -268,6 +269,7 @@ private fun SharePickerScreen(
                     collision = null
                     scope.launch {
                         container.transferRepository.enqueueUpload(
+                            accountId = connection?.accountId ?: return@launch,
                             dir = stack.last(),
                             uri = item.uri,
                             displayName = item.displayName,
@@ -293,6 +295,7 @@ private fun SharePickerScreen(
                         collision = null
                         scope.launch {
                             container.transferRepository.enqueueUpload(
+                                accountId = connection?.accountId ?: return@launch,
                                 dir = stack.last(),
                                 uri = item.uri,
                                 displayName = name,

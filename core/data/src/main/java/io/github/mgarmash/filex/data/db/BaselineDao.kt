@@ -12,6 +12,9 @@ abstract class BaselineDao {
     @Query("SELECT * FROM baseline WHERE account_id = :accountId AND pin_id = :pinId ORDER BY rel ASC")
     abstract suspend fun load(accountId: AccountId, pinId: Long): List<BaselineRow>
 
+    @Query("SELECT * FROM baseline WHERE pin_id = :pinId ORDER BY rel ASC")
+    abstract suspend fun loadAnyAccount(pinId: Long): List<BaselineRow>
+
     @Transaction
     open suspend fun replaceAll(accountId: AccountId, pinId: Long, rows: List<BaselineRow>) {
         deleteForPin(accountId, pinId)

@@ -3,6 +3,7 @@ package io.github.mgarmash.filex.ui.browse
 import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.data.settings.BrowseSortDirection
 import io.github.mgarmash.filex.data.settings.BrowseSortField
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 
@@ -24,10 +25,10 @@ fun sortBrowseEntries(entries: List<RemoteEntry>, sort: BrowseSort): List<Remote
         }
     }
 
-fun thumbnailUrl(serverBaseUrl: String?, thumbUrl: String?): String? {
+fun thumbnailUrl(serverBaseUrl: String?, thumbUrl: String?, accountId: AccountId): String? {
     val base = serverBaseUrl?.trimEnd('/')?.takeUnless { it.isEmpty() } ?: return null
     val suffix = thumbUrl?.takeIf { it.startsWith("/") } ?: return null
-    return base + suffix
+    return base + suffix + "#account=" + android.net.Uri.encode(accountId.value)
 }
 
 private fun typeRank(entry: RemoteEntry): Int = when (entry.type) {

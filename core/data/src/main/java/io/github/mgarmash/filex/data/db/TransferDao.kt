@@ -18,6 +18,9 @@ interface TransferDao {
     @Query("SELECT * FROM transfers WHERE account_id = :accountId AND id = :id")
     suspend fun get(accountId: AccountId, id: Long): TransferRow?
 
+    @Query("SELECT * FROM transfers WHERE id = :id")
+    suspend fun getAnyAccount(id: Long): TransferRow?
+
     @Query("SELECT * FROM transfers WHERE account_id = :accountId AND state = 'QUEUED' ORDER BY created_at ASC, id ASC LIMIT 1")
     suspend fun nextQueued(accountId: AccountId): TransferRow?
 

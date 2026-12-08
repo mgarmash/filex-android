@@ -18,6 +18,7 @@ import io.github.mgarmash.filex.notify.Notifier
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 class NotificationPollWorker(
     appContext: Context,
@@ -42,7 +43,8 @@ class NotificationPollWorker(
         val notifier = notifierOverride ?: testNotifier ?: container?.notifier ?: return Result.success()
         return try {
             notifier.ensureChannels()
-            val rows = repository.poll()
+            val rows = container?.accountRepository?.observeAccounts()?.first().orEmpty()
+                .flatMap { account -> repository.poll(account.id) }
             if (rows.isNotEmpty()) notifier.notifyBell(rows)
             Result.success()
         } catch (error: CancellationException) {

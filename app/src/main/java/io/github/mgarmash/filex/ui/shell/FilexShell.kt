@@ -149,6 +149,7 @@ private fun SignedInNavHost(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
+    val activeAccountId by container.accountRepository.activeAccountId.collectAsStateWithLifecycle()
     val unreadCount by container.notificationRepository.unreadCount.collectAsStateWithLifecycle()
     val moreServerUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
     val moreServerInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
@@ -176,7 +177,7 @@ private fun SignedInNavHost(
         performDeepLink(deepLinkRouter.actionFor(target))
         if (notifId > 0) {
             scope.launch {
-                runCatching { container.notificationRepository.markRead(notifId) }
+                runCatching { activeAccountId?.let { container.notificationRepository.markRead(it, notifId) } }
             }
         }
     }
@@ -201,7 +202,7 @@ private fun SignedInNavHost(
     }
 
     LaunchedEffect(container.notificationRepository) {
-        container.notificationRepository.refreshUnreadCount()
+        activeAccountId?.let { container.notificationRepository.refreshUnreadCount(it) }
     }
     val onBottomLevel = destination?.hasRoute<Storages>() == true ||
         destination?.hasRoute<Offline>() == true ||
@@ -275,6 +276,7 @@ private fun SignedInNavHost(
                 composable<Transfers> {
                     TransfersScreen(
                         repository = container.transferRepository,
+                        activeAccountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value,
                         openFileBus = container.openFileBus,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -555,6 +557,11 @@ private fun AccountScreen(
         is AuthState.Reauthenticate -> authState.account
         AuthState.SignedOut -> null
     }
+    val authAccountId = when (authState) {
+        is AuthState.SignedIn -> authState.accountId
+        is AuthState.Reauthenticate -> authState.accountId
+        AuthState.SignedOut -> null
+    }
 
     Column(
         modifier = Modifier
@@ -628,7 +635,7 @@ private fun AccountScreen(
                     onClick = {
                         signingOut = true
                         scope.launch {
-                            repository.signOut()
+                            authAccountId?.let { repository.signOut(it) }
                         }
                     },
                     enabled = !signingOut,

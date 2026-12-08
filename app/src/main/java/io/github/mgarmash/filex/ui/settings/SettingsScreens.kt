@@ -684,7 +684,9 @@ private fun SignOutControl(
                 TextButton(
                     onClick = {
                         signingOut = true
-                        scope.launch { repository.signOut() }
+                        scope.launch {
+                            repository.activeAccountId.value?.let { repository.signOut(it) }
+                        }
                     },
                     enabled = !signingOut,
                 ) {

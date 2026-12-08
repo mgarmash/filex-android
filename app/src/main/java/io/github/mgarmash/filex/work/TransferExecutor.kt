@@ -20,7 +20,7 @@ import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.repo.TransferRepository
 import io.github.mgarmash.filex.api.upload.UploadBookmarkStore
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.notify.Notifier
@@ -46,11 +46,11 @@ class TransferExecutor(
     private val context: Context,
     private val database: FilexDatabase,
     private val connectionFactory: ServerConnectionProvider,
-    private val bookmarks: UploadBookmarkStore,
+    private val bookmarks: (AccountId) -> UploadBookmarkStore,
     private val notifier: TransferNotifier,
     private val localNotifier: Notifier,
     private val openFileBus: OpenFileBus,
-    private val onUnauthorized: () -> Unit,
+    private val onUnauthorized: (AccountId) -> Unit,
     private val enqueueCacheSweep: () -> Unit,
     private val isForeground: () -> Boolean = { false },
     private val clock: () -> Long = System::currentTimeMillis,
@@ -59,11 +59,11 @@ class TransferExecutor(
     private val uploadSourceFactory = LocalUploadSourceFactory(context)
 
     suspend fun execute(
+        accountId: AccountId,
         transferId: Long,
         setWorkerForeground: suspend (ForegroundInfo) -> Unit,
     ): ListenableWorker.Result {
-        // TODO(T-22): carry account identity in transfer work instead of using the legacy shim.
-        val row = dao.get(LEGACY_ACCOUNT_ID, transferId) ?: return ListenableWorker.Result.success()
+        val row = dao.get(accountId, transferId) ?: return ListenableWorker.Result.success()
         when (row.state) {
             TransferState.DONE -> return ListenableWorker.Result.success()
             TransferState.FAILED -> return ListenableWorker.Result.failure()
@@ -74,7 +74,7 @@ class TransferExecutor(
         }
 
         val connection = try {
-            connectionFactory.current()
+            connectionFactory.connection(row.accountId)
         } catch (error: IllegalArgumentException) {
             null
         }
@@ -129,7 +129,7 @@ class TransferExecutor(
             }
             throw error
         } catch (error: UnauthorizedException) {
-            onUnauthorized()
+            onUnauthorized(row.accountId)
             fail(row, error.message ?: "Authentication required")
             ListenableWorker.Result.failure()
         } catch (error: PreconditionFailedException) {
@@ -225,7 +225,7 @@ class TransferExecutor(
                     localId = prepared.localId,
                     mtime = prepared.mtime,
                     expect = row.expect,
-                    bookmarks = bookmarks,
+                    bookmarks = bookmarks(row.accountId),
                 ) { written -> bytes.set(written) }
             } finally {
                 flusher.cancel()

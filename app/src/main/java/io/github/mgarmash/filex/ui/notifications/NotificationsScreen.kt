@@ -62,12 +62,13 @@ fun NotificationsRoute(
     modifier: Modifier = Modifier,
 ) {
     val repository = container.notificationRepository
+    val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
     val state by repository.observeBell().collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(repository) {
-        repository.refreshBell()
-        repository.refreshUnreadCount()
+        repository.refreshBell(accountId)
+        repository.refreshUnreadCount(accountId)
     }
 
     NotificationsContent(
@@ -75,15 +76,15 @@ fun NotificationsRoute(
         onBack = onBack,
         onRefresh = {
             scope.launch {
-                repository.refreshBell()
-                repository.refreshUnreadCount()
+                repository.refreshBell(accountId)
+                repository.refreshUnreadCount(accountId)
             }
         },
         onLoadMore = {
-            scope.launch { repository.loadMoreBell() }
+            scope.launch { repository.loadMoreBell(accountId) }
         },
         onMarkAllRead = {
-            scope.launch { runCatching { repository.markAllRead() } }
+            scope.launch { runCatching { repository.markAllRead(accountId) } }
         },
         onOpenNotification = onOpenNotification,
         onOpenSettings = onOpenSettings,
