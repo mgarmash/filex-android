@@ -162,6 +162,7 @@ class SyncIntegrationFixture(
         store: InMemoryStateStore,
         bookmarks: UploadBookmarkStore,
         wrapRemote: (RemoteFs) -> RemoteFs = { it },
+        api: FilexApi = this.api,
     ): SyncEngine {
         val uploader = Uploader(api, server.baseUrl, sleeper = {})
         val remote = wrapRemote(ApiRemoteFs(api, uploader, bookmarks))

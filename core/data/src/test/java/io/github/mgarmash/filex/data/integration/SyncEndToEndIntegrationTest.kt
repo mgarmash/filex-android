@@ -1,5 +1,9 @@
 package io.github.mgarmash.filex.data.integration
 
+import io.github.mgarmash.filex.api.FilexApi
+import io.github.mgarmash.filex.api.upload.StagedSession
+import io.github.mgarmash.filex.api.upload.StagedStatus
+import io.github.mgarmash.filex.api.upload.UploadSource
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.PinSpec
 import io.github.mgarmash.filex.sync.RemoteFs
@@ -9,6 +13,8 @@ import io.github.mgarmash.filex.sync.fake.InMemoryStateStore
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -154,7 +160,8 @@ class SyncEndToEndIntegrationTest {
         writeLocalBytes("large.bin", deterministicBytes(size))
         val store = InMemoryStateStore()
         val bookmarks = BlockingBookmarkStore(signalOffset = 8L * 1024 * 1024)
-        val engine = fixture.engine(localRoot, store, bookmarks)
+        val recordingApi = RecordingFilexApi(fixture.api)
+        val engine = fixture.engine(localRoot, store, bookmarks, api = recordingApi)
 
         val running = async { engine.run(pin, RunMode.MANUAL) }
         bookmarks.firstChunkSaved.await()
@@ -177,6 +184,8 @@ class SyncEndToEndIntegrationTest {
         assertEquals(sha256Hex(File(localRoot, "large.bin").readBytes()), sha256Hex(fixture.readRemoteFile(root.child("large.bin"))))
         val remoteNames = fixture.api.list(root).entries.map { it.path.name }.filter { it.startsWith("large") }
         assertEquals(listOf("large.bin"), remoteNames)
+        assertEquals(1, recordingApi.stagedBeginCount.get())
+        assertTrue(recordingApi.stagedPutOffsets.any { it > 0L })
     }
 
     @Test
@@ -189,7 +198,7 @@ class SyncEndToEndIntegrationTest {
 
         fixture.putRemoteFile(root.child("offline.bin"), deterministicBytes(2L * 1024 * 1024))
         val gate = DownloadGate()
-        val gatedEngine = fixture.engine(localRoot, store, InMemoryUploadBookmarkStore()) { remote ->
+        val gatedEngine = fixture.engine(localRoot, store, InMemoryUploadBookmarkStore(), wrapRemote = { remote ->
             object : RemoteFs by remote {
                 override suspend fun download(
                     path: RemotePath,
@@ -205,7 +214,7 @@ class SyncEndToEndIntegrationTest {
                     remote.download(path, size, dest, resumeFrom, progress)
                 }
             }
-        }
+        })
 
         val running = async { gatedEngine.run(pin, RunMode.MANUAL) }
         gate.started.await()
@@ -263,6 +272,30 @@ class SyncEndToEndIntegrationTest {
         val file = File(localRoot, rel)
         file.parentFile?.mkdirs()
         file.writeBytes(bytes)
+    }
+
+    private class RecordingFilexApi(
+        private val delegate: FilexApi,
+    ) : FilexApi by delegate {
+        val stagedBeginCount = AtomicInteger()
+        val stagedPutOffsets = CopyOnWriteArrayList<Long>()
+
+        override suspend fun stagedBegin(dir: RemotePath, name: String, size: Long, sha256Hex: String): StagedSession {
+            stagedBeginCount.incrementAndGet()
+            return delegate.stagedBegin(dir, name, size, sha256Hex)
+        }
+
+        override suspend fun stagedPut(
+            id: String,
+            source: UploadSource,
+            offset: Long,
+            length: Long,
+            total: Long,
+            progress: (Long) -> Unit,
+        ): StagedStatus {
+            stagedPutOffsets += offset
+            return delegate.stagedPut(id, source, offset, length, total, progress)
+        }
     }
 
     private class DownloadGate {
