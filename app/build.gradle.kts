@@ -91,6 +91,18 @@ kotlin {
     jvmToolchain(17)
 }
 
+// The UnifiedPush connector embeds the fixed Web Push classes and also brings
+// the JVM Tink artifact transitively; use the Android artifact as upstream recommends.
+configurations.configureEach {
+    val tinkAndroid = "com.google.crypto.tink:tink-android:${libs.versions.tinkAndroid.get()}"
+    resolutionStrategy {
+        force(tinkAndroid)
+        dependencySubstitution {
+            substitute(module("com.google.crypto.tink:tink")).using(module(tinkAndroid))
+        }
+    }
+}
+
 licensee {
     allow("Apache-2.0")
     allow("MIT")
@@ -116,6 +128,7 @@ dependencies {
     implementation(libs.lifecycle.process)
     implementation(libs.navigation.compose)
     implementation(libs.androidx.browser)
+    implementation(libs.unifiedpush.connector)
     implementation(libs.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

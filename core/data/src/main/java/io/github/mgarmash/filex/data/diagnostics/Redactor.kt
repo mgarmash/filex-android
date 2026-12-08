@@ -11,10 +11,10 @@ object Redactor {
         """(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])""",
     )
     private val sensitiveAssignment = Regex(
-        """(?i)\b((?:password_pin|pin|code|token|verifier|password|session(?:_?id)?|totp|ticket)\s*=)[^\s&]+""",
+        """(?i)\b((?:password_pin|pin|code|token|verifier|password|session(?:_?id)?|totp|ticket|endpoint)\s*=)[^\s&]+""",
     )
     private val sensitiveJsonField = Regex(
-        """(?i)("(?:password_pin|pin|code|token|verifier|password|session(?:_?id)?|totp|ticket|authorization|secret|auth|p256dh)"\s*:\s*")(?:\\.|[^"\\])*(")""",
+        """(?i)("(?:password_pin|pin|code|token|verifier|password|session(?:_?id)?|totp|ticket|endpoint|authorization|secret|auth|p256dh)"\s*:\s*")(?:\\.|[^"\\])*(")""",
     )
     private val publicShareToken = Regex(
         """(?i)(/(?:api/public/)?s/)[A-Za-z0-9._~%-]+""",

@@ -29,6 +29,10 @@ import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.Notifier
 import io.github.mgarmash.filex.notify.TransferNotifier
+import io.github.mgarmash.filex.push.AndroidUnifiedPushGateway
+import io.github.mgarmash.filex.push.FilexPushSessionApi
+import io.github.mgarmash.filex.push.SettingsUnifiedPushStorage
+import io.github.mgarmash.filex.push.UnifiedPushController
 import io.github.mgarmash.filex.work.NotificationPollWorker
 import io.github.mgarmash.filex.work.OpenFileBus
 import io.github.mgarmash.filex.work.ServerConnectionFactory
@@ -157,7 +161,33 @@ class AppContainer(private val context: Context) {
 
     val notifier: Notifier by lazy { FilexNotifier(context) }
 
-    val accountRepository = AccountRepository(
+    val unifiedPushController: UnifiedPushController = UnifiedPushController(
+        context = context,
+        gateway = AndroidUnifiedPushGateway(),
+        storage = SettingsUnifiedPushStorage(settingsStore),
+        apiProvider = {
+            accountRepository.serverUrl.value?.let { baseUrl -> FilexPushSessionApi(filexClient(baseUrl)) }
+        },
+        accountProvider = {
+            when (val state = accountRepository.authState.value) {
+                is io.github.mgarmash.filex.data.repo.AuthState.SignedIn -> state.account
+                is io.github.mgarmash.filex.data.repo.AuthState.Reauthenticate -> state.account
+                io.github.mgarmash.filex.data.repo.AuthState.SignedOut -> null
+            }
+        },
+        enqueueNotificationPoll = { NotificationPollWorker.enqueueNow(workManager) },
+        notifyReauthNeeded = { notifier.notifyInstantPushReauth() },
+        deviceLabel = {
+            val manufacturer = Build.MANUFACTURER.orEmpty().trim()
+            val model = Build.MODEL.orEmpty().trim()
+            val device = listOf(manufacturer, model).filter { it.isNotEmpty() }.joinToString(" ")
+                .ifBlank { "Android device" }
+            "filex Android · $device"
+        },
+        scope = applicationScope,
+    )
+
+    val accountRepository: AccountRepository = AccountRepository(
         settingsStore = settingsStore,
         tokenStore = tokenStore,
         apiFactory = filexClientFactory,
@@ -172,6 +202,9 @@ class AppContainer(private val context: Context) {
             }
             NotificationPollWorker.enqueuePeriodic(workManager)
             NotificationPollWorker.enqueueNow(workManager)
+        },
+        beforeSignOut = {
+            unifiedPushController.unregisterForSignOut()
         },
         cancelWork = {
             withContext(Dispatchers.IO) {

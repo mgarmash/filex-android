@@ -77,6 +77,7 @@ class AccountRepository(
     private val tokenProvider: () -> String?,
     private val cancelWork: suspend () -> Unit = {},
     private val wipeLocalData: suspend () -> Unit = {},
+    private val beforeSignOut: suspend () -> Unit = {},
     private val onSignedIn: suspend (FilexApi) -> Unit = {},
     private val nowMillis: () -> Long = System::currentTimeMillis,
     scope: CoroutineScope,
@@ -307,17 +308,21 @@ class AccountRepository(
 
     suspend fun signOut() {
         try {
-            cancelWork()
+            beforeSignOut()
         } finally {
             try {
-                wipeLocalData()
+                cancelWork()
             } finally {
-                tokenStore.clear()
-                settingsStore.clear()
-                _serverUrl.value = null
-                _onboardingDone.value = false
-                _serverInfo.value = null
-                _authState.value = AuthState.SignedOut
+                try {
+                    wipeLocalData()
+                } finally {
+                    tokenStore.clear()
+                    settingsStore.clear()
+                    _serverUrl.value = null
+                    _onboardingDone.value = false
+                    _serverInfo.value = null
+                    _authState.value = AuthState.SignedOut
+                }
             }
         }
     }

@@ -110,5 +110,6 @@ class NotificationDeepLinkRouter(
         const val EXTRA_TARGET_STORAGE = "nav_storage"
         const val EXTRA_TARGET_PATH = "nav_path"
         const val EXTRA_TARGET_SHARE = "nav_share"
+        const val EXTRA_OPEN_NOTIFICATION_SETTINGS = "nav_open_notification_settings"
     }
 }

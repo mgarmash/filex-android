@@ -91,6 +91,32 @@ class FilexNotifier(
         )
     }
 
+    override fun notifyInstantPushReauth() {
+        if (!notificationsEnabled()) return
+        ensureChannels()
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(NotificationDeepLinkRouter.EXTRA_OPEN_NOTIFICATION_SETTINGS, true)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            INSTANT_PUSH_REAUTH_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = context.getString(R.string.instant_push_reauth_notification_body)
+        val notification = Notification.Builder(context, NotificationCategory.SERVER.id)
+            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setAutoCancel(true)
+            .setGroup(groupForChannel(NotificationCategory.SERVER.id))
+            .setContentTitle(context.getString(R.string.instant_push_reauth_notification_title))
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .build()
+        notificationManager.notify(INSTANT_PUSH_REAUTH_TAG, NOTIFICATION_ID, notification)
+    }
+
     override fun cancel(tag: String) {
         notificationManager.cancel(tag, NOTIFICATION_ID)
     }
@@ -201,5 +227,7 @@ class FilexNotifier(
         const val NOTIFICATION_ID = 42
         const val BATCH_SUMMARY_THRESHOLD = 3
         const val SUMMARY_LINES = 5
+        const val INSTANT_PUSH_REAUTH_TAG = "unifiedpush-reauth"
+        const val INSTANT_PUSH_REAUTH_REQUEST_CODE = 1401
     }
 }

@@ -40,6 +40,7 @@ class SettingsStoreTest {
         assertEquals(DEFAULT_NOTIFICATION_CATEGORIES, store.notificationCategories.first())
         assertNull(store.pendingAuth.first())
         assertEquals(false, store.unifiedPushEnabled.first())
+        assertEquals(UnifiedPushRegistration(), store.unifiedPushRegistration.first())
         assertEquals(false, store.onboardingDone.first())
         assertEquals(false, store.diagnosticsHttpLogging.first())
         assertEquals(Theme.SYSTEM, store.theme.first())
@@ -104,6 +105,42 @@ class SettingsStoreTest {
         assertEquals(true, store.diagnosticsHttpLogging.first())
         assertEquals(Theme.DARK, store.theme.first())
         assertEquals(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING), store.browseSort.first())
+    }
+
+    @Test
+    fun unifiedPushRegistrationRoundTripsAndClears() = runTest {
+        val store = newStore(backgroundScope)
+
+        store.saveUnifiedPushRegistration(
+            distributor = "sh.ntfy.app",
+            endpointHash = "abc123",
+            deviceId = 42L,
+            registeredAt = 123456L,
+        )
+        store.setUnifiedPushReauthRequired(true)
+
+        assertEquals(
+            UnifiedPushRegistration(
+                enabled = true,
+                distributor = "sh.ntfy.app",
+                endpointHash = "abc123",
+                deviceId = 42L,
+                registeredAt = 123456L,
+                reauthRequired = true,
+            ),
+            store.unifiedPushRegistration.first(),
+        )
+
+        store.saveUnifiedPushRegistration(
+            distributor = "sh.ntfy.app",
+            endpointHash = "def456",
+            deviceId = 43L,
+            registeredAt = 123999L,
+        )
+        assertEquals(false, store.unifiedPushRegistration.first().reauthRequired)
+
+        store.clearUnifiedPushRegistration()
+        assertEquals(UnifiedPushRegistration(), store.unifiedPushRegistration.first())
     }
 
     @Test

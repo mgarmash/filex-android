@@ -17,8 +17,8 @@ class RedactorTest {
             https://user%40example.com:password123@files.example/
             login verifier=pkce-verifier-value password=hunter2 session=session-cookie sessionid=cookie-session
             Cookie: sessionid=cookie-header-secret; other=1
-            account max@example.com password_pin=12345678 totp=654321 ticket=login-ticket
-            {"token":"json-token","code":"json-code","password":"json-password","password_pin":"json-pin","p256dh":"push-key"}
+            account max@example.com password_pin=12345678 totp=654321 ticket=login-ticket endpoint=https://push.example/subscription-secret
+            {"token":"json-token","code":"json-code","password":"json-password","password_pin":"json-pin","p256dh":"push-key","endpoint":"https://push.example/json-endpoint-secret"}
             $hexToken
             content://com.android.providers.downloads.documents/document/123
         """.trimIndent()
@@ -37,6 +37,8 @@ class RedactorTest {
             "json-pin",
             "push-key",
             "login-ticket",
+            "subscription-secret",
+            "json-endpoint-secret",
             "654321",
             "12345678",
             "482916",

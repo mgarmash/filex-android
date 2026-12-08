@@ -175,6 +175,11 @@ private fun SignedInNavHost(
     }
 
     LaunchedEffect(deepLinkIntent) {
+        if (deepLinkIntent?.getBooleanExtra(NotificationDeepLinkRouter.EXTRA_OPEN_NOTIFICATION_SETTINGS, false) == true) {
+            navController.navigate(NotificationSettings)
+            onDeepLinkConsumed()
+            return@LaunchedEffect
+        }
         val link = deepLinkIntent?.let(deepLinkRouter::parseIntent)
         if (link != null) {
             openNotificationTarget(link.target, link.notifId)
