@@ -34,6 +34,8 @@ class AccountNotificationPoller(
                 unauthorized += accountId
             } catch (error: IOException) {
                 offline += accountId
+            } catch (error: Exception) {
+                offline += accountId
             }
         }
         if (shown.isNotEmpty()) {
