@@ -23,7 +23,7 @@ dependency is used now, or which later task is expected to add the usage.
 | WorkManager runtime/testing | 2.12.0 | Apache-2.0 | `:app` (runtime; workers in T-09/T-11/T-13) | Reliable background transfers, sync and polling; sign-out cancellation |
 | DataStore Preferences | 1.3.0 | Apache-2.0 | `:core:data` | Settings, pending-auth and encrypted-token storage |
 | OkHttp | 5.5.1 | Apache-2.0 | `:core:api`, `:app`; `:core:data` tests | HTTP client |
-| MockWebServer | 5.5.1 | Apache-2.0 | `:core:api`, `:core:data` tests | HTTP API, account-state and sync adapter unit tests |
+| MockWebServer | 5.5.1 | Apache-2.0 | `:core:api`, `:core:data`, `:app` tests | HTTP API, account-state and sync adapter unit tests |
 | kotlinx.serialization JSON | 1.13.0 | Apache-2.0 | `:core:api`, `:core:data`, `:app` | JSON DTO parsing, persistence with forward compatibility and type-safe routes |
 | kotlinx.coroutines core/android/test | 1.11.0 | Apache-2.0 | `:core:api` (core/test), `:core:sync`, `:core:data` (core/test), `:app` (android/test) | Coroutines, Android integration and tests |
 | Coil Compose / OkHttp networking | 3.6.3 | Apache-2.0 | `:app` | Image thumbnails with a separate authenticated loader and 200 MiB disk cache |

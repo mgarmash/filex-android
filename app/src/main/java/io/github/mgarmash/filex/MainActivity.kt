@@ -23,7 +23,10 @@ class MainActivity : ComponentActivity() {
                 FilexRoot(
                     container = (application as FilexApp).container,
                     deepLinkIntent = deepLinkIntent.value,
-                    onDeepLinkConsumed = { deepLinkIntent.value = null },
+                    onDeepLinkConsumed = {
+                        deepLinkIntent.value = null
+                        setIntent(Intent())
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -32,6 +35,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         deepLinkIntent.value = intent
     }
 }
