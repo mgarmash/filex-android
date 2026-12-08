@@ -39,3 +39,12 @@ Licensee intentionally does not allow EPL-1.0 because it validates the shipped
 application dependency graph; JUnit 4 is used only in test classpaths. No
 `allowUrl(...)` exception is configured: no current shipped dependency requires
 the Android Software Development Kit License URL.
+
+## Bundled artwork
+
+`assets/ic_launcher.svg` and the generated launcher vector layers are adapted
+from `packages/core/src/components/LogoMark.vue` in BRF-Tech/filex v0.62.1
+(commit `33da87c1523a42ffe22a605f7b4a57e4693e9834`). The upstream repository is
+MIT-licensed (`LICENSE`, copyright (c) 2026 BRF Tech); the Android adaptation
+uses a deeper blue background and an Android-green check accent so it is
+distinguishable from the filex web app icon.
