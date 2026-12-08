@@ -20,7 +20,7 @@ dependency is used now, or which later task is expected to add the usage.
 | Lifecycle Runtime/ViewModel Compose | 2.11.1 | Apache-2.0 | `:app` | Lifecycle-aware Compose state and manually-created ViewModels |
 | Navigation Compose | 2.10.2 | Apache-2.0 | `:app` | Type-safe navigation |
 | Room runtime/ktx/compiler | 2.8.5 | Apache-2.0 | `:core:data` | Offline-first database and exported schemas |
-| WorkManager runtime/testing | 2.12.0 | Apache-2.0 | `:app` (runtime; workers in T-09/T-11/T-13) | Reliable background transfers, sync and polling; sign-out cancellation |
+| WorkManager runtime/testing | 2.12.0 | Apache-2.0 | `:app` (runtime and work-testing; further workers in T-09/T-11/T-13) | Reliable background transfers, sync and polling; sign-out cancellation |
 | DataStore Preferences | 1.3.0 | Apache-2.0 | `:core:data` | Settings, pending-auth and encrypted-token storage |
 | OkHttp | 5.5.1 | Apache-2.0 | `:core:api`, `:app`; `:core:data` tests | HTTP client |
 | MockWebServer | 5.5.1 | Apache-2.0 | `:core:api`, `:core:data` tests | HTTP API, account-state and sync adapter unit tests |
