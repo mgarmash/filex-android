@@ -1,6 +1,11 @@
 package io.github.mgarmash.filex.work
 
 import android.content.Context
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.DocumentsContract
 import androidx.room.Room
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -33,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 
 @RunWith(RobolectricTestRunner::class)
 class SyncPinWorkerTest {
@@ -71,6 +77,32 @@ class SyncPinWorkerTest {
         assertEquals("alpha", File(filesDir, "pins/Files/docs/a.txt").readText())
         assertTrue(db.baselineDao().count(pinId) > 0)
         assertTrue(db.pinDao().get(pinId)!!.localBytes > 0)
+    }
+
+
+    @Test
+    fun completedRunNotifiesThePinsDocumentsChildrenUri() = runBlocking {
+        remote.putFile("docs/a.txt", "alpha", 1_000)
+        val pinId = insertPin()
+        val expected = DocumentsContract.buildChildDocumentsUri(
+            "${context.packageName}.documents",
+            "pin:$pinId:",
+        )
+        val changes = mutableListOf<Uri>()
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                if (uri != null) changes += uri
+            }
+        }
+        context.contentResolver.registerContentObserver(expected, false, observer)
+        try {
+            worker(pinId).doWork()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            context.contentResolver.unregisterContentObserver(observer)
+        }
+
+        assertTrue(changes.contains(expected))
     }
 
     @Test
