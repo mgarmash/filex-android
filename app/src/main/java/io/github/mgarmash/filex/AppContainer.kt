@@ -183,8 +183,8 @@ class AppContainer(private val context: Context) {
     val unifiedPushController: UnifiedPushController = UnifiedPushController(
         context = context,
         gateway = AndroidUnifiedPushGateway(),
-        // TODO(T-21): scope push controllers to explicit account instances.
-            storage = RoomUnifiedPushStorage({ database.pushRegistrationDao() }, LEGACY_ACCOUNT_ID),
+        // TODO(T-23): scope push controllers to explicit account instances.
+        storage = RoomUnifiedPushStorage({ database.pushRegistrationDao() }, LEGACY_ACCOUNT_ID),
         apiProvider = {
             // TODO(T-23): route push registrations by account instance; v0.2 uses the active account at this adapter edge.
             accountRepository.activeAccountId.value?.let { accountId ->
