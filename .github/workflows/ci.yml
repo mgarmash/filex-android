@@ -90,7 +90,7 @@ jobs:
           FILEX_KEYSTORE_PASSWORD: release-smoke-password
           FILEX_KEY_ALIAS: release-smoke
           FILEX_KEY_PASSWORD: release-smoke-password
-        run: ./gradlew --stacktrace -PfilexVersion=0.0.0-smoke :app:assembleRelease
+        run: ./gradlew --stacktrace -PfilexVersion=0.1.0-smoke :app:assembleRelease
 
       - name: Verify smoke APK signature
         shell: bash
