@@ -73,6 +73,16 @@ class SettingsStore internal constructor(
             runCatching { Theme.valueOf(value) }.getOrNull()
         } ?: Theme.SYSTEM
     }
+    val browseSort: Flow<BrowseSort> = dataStore.data.map { preferences ->
+        BrowseSort(
+            field = preferences[BROWSE_SORT_FIELD]?.let { value ->
+                runCatching { BrowseSortField.valueOf(value) }.getOrNull()
+            } ?: BrowseSortField.NAME,
+            direction = preferences[BROWSE_SORT_DIRECTION]?.let { value ->
+                runCatching { BrowseSortDirection.valueOf(value) }.getOrNull()
+            } ?: BrowseSortDirection.ASCENDING,
+        )
+    }
 
     suspend fun setServerUrl(value: String?) = putOrRemove(SERVER_URL, value)
 
@@ -124,6 +134,13 @@ class SettingsStore internal constructor(
 
     suspend fun setTheme(value: Theme) = putOrRemove(THEME, value.name)
 
+    suspend fun setBrowseSort(value: BrowseSort) {
+        dataStore.edit { preferences ->
+            preferences[BROWSE_SORT_FIELD] = value.field.name
+            preferences[BROWSE_SORT_DIRECTION] = value.direction.name
+        }
+    }
+
     suspend fun clear() {
         dataStore.edit { it.clear() }
     }
@@ -155,6 +172,8 @@ class SettingsStore internal constructor(
         val UNIFIED_PUSH_ENABLED = booleanPreferencesKey("unified_push_enabled")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val THEME = stringPreferencesKey("theme")
+        val BROWSE_SORT_FIELD = stringPreferencesKey("browse_sort_field")
+        val BROWSE_SORT_DIRECTION = stringPreferencesKey("browse_sort_direction")
 
         const val DEFAULT_VIEW_CACHE_LIMIT_BYTES = 1024L * 1024L * 1024L
 

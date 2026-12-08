@@ -41,6 +41,7 @@ class SettingsStoreTest {
         assertEquals(false, store.unifiedPushEnabled.first())
         assertEquals(false, store.onboardingDone.first())
         assertEquals(Theme.SYSTEM, store.theme.first())
+        assertEquals(BrowseSort(), store.browseSort.first())
     }
 
     @Test
@@ -75,6 +76,7 @@ class SettingsStoreTest {
         store.setUnifiedPushEnabled(true)
         store.setOnboardingDone(true)
         store.setTheme(Theme.DARK)
+        store.setBrowseSort(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING))
 
         assertEquals("https://server.example", store.serverUrl.first())
         assertEquals(account, store.account.first())
@@ -89,6 +91,7 @@ class SettingsStoreTest {
         assertEquals(true, store.unifiedPushEnabled.first())
         assertEquals(true, store.onboardingDone.first())
         assertEquals(Theme.DARK, store.theme.first())
+        assertEquals(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING), store.browseSort.first())
     }
 
     @Test
