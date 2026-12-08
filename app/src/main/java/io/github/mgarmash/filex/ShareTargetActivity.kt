@@ -247,7 +247,11 @@ private fun SharePickerScreen(
 
     collision?.let { current ->
         AlertDialog(
-            onDismissRequest = { collision = null },
+            onDismissRequest = {
+                collision = null
+                pending = pending.drop(1)
+                processNext()
+            },
             title = { Text(stringResource(R.string.file_exists_title)) },
             text = { Text(stringResource(R.string.file_exists_message, current.upload.displayName)) },
             confirmButton = {

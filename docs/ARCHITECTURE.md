@@ -125,8 +125,9 @@ interface FilexApi {
 ```
 
 `Uploader` (in `:core:api`, `.upload`) is the high-level upload used by both
-transfers and sync: `suspend fun upload(dir, name, file: File, expect: String?, bookmarks: UploadBookmarkStore, progress): UploadResult`
-— files `< 8 MiB` (or when staged is unsupported) go multipart; larger ones go
+transfers and sync: `suspend fun upload(dir, name, source: UploadSource, localId, mtime, expect: String?, bookmarks: UploadBookmarkStore, progress): UploadResult`
+(a `File` convenience overload pins the local id to the file path) — files
+`< 8 MiB` (or when staged is unsupported) go multipart; larger ones go
 staged following filex `cliclient/staged.go`: sha-256 first, bookmark saved
 **before** the first chunk, the server's offset is the only resume point,
 5 attempts per chunk with status re-check, commit with `expect`, then poll
@@ -230,7 +231,15 @@ ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
 `NotificationRepository`, `DiagnosticsRepository`; `RoomSyncStateStore`,
 `RoomUploadBookmarkStore` (implements `UploadBookmarkStore`),
 `ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`), and
-`SyncRunner`. `SyncRunner` runs one pin with its mirror under
+`SyncRunner`.
+
+`TransferRepository` is the durable user-transfer facade: `enqueueDownload(entry, purpose, destinationUri?)`,
+`enqueueUpload(dir, uri, displayName, decision, replacedSignature?)`, `cancel(id)`,
+`retry(id)`, `observeQueue()` and `clearFinished()`. Rows are enqueued before
+WorkManager starts; upload collision choices are collected by the caller and
+stored as `expect` (`none` for keep-both, the listed `remote_sig` for replace).
+
+`SyncRunner` runs one pin with its mirror under
 `filesDir/pins/<storage>/<path>` (for a file pin, the parent directory is the
 engine root), writes `SYNCING` before the pass and the terminal `RunStatus`
 afterwards (`SUCCESS`/`IN_STEP` become `IDLE`), stores the first failure detail
@@ -305,3 +314,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   bell rows and local transfer/sync events. `NotificationRepository.poll()`
   returns categorized rows to show and `Notifier.notifyBell(rows)` posts them;
   deep links use the extras listed above and `NotificationDeepLinkRouter`.
+- Browse transfer entry points: the file details sheet wires Open and Save to
+  device (`ACTION_CREATE_DOCUMENT` + SAVE_AS), and the writable-folder FAB wires
+  multi-file `ACTION_OPEN_DOCUMENT` uploads with replace/keep-both/cancel
+  collision prompts. `ShareTargetActivity` provides the share-sheet folder
+  picker and enqueues into the chosen writable folder.

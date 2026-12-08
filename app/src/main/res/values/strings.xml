@@ -195,8 +195,6 @@
     <string name="share_revoked">Link revoked</string>
     <string name="files_empty_title">No files yet</string>
     <string name="files_empty_body">Browsing arrives in the next milestone.</string>
-    <string name="channel_progress">Transfer progress</string>
-    <string name="channel_transfers">Transfers</string>
     <string name="transfer_progress_bytes">%1$s of %2$s</string>
     <string name="clear_finished">Clear finished</string>
     <string name="transfers">Transfers</string>
@@ -227,4 +225,6 @@
     <string name="uploads_enqueued">Uploads added to the queue</string>
     <string name="transfer_speed">%1$s/s</string>
     <string name="open_error">No app can open this file</string>
+    <string name="transfer_enqueued">Transfer added to the queue</string>
+    <string name="upload_files">Upload files</string>
 </resources>

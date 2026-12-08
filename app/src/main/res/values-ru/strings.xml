@@ -197,8 +197,6 @@
     <string name="share_revoked">Ссылка отозвана</string>
     <string name="files_empty_title">Пока нет файлов</string>
     <string name="files_empty_body">Просмотр появится в следующем этапе.</string>
-    <string name="channel_progress">Ход передач</string>
-    <string name="channel_transfers">Передачи</string>
     <string name="transfer_progress_bytes">%1$s из %2$s</string>
     <string name="clear_finished">Очистить завершённые</string>
     <string name="transfers">Передачи</string>
@@ -229,4 +227,6 @@
     <string name="uploads_enqueued">Отправки добавлены в очередь</string>
     <string name="transfer_speed">%1$s/с</string>
     <string name="open_error">Нет приложения для открытия файла</string>
+    <string name="transfer_enqueued">Передача добавлена в очередь</string>
+    <string name="upload_files">Отправить файлы</string>
 </resources>
