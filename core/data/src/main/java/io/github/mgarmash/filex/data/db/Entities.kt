@@ -5,15 +5,66 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.sync.SyncIssueKind
 
+// TODO(T-21/T-22): accountId constructor defaults are temporary migration shims; remove them with legacy callers.
+@Entity(
+    tableName = "accounts",
+    indices = [Index(value = ["server_url", "user_id"], unique = true)],
+)
+data class AccountRow(
+    @PrimaryKey val id: AccountId,
+    @ColumnInfo(name = "server_url") val serverUrl: String,
+    @ColumnInfo(name = "user_id") val userId: Long,
+    val email: String,
+    val username: String,
+    val locale: String?,
+    @ColumnInfo(name = "display_name") val displayName: String?,
+    @ColumnInfo(name = "server_info_json") val serverInfoJson: String?,
+    @ColumnInfo(name = "server_info_fetched_at") val serverInfoFetchedAt: Long?,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "last_used_at") val lastUsedAt: Long,
+)
+
+@Entity(
+    tableName = "push_registrations",
+    foreignKeys = [
+        ForeignKey(
+            entity = AccountRow::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class PushRegistrationRow(
+    @PrimaryKey @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    val enabled: Boolean,
+    val distributor: String?,
+    @ColumnInfo(name = "endpoint_hash") val endpointHash: String?,
+    @ColumnInfo(name = "device_id") val deviceId: Long?,
+    @ColumnInfo(name = "registered_at") val registeredAt: Long?,
+    @ColumnInfo(name = "reauth_required") val reauthRequired: Boolean,
+    @ColumnInfo(name = "up_instance") val upInstance: String,
+)
+
 @Entity(
     tableName = "remote_entries",
-    indices = [Index("parent")],
+    primaryKeys = ["account_id", "path"],
+    foreignKeys = [ForeignKey(
+            entity = AccountRow::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        )],
+    indices = [Index(value = ["account_id", "parent"])],
 )
 data class RemoteEntryRow(
-    @PrimaryKey val path: String,
+    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    val path: String,
     val parent: String,
     val name: String,
     val type: EntryType,
@@ -25,19 +76,39 @@ data class RemoteEntryRow(
     @ColumnInfo(name = "fetched_at") val fetchedAt: Long,
 )
 
-@Entity(tableName = "folder_fetches")
+@Entity(
+    tableName = "folder_fetches",
+    primaryKeys = ["account_id", "parent"],
+    foreignKeys = [ForeignKey(
+            entity = AccountRow::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        )],
+)
 data class FolderFetchRow(
-    @PrimaryKey val parent: String,
+    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    val parent: String,
     @ColumnInfo(name = "fetched_at") val fetchedAt: Long,
     @ColumnInfo(name = "read_only") val readOnly: Boolean,
 )
 
 @Entity(
     tableName = "pins",
-    indices = [Index(value = ["remote_path"], unique = true)],
+    foreignKeys = [ForeignKey(
+            entity = AccountRow::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        )],
+    indices = [
+        Index(value = ["account_id", "remote_path"], unique = true),
+        Index(value = ["account_id", "id"], unique = true),
+    ],
 )
 data class PinRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
     @ColumnInfo(name = "remote_path") val remotePath: String,
     val kind: PinKind,
     @ColumnInfo(name = "created_at") val createdAt: Long,
@@ -55,18 +126,25 @@ data class PinRow(
 
 @Entity(
     tableName = "baseline",
-    primaryKeys = ["pin_id", "rel"],
+    primaryKeys = ["account_id", "pin_id", "rel"],
     foreignKeys = [
         ForeignKey(
-            entity = PinRow::class,
+            entity = AccountRow::class,
             parentColumns = ["id"],
-            childColumns = ["pin_id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = PinRow::class,
+            parentColumns = ["account_id", "id"],
+            childColumns = ["account_id", "pin_id"],
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("pin_id")],
+    indices = [Index(value = ["account_id", "pin_id"])],
 )
 data class BaselineRow(
+    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
     @ColumnInfo(name = "pin_id") val pinId: Long,
     val rel: String,
     @ColumnInfo(name = "local_sig") val localSig: String,
@@ -78,16 +156,23 @@ data class BaselineRow(
     tableName = "sync_issues",
     foreignKeys = [
         ForeignKey(
-            entity = PinRow::class,
+            entity = AccountRow::class,
             parentColumns = ["id"],
-            childColumns = ["pin_id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = PinRow::class,
+            parentColumns = ["account_id", "id"],
+            childColumns = ["account_id", "pin_id"],
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("pin_id")],
+    indices = [Index(value = ["account_id", "pin_id"])],
 )
 data class SyncIssueRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
     @ColumnInfo(name = "pin_id") val pinId: Long,
     val rel: String,
     val kind: SyncIssueKind,
@@ -97,10 +182,17 @@ data class SyncIssueRow(
 
 @Entity(
     tableName = "transfers",
-    indices = [Index("state")],
+    foreignKeys = [ForeignKey(
+            entity = AccountRow::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        )],
+    indices = [Index(value = ["account_id", "state"])],
 )
 data class TransferRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
     val direction: TransferDirection,
     @ColumnInfo(name = "remote_path") val remotePath: String,
     @ColumnInfo(name = "local_uri") val localUri: String,
@@ -118,9 +210,19 @@ data class TransferRow(
     val expect: String? = null,
 )
 
-@Entity(tableName = "upload_bookmarks")
+@Entity(
+    tableName = "upload_bookmarks",
+    primaryKeys = ["account_id", "key"],
+    foreignKeys = [ForeignKey(
+            entity = AccountRow::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        )],
+)
 data class UploadBookmarkRow(
-    @PrimaryKey @ColumnInfo(name = "key") val key: String,
+    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    @ColumnInfo(name = "key") val key: String,
     @ColumnInfo(name = "upload_id") val uploadId: String,
     val remote: String,
     @ColumnInfo(name = "local_path") val localPath: String,
@@ -132,9 +234,19 @@ data class UploadBookmarkRow(
     @ColumnInfo(name = "created_at") val createdAt: Long,
 )
 
-@Entity(tableName = "shares_cache")
+@Entity(
+    tableName = "shares_cache",
+    primaryKeys = ["account_id", "id"],
+    foreignKeys = [ForeignKey(
+            entity = AccountRow::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        )],
+)
 data class ShareCacheRow(
-    @PrimaryKey val id: Long,
+    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    val id: Long,
     val token: String,
     val url: String,
     @ColumnInfo(name = "remote_path") val remotePath: String,
@@ -146,16 +258,31 @@ data class ShareCacheRow(
     @ColumnInfo(name = "created_at") val createdAt: Long,
 )
 
-@Entity(tableName = "notif_state")
+@Entity(tableName = "notif_state", foreignKeys = [ForeignKey(
+            entity = AccountRow::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        )])
 data class NotifStateRow(
-    @PrimaryKey val id: Long = 1,
+    @PrimaryKey @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
     @ColumnInfo(name = "last_seen_id") val lastSeenId: Long,
     @ColumnInfo(name = "last_poll_at") val lastPollAt: Long,
 )
 
-@Entity(tableName = "shown_notifications")
+@Entity(
+    tableName = "shown_notifications",
+    primaryKeys = ["account_id", "id"],
+    foreignKeys = [ForeignKey(
+            entity = AccountRow::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.CASCADE,
+        )],
+)
 data class ShownNotificationRow(
-    @PrimaryKey val id: Long,
+    @ColumnInfo(name = "account_id") val accountId: AccountId = LEGACY_ACCOUNT_ID,
+    val id: Long,
     @ColumnInfo(name = "shown_at") val shownAt: Long,
 )
 
@@ -167,3 +294,4 @@ data class LogEventRow(
     val tag: String,
     val message: String,
 )
+

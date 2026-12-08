@@ -11,6 +11,7 @@ import androidx.work.ListenableWorker.Result
 import androidx.work.workDataOf
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.FilexDatabase
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
 import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.Notifier
@@ -39,7 +40,8 @@ class SyncPinExecutor(
         setForeground: suspend (ForegroundInfo) -> Unit,
         setProgress: (Data) -> Unit,
     ): Result {
-        val pin = database.pinDao().get(pinId) ?: return Result.success()
+        // TODO(T-22): carry account identity in pin work instead of using the legacy shim.
+        val pin = database.pinDao().get(LEGACY_ACCOUNT_ID, pinId) ?: return Result.success()
         val pinName = pin.remotePath.substringAfterLast('/').ifEmpty { pin.remotePath.substringBefore(':') }
         var foreground = false
         var latestPhase = SyncPhase.INVENTORY

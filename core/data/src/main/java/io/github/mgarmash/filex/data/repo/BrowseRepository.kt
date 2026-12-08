@@ -7,6 +7,7 @@ import io.github.mgarmash.filex.api.UnauthorizedException
 import io.github.mgarmash.filex.data.db.RemoteEntryDao
 import io.github.mgarmash.filex.data.db.RemoteEntryRow
 import io.github.mgarmash.filex.model.EntryType
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import java.io.IOException
@@ -48,13 +49,15 @@ class BrowseRepository(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    // TODO(T-21): replace this single-account shim with an explicit account on every repository operation.
+    private val accountId = LEGACY_ACCOUNT_ID
     private val refreshErrors = MutableStateFlow<Map<String, RefreshError>>(emptyMap())
 
     fun observeFolder(path: String): Flow<FolderState> {
         val parent = canonicalFolderPath(path)
         return combine(
-            remoteEntryDaoProvider().observeChildren(parent),
-            remoteEntryDaoProvider().observeFolderFetch(parent),
+            remoteEntryDaoProvider().observeChildren(accountId, parent),
+            remoteEntryDaoProvider().observeFolderFetch(accountId, parent),
             refreshErrors,
         ) { rows, fetch, errors ->
             FolderState(
@@ -128,8 +131,9 @@ class BrowseRepository(
 
     private suspend fun refreshStorages(api: FilexApi) {
         val fetchedAt = nowMillis()
-        val rows = storageRows(api.storages(), fetchedAt)
+        val rows = storageRows(api.storages(), fetchedAt, accountId)
         remoteEntryDaoProvider().replaceChildren(
+            accountId = accountId,
             parent = STORAGES_PARENT,
             rows = rows,
             fetchedAt = fetchedAt,
@@ -142,8 +146,9 @@ class BrowseRepository(
         val listing = api.list(dir)
         val fetchedAt = nowMillis()
         remoteEntryDaoProvider().replaceChildren(
+            accountId = accountId,
             parent = parent,
-            rows = entriesToRows(parent, listing.entries, fetchedAt),
+            rows = entriesToRows(parent, listing.entries, fetchedAt, accountId),
             fetchedAt = fetchedAt,
             readOnly = listing.readOnly,
         )
@@ -193,9 +198,10 @@ class BrowseRepository(
     }
 }
 
-internal fun storageRows(storages: List<String>, fetchedAt: Long): List<RemoteEntryRow> =
+internal fun storageRows(storages: List<String>, fetchedAt: Long, accountId: io.github.mgarmash.filex.model.AccountId): List<RemoteEntryRow> =
     storages.map { storage ->
         RemoteEntryRow(
+            accountId = accountId,
             path = "$storage://",
             parent = BrowseRepository.STORAGES_PARENT,
             name = storage,
@@ -209,13 +215,16 @@ internal fun storageRows(storages: List<String>, fetchedAt: Long): List<RemoteEn
         )
     }
 
+// TODO(T-21): remove the default account once repository callers pass AccountId.
 internal fun entriesToRows(
     parent: String,
     entries: List<RemoteEntry>,
     fetchedAt: Long,
+    accountId: io.github.mgarmash.filex.model.AccountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
 ): List<RemoteEntryRow> = entries.map { entry ->
     val path = entry.path.toString()
     RemoteEntryRow(
+        accountId = accountId,
         path = path,
         parent = parent,
         name = entry.path.name.ifEmpty { path.substringAfterLast('/') },

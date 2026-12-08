@@ -10,9 +10,12 @@ import io.github.mgarmash.filex.api.PushStatus
 import io.github.mgarmash.filex.api.PushUnavailableException
 import io.github.mgarmash.filex.api.TotpRequiredException
 import io.github.mgarmash.filex.api.UnauthorizedException
+import io.github.mgarmash.filex.data.db.PushRegistrationDao
+import io.github.mgarmash.filex.data.db.PushRegistrationRow
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.settings.UnifiedPushRegistration
 import io.github.mgarmash.filex.model.Account
+import io.github.mgarmash.filex.model.AccountId
 import java.io.IOException
 import java.net.URI
 import java.security.MessageDigest
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
@@ -75,6 +79,50 @@ class SettingsUnifiedPushStorage(private val settingsStore: SettingsStore) : Uni
         settingsStore.clearUnifiedPushRegistration()
     }
 }
+
+// TODO(T-23): replace this legacy-account storage shim with instance-routed per-account push state.
+class RoomUnifiedPushStorage(
+    private val daoProvider: () -> PushRegistrationDao,
+    private val accountId: AccountId,
+) : UnifiedPushStorage {
+    override val registration: Flow<UnifiedPushRegistration> = daoProvider().observe(accountId).map { row ->
+        row?.let {
+            UnifiedPushRegistration(
+                enabled = it.enabled,
+                distributor = it.distributor,
+                endpointHash = it.endpointHash,
+                deviceId = it.deviceId,
+                registeredAt = it.registeredAt,
+                reauthRequired = it.reauthRequired,
+            )
+        } ?: UnifiedPushRegistration()
+    }
+
+    override suspend fun saveRegistration(distributor: String?, endpointHash: String, deviceId: Long, registeredAt: Long) {
+        daoProvider().upsert(
+            PushRegistrationRow(
+                accountId = accountId,
+                enabled = true,
+                distributor = distributor,
+                endpointHash = endpointHash,
+                deviceId = deviceId,
+                registeredAt = registeredAt,
+                reauthRequired = false,
+                upInstance = "default",
+            ),
+        )
+    }
+
+    override suspend fun setReauthRequired(value: Boolean) {
+        val current = daoProvider().get(accountId) ?: return
+        daoProvider().upsert(current.copy(reauthRequired = value))
+    }
+
+    override suspend fun clearRegistration() {
+        daoProvider().delete(accountId)
+    }
+}
+
 
 interface UnifiedPushGateway {
     fun distributors(context: Context): List<String>

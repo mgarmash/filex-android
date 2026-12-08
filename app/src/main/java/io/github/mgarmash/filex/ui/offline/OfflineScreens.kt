@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.work.WorkInfo
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
@@ -388,9 +389,10 @@ fun PinDetailRoute(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pin by remember(container, pinId) { container.database.pinDao().observeById(pinId) }
+    // TODO(T-21): pass the owning account through navigation instead of using the legacy shim.
+    val pin by remember(container, pinId) { container.database.pinDao().observeById(LEGACY_ACCOUNT_ID, pinId) }
         .collectAsStateWithLifecycle(initialValue = null)
-    val issues by remember(container, pinId) { container.database.syncIssueDao().observeForPin(pinId) }
+    val issues by remember(container, pinId) { container.database.syncIssueDao().observeForPin(LEGACY_ACCOUNT_ID, pinId) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
     val syncInterval by container.settingsStore.syncInterval.collectAsStateWithLifecycle(initialValue = SyncInterval.H1)
@@ -455,8 +457,8 @@ fun PinDetailRoute(
                 },
                 onUploadHeld = {
                     scopeLaunch(scope) {
-                        container.database.pinDao().updateHold(pinId, holding = false, heldCount = 0)
-                        container.database.pinDao().updateStatus(pinId, io.github.mgarmash.filex.data.db.PinStatus.QUEUED, null)
+                        container.database.pinDao().updateHold(LEGACY_ACCOUNT_ID, pinId, holding = false, heldCount = 0)
+                        container.database.pinDao().updateStatus(LEGACY_ACCOUNT_ID, pinId, io.github.mgarmash.filex.data.db.PinStatus.QUEUED, null)
                         container.syncScheduler.enqueuePin(pinId, io.github.mgarmash.filex.sync.RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
                     }
                 },

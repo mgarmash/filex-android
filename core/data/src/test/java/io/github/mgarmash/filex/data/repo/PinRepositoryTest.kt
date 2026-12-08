@@ -65,7 +65,7 @@ class PinRepositoryTest {
     @Test
     fun pinAbsorbsChildrenRekeysBaselineAndKeepsFiles() = runTest {
         val child = repository.pin(entry("Files://docs/child", EntryType.DIR)) as PinResult.Pinned
-        val file = File(filesDir, "pins/Files/docs/child/one.txt")
+        val file = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs/child/one.txt")
         file.parentFile?.mkdirs()
         file.writeText("one")
         val signature = localSignature(file)
@@ -85,7 +85,7 @@ class PinRepositoryTest {
     @Test
     fun unpinWithLocalChangesReturnsNeedsDecision() = runTest {
         val pinned = repository.pin(entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
-        val changed = File(filesDir, "pins/Files/docs/changed.txt")
+        val changed = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs/changed.txt")
         changed.parentFile?.mkdirs()
         changed.writeText("v1")
         val changedSig = localSignature(changed)
@@ -109,7 +109,7 @@ class PinRepositoryTest {
     @Test
     fun unpinDiscardDeletesLocalTreeAndPin() = runTest {
         val pinned = repository.pin(entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
-        val root = File(filesDir, "pins/Files/docs")
+        val root = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs")
         File(root, "nested/file.txt").apply {
             parentFile?.mkdirs()
             writeText("content")
@@ -125,7 +125,7 @@ class PinRepositoryTest {
     @Test
     fun availabilityReportsOfflinePartialOnlineSyncingAndIssue() = runTest {
         val pinned = repository.pin(entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
-        val file = File(filesDir, "pins/Files/docs/a.txt")
+        val file = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs/a.txt")
         file.parentFile?.mkdirs()
         file.writeText("alpha")
         val signature = localSignature(file)

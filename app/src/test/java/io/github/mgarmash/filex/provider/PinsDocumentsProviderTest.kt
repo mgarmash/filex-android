@@ -9,6 +9,7 @@ import android.provider.DocumentsContract
 import io.github.mgarmash.filex.data.db.BaselineRow
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.File
 import java.io.FileNotFoundException
 import org.junit.Assert.assertEquals
@@ -98,7 +99,7 @@ class PinsDocumentsProviderTest {
     @Test
     fun filePinRootFollowsTheSameAvailabilityFilter() {
         val pinId = addFilePin()
-        val file = File(filesDir, "pins/Files/notes/a.txt")
+        val file = File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/notes/a.txt")
         file.setLastModified(2_000)
         val matching = "${file.length()}:${file.lastModified()}"
 
@@ -265,14 +266,14 @@ class PinsDocumentsProviderTest {
 
     private fun addFilePin(): Long {
         val pinId = 2L
-        val file = File(filesDir, "pins/Files/notes/a.txt")
+        val file = File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/notes/a.txt")
         file.parentFile?.mkdirs()
         file.writeText("file pin")
         backend.pins += PinRow(id = pinId, remotePath = "Files://notes/a.txt", kind = PinKind.FILE, createdAt = 2L)
         return pinId
     }
 
-    private fun folderRoot(): File = File(filesDir, "pins/Files/docs")
+    private fun folderRoot(): File = File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/docs")
 
     private fun baselineRow(pinId: Long, rel: String, file: File, isDir: Boolean): BaselineRow {
         val signature = if (isDir) "dir" else "${file.length()}:${file.lastModified()}"

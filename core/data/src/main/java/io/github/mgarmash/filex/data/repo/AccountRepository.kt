@@ -5,10 +5,15 @@ import io.github.mgarmash.filex.api.FilexApiException
 import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.api.UnauthorizedException
 import io.github.mgarmash.filex.api.auth.PkceAttempt
+import io.github.mgarmash.filex.data.db.AccountDao
+import io.github.mgarmash.filex.data.db.AccountRow
+import io.github.mgarmash.filex.data.db.encodeServerInfoJson
+import io.github.mgarmash.filex.data.db.toServerAccount
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.PendingAuth
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.model.Account
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.ServerInfo
 import java.io.IOException
 import java.net.ConnectException
@@ -79,9 +84,13 @@ class AccountRepository(
     private val wipeLocalData: suspend () -> Unit = {},
     private val beforeSignOut: suspend () -> Unit = {},
     private val onSignedIn: suspend (FilexApi) -> Unit = {},
+    private val legacyAccountDaoProvider: (() -> AccountDao)? = null,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     scope: CoroutineScope,
 ) {
+    // TODO(T-21): replace this single-account credential shim with account-scoped authentication state.
+    private val legacyAccountId = LEGACY_ACCOUNT_ID
+
     private val _authState = MutableStateFlow<AuthState>(AuthState.SignedOut)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
@@ -101,11 +110,13 @@ class AccountRepository(
 
     init {
         scope.launch {
-            val account = settingsStore.account.first()
-            val serverInfo = settingsStore.serverInfo.first()?.serverInfo
-            val storedServerUrl = settingsStore.serverUrl.first()
+            val storedAccount = legacyAccountDaoProvider?.invoke()?.get(legacyAccountId)?.toServerAccount()
+            val account = storedAccount?.let { Account(it.userId, it.email, it.username, it.locale) }
+                ?: settingsStore.account.first()
+            val serverInfo = storedAccount?.serverInfo ?: settingsStore.serverInfo.first()?.serverInfo
+            val storedServerUrl = storedAccount?.serverUrl?.takeUnless { it.isEmpty() } ?: settingsStore.serverUrl.first()
             val done = settingsStore.onboardingDone.first()
-            val token = tokenStore.read()
+            val token = tokenStore.read(legacyAccountId)
 
             _serverUrl.value = storedServerUrl
             _onboardingDone.value = done
@@ -283,7 +294,8 @@ class AccountRepository(
         settingsStore.setAccount(account)
         settingsStore.setServerInfo(success.serverInfo, nowMillis())
         settingsStore.setOnboardingDone(true)
-        tokenStore.save(token)
+        upsertLegacyAccount(success.serverUrl, account, success.serverInfo)
+        tokenStore.save(legacyAccountId, token)
         try {
             onSignedIn(client)
         } catch (error: CancellationException) {
@@ -297,6 +309,28 @@ class AccountRepository(
         _serverInfo.value = success.serverInfo
         _authState.value = AuthState.SignedIn(account, success.serverInfo)
         return AuthResult.Success
+    }
+
+
+    private suspend fun upsertLegacyAccount(serverUrl: String, account: Account, serverInfo: ServerInfo) {
+        val dao = legacyAccountDaoProvider?.invoke() ?: return
+        val now = nowMillis()
+        val existing = dao.get(legacyAccountId)
+        dao.upsert(
+            AccountRow(
+                id = legacyAccountId,
+                serverUrl = serverUrl,
+                userId = account.userId,
+                email = account.email,
+                username = account.username,
+                locale = account.locale,
+                displayName = existing?.displayName,
+                serverInfoJson = encodeServerInfoJson(serverInfo),
+                serverInfoFetchedAt = now,
+                createdAt = existing?.createdAt?.takeIf { it > 0L } ?: now,
+                lastUsedAt = now,
+            ),
+        )
     }
 
     suspend fun clearPendingAuth() {
@@ -316,7 +350,7 @@ class AccountRepository(
                 try {
                     wipeLocalData()
                 } finally {
-                    tokenStore.clear()
+                    tokenStore.clear(legacyAccountId)
                     settingsStore.clear()
                     _serverUrl.value = null
                     _onboardingDone.value = false

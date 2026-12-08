@@ -55,10 +55,10 @@ class BaselineDaoTest {
     fun replaceAllReplacesExistingRowsAndDeleteForPinClearsThem() = runTest {
         val pinId = pins.insert(testPin("a://docs"))
         val otherPinId = pins.insert(testPin("a://other"))
-        dao.replaceAll(pinId, listOf(BaselineRow(pinId, "old", "l", "r", isDir = false)))
-        dao.replaceAll(otherPinId, listOf(BaselineRow(otherPinId, "other", "l", "r", isDir = false)))
+        dao.replaceAll(pinId, listOf(BaselineRow(pinId = pinId, rel = "old", localSig = "l", remoteSig = "r", isDir = false)))
+        dao.replaceAll(otherPinId, listOf(BaselineRow(pinId = otherPinId, rel = "other", localSig = "l", remoteSig = "r", isDir = false)))
 
-        dao.replaceAll(pinId, listOf(BaselineRow(pinId, "new", "l2", "r2", isDir = true)))
+        dao.replaceAll(pinId, listOf(BaselineRow(pinId = pinId, rel = "new", localSig = "l2", remoteSig = "r2", isDir = true)))
 
         assertEquals(listOf("new"), dao.load(pinId).map { it.rel })
         assertEquals(listOf("other"), dao.load(otherPinId).map { it.rel })
@@ -75,8 +75,8 @@ class BaselineDaoTest {
         dao.replaceAll(
             childPinId,
             listOf(
-                BaselineRow(childPinId, "one.txt", "l1", "r1", isDir = false),
-                BaselineRow(childPinId, "dir/two.txt", "l2", "r2", isDir = false),
+                BaselineRow(pinId = childPinId, rel = "one.txt", localSig = "l1", remoteSig = "r1", isDir = false),
+                BaselineRow(pinId = childPinId, rel = "dir/two.txt", localSig = "l2", remoteSig = "r2", isDir = false),
             ),
         )
 

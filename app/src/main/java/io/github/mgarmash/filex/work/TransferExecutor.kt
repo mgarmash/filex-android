@@ -20,6 +20,7 @@ import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.repo.TransferRepository
 import io.github.mgarmash.filex.api.upload.UploadBookmarkStore
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.notify.Notifier
@@ -61,7 +62,8 @@ class TransferExecutor(
         transferId: Long,
         setWorkerForeground: suspend (ForegroundInfo) -> Unit,
     ): ListenableWorker.Result {
-        val row = dao.get(transferId) ?: return ListenableWorker.Result.success()
+        // TODO(T-22): carry account identity in transfer work instead of using the legacy shim.
+        val row = dao.get(LEGACY_ACCOUNT_ID, transferId) ?: return ListenableWorker.Result.success()
         when (row.state) {
             TransferState.DONE -> return ListenableWorker.Result.success()
             TransferState.FAILED -> return ListenableWorker.Result.failure()
@@ -82,7 +84,7 @@ class TransferExecutor(
         }
 
         val now = clock()
-        if (dao.updateState(row.id, TransferState.RUNNING, row.bytesDone, null, now) == 0) {
+        if (dao.updateState(row.accountId, row.id, TransferState.RUNNING, row.bytesDone, null, now) == 0) {
             return ListenableWorker.Result.success()
         }
         val running = row.copy(state = TransferState.RUNNING, bytesDone = row.bytesDone, error = null, updatedAt = now)
@@ -109,7 +111,7 @@ class TransferExecutor(
                 error = null,
                 updatedAt = finishedAt,
             )
-            val markedDone = dao.updateState(row.id, TransferState.DONE, finalRow.bytesDone, null, finishedAt)
+            val markedDone = dao.updateState(row.accountId, row.id, TransferState.DONE, finalRow.bytesDone, null, finishedAt)
             notifier.cancelProgress(row.id)
             if (markedDone > 0) {
                 downloadedFile?.let { ViewCacheSweeper(context.cacheDir, clock).touch(it) }
@@ -119,9 +121,9 @@ class TransferExecutor(
             ListenableWorker.Result.success()
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
-                val current = dao.get(row.id)
+                val current = dao.get(row.accountId, row.id)
                 if (current?.state == TransferState.RUNNING) {
-                    dao.updateState(row.id, TransferState.QUEUED, current.bytesDone, null, clock())
+                    dao.updateState(row.accountId, row.id, TransferState.QUEUED, current.bytesDone, null, clock())
                 }
                 notifier.cancelProgress(row.id)
             }
@@ -162,7 +164,7 @@ class TransferExecutor(
             resumeFrom = if (temp.isFile) temp.length() else 0L
         } else {
             temp.delete()
-            dao.updateRemoteMetadata(row.id, entry.size, signature, clock())
+            dao.updateRemoteMetadata(row.accountId, row.id, entry.size, signature, clock())
         }
         if (resumeFrom < 0 || resumeFrom > entry.size) {
             temp.delete()
@@ -317,10 +319,10 @@ class TransferExecutor(
     }
 
     private suspend fun fail(row: TransferRow, message: String) {
-        val current = dao.get(row.id)
+        val current = dao.get(row.accountId, row.id)
         val bytesDone = current?.bytesDone ?: row.bytesDone
         val finished = row.copy(state = TransferState.FAILED, bytesDone = bytesDone, error = message, updatedAt = clock())
-        dao.updateState(row.id, TransferState.FAILED, bytesDone, message, finished.updatedAt)
+        dao.updateState(row.accountId, row.id, TransferState.FAILED, bytesDone, message, finished.updatedAt)
         notifier.cancelProgress(row.id)
         localNotifier.notifyTransferFailed(
             transferId = row.id,
@@ -331,10 +333,10 @@ class TransferExecutor(
     }
 
     private suspend fun requeue(row: TransferRow) {
-        val current = dao.get(row.id)
+        val current = dao.get(row.accountId, row.id)
         if (current?.state == TransferState.CANCELLED) return
         val bytesDone = current?.bytesDone ?: row.bytesDone
-        dao.updateState(row.id, TransferState.QUEUED, bytesDone, null, clock())
+        dao.updateState(row.accountId, row.id, TransferState.QUEUED, bytesDone, null, clock())
         notifier.cancelProgress(row.id)
     }
 

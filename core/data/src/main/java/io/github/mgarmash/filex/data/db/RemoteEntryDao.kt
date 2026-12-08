@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -13,34 +15,51 @@ abstract class RemoteEntryDao {
     @Query(
         """
         SELECT * FROM remote_entries
-        WHERE parent = :parent
+        WHERE account_id = :accountId AND parent = :parent
         ORDER BY CASE WHEN type = 'DIR' THEN 0 ELSE 1 END, name COLLATE NOCASE ASC, path ASC
         """,
     )
-    abstract fun observeChildren(parent: String): Flow<List<RemoteEntryRow>>
+    abstract fun observeChildren(accountId: AccountId, parent: String): Flow<List<RemoteEntryRow>>
 
     @Transaction
-    open suspend fun replaceChildren(parent: String, rows: List<RemoteEntryRow>, fetchedAt: Long, readOnly: Boolean = false) {
-        deleteChildren(parent)
-        insertAll(rows)
-        upsertFolderFetch(FolderFetchRow(parent = parent, fetchedAt = fetchedAt, readOnly = readOnly))
+    open suspend fun replaceChildren(
+        accountId: AccountId,
+        parent: String,
+        rows: List<RemoteEntryRow>,
+        fetchedAt: Long,
+        readOnly: Boolean = false,
+    ) {
+        deleteChildren(accountId, parent)
+        insertAll(rows.map { it.copy(accountId = accountId) })
+        upsertFolderFetch(
+            FolderFetchRow(accountId = accountId, parent = parent, fetchedAt = fetchedAt, readOnly = readOnly),
+        )
+    
     }
 
-    @Query("SELECT * FROM remote_entries WHERE path = :path")
-    abstract suspend fun get(path: String): RemoteEntryRow?
+    @Query("SELECT * FROM remote_entries WHERE account_id = :accountId AND path = :path")
+    abstract suspend fun get(accountId: AccountId, path: String): RemoteEntryRow?
 
-    @Query("SELECT * FROM folder_fetches WHERE parent = :parent")
-    abstract suspend fun getFolderFetch(parent: String): FolderFetchRow?
+    @Query("SELECT * FROM folder_fetches WHERE account_id = :accountId AND parent = :parent")
+    abstract suspend fun getFolderFetch(accountId: AccountId, parent: String): FolderFetchRow?
 
-    @Query("SELECT * FROM folder_fetches WHERE parent = :parent")
-    abstract fun observeFolderFetch(parent: String): Flow<FolderFetchRow?>
+    @Query("SELECT * FROM folder_fetches WHERE account_id = :accountId AND parent = :parent")
+    abstract fun observeFolderFetch(accountId: AccountId, parent: String): Flow<FolderFetchRow?>
 
-    @Query("DELETE FROM remote_entries WHERE parent = :parent")
-    protected abstract suspend fun deleteChildren(parent: String)
+    @Query("DELETE FROM remote_entries WHERE account_id = :accountId AND parent = :parent")
+    protected abstract suspend fun deleteChildren(accountId: AccountId, parent: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun insertAll(rows: List<RemoteEntryRow>)
 
     @Upsert
     protected abstract suspend fun upsertFolderFetch(row: FolderFetchRow)
+    // TODO(T-22): remove legacy single-account DAO shims when all callers pass AccountId.
+    fun observeChildren(parent: String): Flow<List<RemoteEntryRow>> = observeChildren(LEGACY_ACCOUNT_ID, parent)
+    suspend fun replaceChildren(parent: String, rows: List<RemoteEntryRow>, fetchedAt: Long, readOnly: Boolean = false) =
+        replaceChildren(LEGACY_ACCOUNT_ID, parent, rows, fetchedAt, readOnly)
+    suspend fun get(path: String): RemoteEntryRow? = get(LEGACY_ACCOUNT_ID, path)
+    suspend fun getFolderFetch(parent: String): FolderFetchRow? = getFolderFetch(LEGACY_ACCOUNT_ID, parent)
+    fun observeFolderFetch(parent: String): Flow<FolderFetchRow?> = observeFolderFetch(LEGACY_ACCOUNT_ID, parent)
+
 }

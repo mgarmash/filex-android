@@ -1,15 +1,16 @@
 package io.github.mgarmash.filex.data.syncstore
 
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.RemotePath
 import java.io.File
 
 internal object PinRoots {
-    /** The local mirror root used by the sync engine, confined to `filesDir/pins`. */
-    fun localRoot(filesDir: File, remotePath: RemotePath, isFile: Boolean): File {
+    /** The local mirror root used by the sync engine, confined to `filesDir/pins/<accountId>`. */
+    fun localRoot(filesDir: File, accountId: AccountId, remotePath: RemotePath, isFile: Boolean): File {
         val mirrorPath = if (isFile) remotePath.parent() else remotePath
         require(isSafeStorageName(mirrorPath.storage)) { "storage name cannot be represented safely on disk" }
         val pinsRoot = File(filesDir, "pins")
-        var out = File(pinsRoot, mirrorPath.storage)
+        var out = File(File(pinsRoot, accountId.value), mirrorPath.storage)
         if (mirrorPath.rel.isNotEmpty()) {
             for (segment in mirrorPath.rel.split('/')) {
                 out = File(out, segment)
@@ -24,8 +25,8 @@ internal object PinRoots {
         return out
     }
 
-    fun pinnedFile(filesDir: File, remotePath: RemotePath, isFile: Boolean): File {
-        val root = localRoot(filesDir, remotePath, isFile)
+    fun pinnedFile(filesDir: File, accountId: AccountId, remotePath: RemotePath, isFile: Boolean): File {
+        val root = localRoot(filesDir, accountId, remotePath, isFile)
         return if (isFile) File(root, remotePath.name) else root
     }
 

@@ -4,20 +4,23 @@ import io.github.mgarmash.filex.api.upload.UploadBookmark
 import io.github.mgarmash.filex.api.upload.UploadBookmarkStore
 import io.github.mgarmash.filex.data.db.UploadBookmarkDao
 import io.github.mgarmash.filex.data.db.UploadBookmarkRow
+import io.github.mgarmash.filex.model.AccountId
 
-/** Room-backed durable store for staged upload resume bookmarks. */
+/** Room-backed durable store for staged upload resume bookmarks, scoped to one account. */
 class RoomUploadBookmarkStore(
     private val dao: UploadBookmarkDao,
+    // TODO(T-22): remove the default once all stores are constructed for explicit accounts.
+    private val accountId: AccountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : UploadBookmarkStore {
-    override suspend fun find(key: String): UploadBookmark? = dao.find(key)?.toApiBookmark()
+    override suspend fun find(key: String): UploadBookmark? = dao.find(accountId, key)?.toApiBookmark()
 
     override suspend fun save(bookmark: UploadBookmark) {
-        dao.save(bookmark.toRow(clock()))
+        dao.save(bookmark.toRow(accountId, clock()))
     }
 
     override suspend fun delete(key: String) {
-        dao.delete(key)
+        dao.delete(accountId, key)
     }
 }
 
@@ -33,7 +36,8 @@ private fun UploadBookmarkRow.toApiBookmark(): UploadBookmark = UploadBookmark(
     hash = hash,
 )
 
-private fun UploadBookmark.toRow(createdAt: Long): UploadBookmarkRow = UploadBookmarkRow(
+private fun UploadBookmark.toRow(accountId: AccountId, createdAt: Long): UploadBookmarkRow = UploadBookmarkRow(
+    accountId = accountId,
     key = key,
     uploadId = id,
     remote = remote,

@@ -83,10 +83,10 @@ class RemoteEntryDaoTest {
         assertEquals(fresh, dao.get(fresh.path))
         assertNull(dao.get(stale.path))
         assertEquals(otherRow, dao.get(otherRow.path))
-        assertEquals(FolderFetchRow(parent, 20L, readOnly = true), dao.getFolderFetch(parent))
-        assertEquals(FolderFetchRow(other, 11L, readOnly = true), dao.getFolderFetch(other))
+        assertEquals(FolderFetchRow(parent = parent, fetchedAt = 20L, readOnly = true), dao.getFolderFetch(parent))
+        assertEquals(FolderFetchRow(parent = other, fetchedAt = 11L, readOnly = true), dao.getFolderFetch(other))
         dao.observeFolderFetch(parent).test {
-            assertEquals(FolderFetchRow(parent, 20L, readOnly = true), awaitItem())
+            assertEquals(FolderFetchRow(parent = parent, fetchedAt = 20L, readOnly = true), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
     }

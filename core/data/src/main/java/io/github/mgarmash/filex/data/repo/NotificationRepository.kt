@@ -8,6 +8,7 @@ import io.github.mgarmash.filex.data.db.ShownNotificationDao
 import io.github.mgarmash.filex.data.db.ShownNotificationRow
 import io.github.mgarmash.filex.data.settings.NotificationCategory
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -49,6 +50,9 @@ class NotificationRepository(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    // TODO(T-21): replace this single-account shim with per-account notification repositories.
+    private val accountId = LEGACY_ACCOUNT_ID
+
     private val pollMutex = Mutex()
     private val bellMutex = Mutex()
 
@@ -70,7 +74,7 @@ class NotificationRepository(
         pollMutex.withLock {
             val api = apiProvider() ?: return@withLock emptyList()
             val stateDao = notifStateDaoProvider()
-            val state = stateDao.get()
+            val state = stateDao.get(accountId)
             if (state == null) {
                 saveBaselineLocked(api)
                 return@withLock emptyList()
@@ -82,7 +86,7 @@ class NotificationRepository(
             val now = nowMillis()
             val unseen = page.items
                 .filter { it.id > state.lastSeenId }
-                .filter { !shownDao.exists(it.id) }
+                .filter { !shownDao.exists(accountId, it.id) }
             val toShow = unseen
                 .map { row -> CategorizedNotification(row, categoryForEvent(row.event)) }
                 .filter { it.category in enabled }
@@ -90,14 +94,15 @@ class NotificationRepository(
             val newestOnPage = page.items.maxOfOrNull { it.id } ?: state.lastSeenId
             stateDao.save(
                 NotifStateRow(
+                    accountId = accountId,
                     lastSeenId = maxOf(state.lastSeenId, newestOnPage),
                     lastPollAt = now,
                 ),
             )
             toShow.forEach { item ->
-                shownDao.insertIfAbsent(ShownNotificationRow(id = item.row.id, shownAt = now))
+                shownDao.insertIfAbsent(ShownNotificationRow(accountId = accountId, id = item.row.id, shownAt = now))
             }
-            shownDao.pruneOlderThan(now - SHOWN_NOTIFICATION_RETENTION_MS)
+            shownDao.pruneOlderThan(accountId, now - SHOWN_NOTIFICATION_RETENTION_MS)
             _unreadCount.value = page.total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             toShow
         }
@@ -199,9 +204,10 @@ class NotificationRepository(
     private suspend fun saveBaselineLocked(api: FilexApi) {
         val page = api.notifications(unreadOnly = false, limit = 1, offset = 0)
         val newest = page.items.maxOfOrNull { it.id } ?: 0L
-        val current = notifStateDaoProvider().get()
+        val current = notifStateDaoProvider().get(accountId)
         notifStateDaoProvider().save(
             NotifStateRow(
+                accountId = accountId,
                 lastSeenId = maxOf(current?.lastSeenId ?: 0L, newest),
                 lastPollAt = nowMillis(),
             ),

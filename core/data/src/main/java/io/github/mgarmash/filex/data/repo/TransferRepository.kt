@@ -9,6 +9,7 @@ import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import java.io.File
@@ -39,6 +40,8 @@ class TransferRepository(
     private val scheduler: TransferScheduler,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    // TODO(T-21): replace this single-account shim with an explicit account on every mutation.
+    private val accountId = LEGACY_ACCOUNT_ID
     private val dao = db.transferDao()
     private val appContext = context.applicationContext
 
@@ -75,6 +78,7 @@ class TransferRepository(
         val now = clock()
         val id = dao.insert(
             TransferRow(
+                accountId = accountId,
                 direction = TransferDirection.DOWN,
                 remotePath = entry.path.toString(),
                 localUri = localUri,
@@ -118,6 +122,7 @@ class TransferRepository(
         val now = clock()
         val id = dao.insert(
             TransferRow(
+                accountId = accountId,
                 direction = TransferDirection.UP,
                 remotePath = dir.child(displayName).toString(),
                 localUri = uri.toString(),
@@ -144,32 +149,32 @@ class TransferRepository(
 
     suspend fun cancel(id: Long) {
         val now = clock()
-        if (dao.markCancelled(id, now) > 0) {
+        if (dao.markCancelled(accountId, id, now) > 0) {
             scheduler.cancelTransfer(id)
         }
     }
 
     suspend fun retry(id: Long) {
         val now = clock()
-        if (dao.requeueFinished(id, now) > 0) {
+        if (dao.requeueFinished(accountId, id, now) > 0) {
             schedule(id)
         }
     }
 
     suspend fun clearFinished() {
-        dao.clearFinished()
+        dao.clearFinished(accountId)
     }
 
     /** Leaves a worker-owned RUNNING row queued when Android stops the worker for retry. */
     suspend fun requeueRunning(id: Long) {
-        dao.requeueRunning(id, clock())
+        dao.requeueRunning(accountId, id, clock())
     }
 
-    suspend fun get(id: Long): TransferRow? = dao.get(id)
+    suspend fun get(id: Long): TransferRow? = dao.get(accountId, id)
 
     private suspend fun schedule(id: Long) {
         val workId = scheduler.enqueueTransfer(id, settingsStore.wifiOnly.first())
-        dao.attachWork(id, workId, clock())
+        dao.attachWork(accountId, id, workId, clock())
     }
 
     private fun queryContentMetadata(uri: Uri): Pair<Long, String?>? {
@@ -190,11 +195,11 @@ class TransferRepository(
 
         fun remoteSignature(size: Long, lastModified: Long): String = "$size:$lastModified"
 
-        fun viewCacheFile(cacheDir: File, path: RemotePath, name: String): File {
+        fun viewCacheFile(cacheDir: File, accountId: io.github.mgarmash.filex.model.AccountId, path: RemotePath, name: String): File {
             val digest = MessageDigest.getInstance("SHA-1")
                 .digest(path.toString().toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
-            return File(File(cacheDir, "open").resolve(digest), name)
+            return File(File(File(cacheDir, "open"), accountId.value).resolve(digest), name)
         }
 
         fun numberedCopyName(name: String, index: Int): String {
@@ -212,5 +217,5 @@ class TransferRepository(
     }
 
     private fun viewCacheFile(path: RemotePath, name: String): File =
-        viewCacheFile(appContext.cacheDir, path, name)
+        viewCacheFile(appContext.cacheDir, accountId, path, name)
 }

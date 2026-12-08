@@ -270,7 +270,7 @@ open class PinsDocumentsProvider : DocumentsProvider() {
             throw FileNotFoundException("pin path is invalid")
         }
         val root = try {
-            SyncRunner.localRoot(backend.filesDir, pinPath, pin.kind == PinKind.FILE)
+            SyncRunner.localRoot(backend.filesDir, pin.accountId, pinPath, pin.kind == PinKind.FILE)
         } catch (error: IllegalArgumentException) {
             throw FileNotFoundException("pin root is invalid")
         }
@@ -300,7 +300,7 @@ open class PinsDocumentsProvider : DocumentsProvider() {
     private fun pinRootRow(pin: PinRow): PinRootRow? {
         val pinPath = runCatching { RemotePath.parse(pin.remotePath) }.getOrNull() ?: return null
         val root = runCatching {
-            SyncRunner.localRoot(backend.filesDir, pinPath, pin.kind == PinKind.FILE)
+            SyncRunner.localRoot(backend.filesDir, pin.accountId, pinPath, pin.kind == PinKind.FILE)
         }.getOrNull() ?: return null
         val rel = if (pin.kind == PinKind.FILE) pinPath.name else ""
         val file = if (rel.isEmpty()) root else File(root, rel)

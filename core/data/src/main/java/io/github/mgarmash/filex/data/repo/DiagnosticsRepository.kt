@@ -50,7 +50,7 @@ class DiagnosticsRepository(
         val pins = db.pinDao().observeAll().first()
         val transfers = db.transferDao().observeQueue().first()
         val logs = db.logEventDao().loadAll().takeLast(MAX_LOG_EVENTS)
-        val issueCounts = pins.associate { pin -> pin.id to db.syncIssueDao().count(pin.id) }
+        val issueCounts = pins.associate { pin -> pin.id to db.syncIssueDao().count(pin.accountId, pin.id) }
         val workStates = runCatching { workStateProvider() }.getOrElse {
             listOf(
                 WorkStateSummary(

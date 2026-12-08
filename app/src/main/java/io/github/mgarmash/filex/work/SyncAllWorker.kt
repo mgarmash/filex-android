@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.github.mgarmash.filex.FilexApp
 import io.github.mgarmash.filex.data.db.PinStatus
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.sync.RunMode
 import kotlinx.coroutines.flow.first
 
@@ -17,7 +18,7 @@ class SyncAllWorker(
         val pins = container.database.pinDao().observeAll().first()
         for (pin in pins) {
             if (pin.status != PinStatus.SYNCING) {
-                container.database.pinDao().updateStatus(pin.id, PinStatus.QUEUED, null)
+                container.database.pinDao().updateStatus(pin.accountId, pin.id, PinStatus.QUEUED, null)
             }
             container.syncScheduler.enqueuePin(
                 pinId = pin.id,

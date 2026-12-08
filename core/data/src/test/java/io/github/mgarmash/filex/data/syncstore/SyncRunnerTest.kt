@@ -69,7 +69,7 @@ class SyncRunnerTest {
         val result = runner.run(pinId, RunMode.MANUAL)
 
         assertEquals("issues=${result.issues} pin=${db.pinDao().get(pinId)}", RunStatus.SUCCESS, result.status)
-        assertEquals("alpha", File(filesDir, "pins/Files/pin/a.txt").readText())
+        assertEquals("alpha", File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/pin/a.txt").readText())
         val pin = db.pinDao().get(pinId)!!
         assertEquals(PinStatus.IDLE, pin.status)
         assertNull(pin.statusDetail)
@@ -84,14 +84,14 @@ class SyncRunnerTest {
     @Test
     fun remoteMissingRunMapsToPinStatusWithoutDeletingLocalMirror() = runBlocking {
         val filesDir = temp.newFolder("files")
-        val mirror = File(filesDir, "pins/Files/missing")
+        val mirror = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/missing")
         mirror.mkdirs()
         File(mirror, "kept.txt").writeText("kept")
         val pinId = db.pinDao().insert(testPin("Files://missing"))
         db.pinDao().setHasBaseline(pinId, true)
         db.baselineDao().replaceAll(
             pinId,
-            listOf(io.github.mgarmash.filex.data.db.BaselineRow(pinId, "kept.txt", "4:1", "4:1", isDir = false)),
+            listOf(io.github.mgarmash.filex.data.db.BaselineRow(pinId = pinId, rel = "kept.txt", localSig = "4:1", remoteSig = "4:1", isDir = false)),
         )
         val runner = newRunner(filesDir, this)
 
@@ -112,7 +112,7 @@ class SyncRunnerTest {
         val result = newRunner(filesDir, this).run(pinId, RunMode.MANUAL)
 
         assertEquals("issues=${result.issues} pin=${db.pinDao().get(pinId)}", RunStatus.SUCCESS, result.status)
-        assertEquals("single", File(filesDir, "pins/Files/pin/single.txt").readText())
+        assertEquals("single", File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/pin/single.txt").readText())
     }
 
     private fun newRunner(filesDir: File, scope: CoroutineScope): SyncRunner {

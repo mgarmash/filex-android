@@ -27,8 +27,8 @@ class PinCascadeTest {
     @Test
     fun deletingPinCascadesBaselineRowsAndSyncIssues() = runTest {
         val pinId = db.pinDao().insert(testPin("a://docs"))
-        db.baselineDao().replaceAll(pinId, listOf(BaselineRow(pinId, "file", "l", "r", isDir = false)))
-        db.syncIssueDao().insert(SyncIssueRow(0, pinId, "file", SyncIssueKind.FAILED, "failed", 1L))
+        db.baselineDao().replaceAll(pinId, listOf(BaselineRow(pinId = pinId, rel = "file", localSig = "l", remoteSig = "r", isDir = false)))
+        db.syncIssueDao().insert(SyncIssueRow(id = 0, pinId = pinId, rel = "file", kind = SyncIssueKind.FAILED, detail = "failed", createdAt = 1L))
 
         db.pinDao().deleteById(pinId)
 

@@ -1,10 +1,17 @@
 package io.github.mgarmash.filex.data.db
 
 import androidx.room.TypeConverter
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.sync.SyncIssueKind
 
 class DbTypeConverters {
+    @TypeConverter
+    fun accountIdToString(value: AccountId): String = value.value
+
+    @TypeConverter
+    fun stringToAccountId(value: String): AccountId = AccountId(value)
+
     @TypeConverter
     fun remoteEntryTypeToString(value: EntryType): String = value.name
 

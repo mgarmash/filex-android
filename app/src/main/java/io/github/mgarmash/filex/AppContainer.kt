@@ -15,6 +15,7 @@ import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.data.Wipe
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.logging.AppLog
+import io.github.mgarmash.filex.data.migration.AccountMigrationManager
 import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.BrowseRepository
 import io.github.mgarmash.filex.data.repo.DiagnosticsRepository
@@ -32,12 +33,13 @@ import io.github.mgarmash.filex.notify.Notifier
 import io.github.mgarmash.filex.notify.TransferNotifier
 import io.github.mgarmash.filex.push.AndroidUnifiedPushGateway
 import io.github.mgarmash.filex.push.FilexPushSessionApi
-import io.github.mgarmash.filex.push.SettingsUnifiedPushStorage
+import io.github.mgarmash.filex.push.RoomUnifiedPushStorage
 import io.github.mgarmash.filex.push.UnifiedPushController
 import io.github.mgarmash.filex.work.NotificationPollWorker
 import io.github.mgarmash.filex.work.OpenFileBus
 import io.github.mgarmash.filex.work.ServerConnectionFactory
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.work.SyncPinExecutor
 import io.github.mgarmash.filex.work.SyncScheduler
 import io.github.mgarmash.filex.work.TransferExecutor
@@ -78,9 +80,22 @@ class AppContainer(private val context: Context) {
             debugBuild = BuildConfig.DEBUG,
         )
     }
+    val accountMigrationManager: AccountMigrationManager by lazy {
+        AccountMigrationManager(
+            database = database,
+            settingsStore = settingsStore,
+            tokenStore = tokenStore,
+            filesDir = context.filesDir,
+            cacheDir = context.cacheDir,
+        )
+    }
+
     val transferNotifier: TransferNotifier by lazy { TransferNotifier(context) }
     val openFileBus: OpenFileBus by lazy { OpenFileBus() }
-    val bookmarkStore: RoomUploadBookmarkStore by lazy { RoomUploadBookmarkStore(database.uploadBookmarkDao()) }
+    val bookmarkStore: RoomUploadBookmarkStore by lazy {
+        // TODO(T-22): construct bookmark stores for explicit accounts.
+        RoomUploadBookmarkStore(database.uploadBookmarkDao(), LEGACY_ACCOUNT_ID)
+    }
     val workManagerScheduler: WorkManagerTransferScheduler by lazy { WorkManagerTransferScheduler(context) }
 
     private val startedActivities = AtomicInteger(0)
@@ -100,7 +115,10 @@ class AppContainer(private val context: Context) {
     }
 
     private val storedTokenProvider: () -> String? = {
-        runBlocking { tokenStore.read() }
+        runBlocking {
+            // TODO(T-21): resolve tokens for explicit account connections.
+            tokenStore.read(LEGACY_ACCOUNT_ID)
+        }
     }
 
     private val thumbnailOkHttpClient: OkHttpClient = okHttpClient.newBuilder()
@@ -167,7 +185,8 @@ class AppContainer(private val context: Context) {
     val unifiedPushController: UnifiedPushController = UnifiedPushController(
         context = context,
         gateway = AndroidUnifiedPushGateway(),
-        storage = SettingsUnifiedPushStorage(settingsStore),
+        // TODO(T-21): scope push controllers to explicit account instances.
+            storage = RoomUnifiedPushStorage({ database.pushRegistrationDao() }, LEGACY_ACCOUNT_ID),
         apiProvider = {
             accountRepository.serverUrl.value?.let { baseUrl -> FilexPushSessionApi(filexClient(baseUrl)) }
         },
@@ -190,11 +209,13 @@ class AppContainer(private val context: Context) {
         scope = applicationScope,
     )
 
-    val accountRepository: AccountRepository = AccountRepository(
+    val accountRepository: AccountRepository by lazy {
+        AccountRepository(
         settingsStore = settingsStore,
         tokenStore = tokenStore,
         apiFactory = filexClientFactory,
-        tokenProvider = storedTokenProvider,
+            tokenProvider = storedTokenProvider,
+            legacyAccountDaoProvider = { database.accountDao() },
         onSignedIn = { api ->
             try {
                 notificationRepository.setSignInBaseline(api)
@@ -215,8 +236,9 @@ class AppContainer(private val context: Context) {
             }
         },
         wipeLocalData = { Wipe.wipeAll(context) },
-        scope = applicationScope,
-    )
+            scope = applicationScope,
+        )
+    }
 
     val pinRepository: PinRepository by lazy { PinRepository(context.filesDir, database) }
 

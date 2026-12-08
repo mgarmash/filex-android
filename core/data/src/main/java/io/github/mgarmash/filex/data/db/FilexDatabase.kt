@@ -8,6 +8,8 @@ import androidx.room.TypeConverters
 
 @Database(
     entities = [
+        AccountRow::class,
+        PushRegistrationRow::class,
         RemoteEntryRow::class,
         FolderFetchRow::class,
         PinRow::class,
@@ -20,11 +22,13 @@ import androidx.room.TypeConverters
         ShownNotificationRow::class,
         LogEventRow::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(DbTypeConverters::class)
 abstract class FilexDatabase : RoomDatabase() {
+    abstract fun accountDao(): AccountDao
+    abstract fun pushRegistrationDao(): PushRegistrationDao
     abstract fun remoteEntryDao(): RemoteEntryDao
     abstract fun pinDao(): PinDao
     abstract fun baselineDao(): BaselineDao
@@ -48,7 +52,7 @@ abstract class FilexDatabase : RoomDatabase() {
                 FilexDatabase::class.java,
                 NAME,
             )
-                .addMigrations(FilexMigrations.MIGRATION_1_2)
+                .addMigrations(FilexMigrations.MIGRATION_1_2, FilexMigrations.MIGRATION_2_3)
                 .build().also { instance = it }
         }
 

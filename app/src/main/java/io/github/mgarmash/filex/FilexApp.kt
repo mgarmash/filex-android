@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class FilexApp : Application() {
     lateinit var container: AppContainer
@@ -22,6 +23,7 @@ class FilexApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        runBlocking { container.accountMigrationManager.migrate() }
         container.notifier.ensureChannels()
         container.transferNotifier.createChannels()
         NotificationPollWorker.enqueuePeriodic(container.workManager)
