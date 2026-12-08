@@ -30,6 +30,11 @@ It is unsigned unless `FILEX_KEYSTORE_FILE`, `FILEX_KEYSTORE_PASSWORD`,
 `-PfilexVersion=0.1.0` to set the release version name and derived version
 code; local builds default to `0.0.0-dev`/1.
 
+Tagged releases are built and signed by `.github/workflows/release.yml` using
+GitHub secrets; signing material is never committed. User installation steps
+are in [docs/INSTALL.md](docs/INSTALL.md), and the manual release-candidate
+pass is in [docs/QA.md](docs/QA.md).
+
 ## MVP scope
 
 - Offline pins - keep selected files and folders on the device.
@@ -70,6 +75,8 @@ is in [docs/PLAN.md](docs/PLAN.md); each task has a spec in
 | [docs/PLAN.md](docs/PLAN.md) | Decisions, task list, dependencies, waves, definition of done |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules and the contracts between them |
 | [docs/TEST-MATRIX.md](docs/TEST-MATRIX.md) | Requirements and scenarios mapped to test levels |
+| [docs/INSTALL.md](docs/INSTALL.md) | User installation, update, notification and uninstall guide |
+| [docs/QA.md](docs/QA.md) | Manual release-candidate device QA checklist |
 | [docs/adr/](docs/adr/) | Architecture decision records |
 | [docs/tasks/](docs/tasks/) | Implementable task specs |
 | [AGENTS.md](AGENTS.md) | Rules for planning and implementation agents |
