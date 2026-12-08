@@ -163,11 +163,8 @@ class AppContainer(private val context: Context) {
         deviceLabel = {
             val manufacturer = Build.MANUFACTURER.orEmpty().trim()
             val model = Build.MODEL.orEmpty().trim()
-            val device = when {
-                model.isEmpty() -> manufacturer
-                manufacturer.isEmpty() || model.startsWith(manufacturer, ignoreCase = true) -> model
-                else -> "$manufacturer $model"
-            }.ifBlank { "Android device" }
+            val device = listOf(manufacturer, model).filter { it.isNotEmpty() }.joinToString(" ")
+                .ifBlank { "Android device" }
             "filex Android · $device"
         },
         scope = applicationScope,
