@@ -468,3 +468,10 @@ action, not for ordinary sign-out.
 - The compose implementation is intentionally deferred to the task specs, but
   routes, switching semantics and hierarchy are fixed enough that implementers
   cannot invent a second navigation model.
+
+
+## Owner decisions (2026-12-08)
+
+1. **Sync settings are app-global for v0.2** (interval, Wi-Fi, charging). Per-account schedules are deferred to "Later".
+2. **SAF compatibility**: document-id aliases where possible; legacy tree access may need re-granting after upgrade. Accepted as a one-time inconvenience.
+3. **Notifications and Shares screens are account-scoped initially** (they follow the active account). Unified cross-account lists are deferred.
