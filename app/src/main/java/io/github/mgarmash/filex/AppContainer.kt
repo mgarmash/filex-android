@@ -17,10 +17,16 @@ import io.github.mgarmash.filex.data.repo.WorkStateSummary
 import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.BrowseRepository
 import io.github.mgarmash.filex.data.repo.FilexApiFactory
+import io.github.mgarmash.filex.data.repo.NotificationRepository
 import io.github.mgarmash.filex.data.repo.ShareRepository
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.notify.FilexNotifier
+import io.github.mgarmash.filex.notify.Notifier
+import io.github.mgarmash.filex.work.NotificationPollWorker
 import io.github.mgarmash.filex.work.SyncScheduler
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -107,11 +113,35 @@ class AppContainer(private val context: Context) {
         ),
     )
 
+    val notificationRepository: NotificationRepository by lazy {
+        NotificationRepository(
+            notifStateDaoProvider = { database.notifStateDao() },
+            shownNotificationDaoProvider = { database.shownNotificationDao() },
+            settingsStore = settingsStore,
+            apiProvider = {
+                accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
+            },
+        )
+    }
+
+    val notifier: Notifier by lazy { FilexNotifier(context) }
+
     val accountRepository = AccountRepository(
         settingsStore = settingsStore,
         tokenStore = tokenStore,
         apiFactory = filexClientFactory,
         tokenProvider = storedTokenProvider,
+        onSignedIn = { api ->
+            try {
+                notificationRepository.setSignInBaseline(api)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: IOException) {
+                // The next polling run establishes the baseline before showing anything.
+            }
+            NotificationPollWorker.enqueuePeriodic(workManager)
+            NotificationPollWorker.enqueueNow(workManager)
+        },
         cancelWork = {
             withContext(Dispatchers.IO) {
                 workManager.cancelAllWork().result.get()

@@ -55,7 +55,7 @@ data class Account(val userId: Long, val email: String, val username: String, va
 
 ## :core:api — `FilexClient`
 
-One instance per signed-in account. Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent, okHttp: OkHttpClient, debugLogging: Boolean = false, logger: (String) -> Unit = {})`.
+Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent, okHttp: OkHttpClient, debugLogging: Boolean = false, logger: (String) -> Unit = {})`. `AppContainer` does not cache a long-lived client; repositories construct clients lazily for server operations, so the diagnostics logging gate below is evaluated for each new client.
 `baseUrl` is normalised: scheme required (`https://` added if missing), no
 trailing `/`, path prefix kept (a server under `/filex` works).
 
@@ -63,8 +63,9 @@ OkHttp: connect 15 s, read 60 s (per read, so long bodies are fine), write
 60 s, no call timeout; HTTP/2 ping interval 30 s; `Authorization: Bearer`
 added by an interceptor; `User-Agent: filex-android/<versionName> (Android <release>)`.
 A logging interceptor can exist only in debug builds; at runtime it is also
-gated by the diagnostics HTTP logging setting, which defaults to off. It redacts `Authorization`,
-`Cookie`, `Set-Cookie` and any `token`/`code`/`verifier`/`password` JSON field.
+gated by the diagnostics HTTP logging setting, which defaults to off. It
+redacts `Authorization`, `Cookie`, `Set-Cookie` and any
+`token`/`code`/`verifier`/`password` JSON field.
 
 Errors: every non-2xx becomes `FilexApiException(status, code, message, body)`
 (`code` = the envelope's `error` or `code` string, `message` = `message`, else
@@ -229,8 +230,8 @@ category toggles, view-cache limit, theme, diagnostics HTTP logging
 (default off), pending auth attempt, cached
 ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
-`NotificationRepository`, `DiagnosticsRepository` (writes redacted text reports to
-`cacheDir/diag/`); `AppLog` (redacting logger backed by `log_events`);
+`NotificationRepository`, `DiagnosticsRepository` (writes redacted text reports
+to `cacheDir/diag/`); `AppLog` (redacting logger backed by `log_events`);
 `RoomSyncStateStore`,
 `ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`), and
 `SyncRunner`. `SyncRunner` runs one pin with its mirror under
@@ -282,9 +283,12 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   factory, database, stores, repositories, WorkManager facade, notifier).
 - Single `MainActivity` (Compose, edge-to-edge). `AuthCallbackActivity` for
   `filex://auth`. `ShareTargetActivity` for inbound `ACTION_SEND`/`SEND_MULTIPLE`.
-- Navigation (type-safe routes): `Onboarding`, `Storages`, `Folder(path: String)`,
+- Navigation (type-safe routes): `Onboarding`, `Storages`,
+  `Folder(path: String, selectedPath: String? = null, trashPath: String? = null)`,
   `Offline`, `PinDetail(id)`, `Transfers`, `Shares`, `Notifications`,
-  `Settings`, `Diagnostics`, `Licenses`, `About`, `More`, `Account`. Bottom bar:
+  `Settings`, `NotificationSettings`, `Diagnostics`, `Licenses`, `About`,
+  `More`, `Account`. The optional fields are used only by notification deep
+  links. Bottom bar:
   Files · Offline · Transfers · More.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`.
@@ -303,3 +307,7 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   (`${applicationId}.documents`, T-16).
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).
+- `Notifier` (`.notify`) is the single Android-notification surface for server
+  bell rows and local transfer/sync events. `NotificationRepository.poll()`
+  returns categorized rows to show and `Notifier.notifyBell(rows)` posts them;
+  deep links use the extras listed above and `NotificationDeepLinkRouter`.

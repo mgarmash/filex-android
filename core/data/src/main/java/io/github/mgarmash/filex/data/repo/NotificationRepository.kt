@@ -1,0 +1,225 @@
+package io.github.mgarmash.filex.data.repo
+
+import io.github.mgarmash.filex.api.BellNotification
+import io.github.mgarmash.filex.api.FilexApi
+import io.github.mgarmash.filex.data.db.NotifStateDao
+import io.github.mgarmash.filex.data.db.NotifStateRow
+import io.github.mgarmash.filex.data.db.ShownNotificationDao
+import io.github.mgarmash.filex.data.db.ShownNotificationRow
+import io.github.mgarmash.filex.data.settings.NotificationCategory
+import io.github.mgarmash.filex.data.settings.SettingsStore
+import java.io.IOException
+import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+data class CategorizedNotification(
+    val row: BellNotification,
+    val category: NotificationCategory,
+)
+
+data class BellState(
+    val items: List<BellNotification> = emptyList(),
+    val total: Long = 0,
+    val refreshing: Boolean = false,
+    val loadingMore: Boolean = false,
+    val error: Boolean = false,
+) {
+    val loaded: Boolean
+        get() = items.isNotEmpty() || total > 0 || error
+
+    val canLoadMore: Boolean
+        get() = items.size < total && !loadingMore && !refreshing
+}
+
+class NotificationRepository(
+    private val notifStateDaoProvider: () -> NotifStateDao,
+    private val shownNotificationDaoProvider: () -> ShownNotificationDao,
+    private val settingsStore: SettingsStore,
+    private val apiProvider: suspend () -> FilexApi?,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val pollMutex = Mutex()
+    private val bellMutex = Mutex()
+
+    private val _bellState = MutableStateFlow(BellState())
+    val bellState: StateFlow<BellState> = _bellState.asStateFlow()
+
+    private val _unreadCount = MutableStateFlow<Int?>(null)
+    val unreadCount: StateFlow<Int?> = _unreadCount.asStateFlow()
+
+    fun observeBell(): StateFlow<BellState> = bellState
+
+    suspend fun setSignInBaseline(api: FilexApi) = withContext(workDispatcher) {
+        pollMutex.withLock {
+            saveBaselineLocked(api)
+        }
+    }
+
+    suspend fun poll(): List<CategorizedNotification> = withContext(workDispatcher) {
+        pollMutex.withLock {
+            val api = apiProvider() ?: return@withLock emptyList()
+            val stateDao = notifStateDaoProvider()
+            val state = stateDao.get()
+            if (state == null) {
+                saveBaselineLocked(api)
+                return@withLock emptyList()
+            }
+
+            val page = api.notifications(unreadOnly = true, limit = POLL_LIMIT, offset = 0)
+            val shownDao = shownNotificationDaoProvider()
+            val enabled = settingsStore.notificationCategories.first()
+            val now = nowMillis()
+            val unseen = page.items
+                .filter { it.id > state.lastSeenId }
+                .filter { !shownDao.exists(it.id) }
+            val toShow = unseen
+                .map { row -> CategorizedNotification(row, categoryForEvent(row.event)) }
+                .filter { it.category in enabled }
+
+            val newestOnPage = page.items.maxOfOrNull { it.id } ?: state.lastSeenId
+            stateDao.save(
+                NotifStateRow(
+                    lastSeenId = maxOf(state.lastSeenId, newestOnPage),
+                    lastPollAt = now,
+                ),
+            )
+            toShow.forEach { item ->
+                shownDao.insertIfAbsent(ShownNotificationRow(id = item.row.id, shownAt = now))
+            }
+            shownDao.pruneOlderThan(now - SHOWN_NOTIFICATION_RETENTION_MS)
+            _unreadCount.value = page.total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            toShow
+        }
+    }
+
+    suspend fun refreshBell() {
+        bellMutex.withLock {
+            _bellState.update { it.copy(refreshing = true, error = false) }
+            try {
+                val api = apiProvider() ?: throw IOException("not signed in")
+                val page = api.notifications(unreadOnly = false, limit = BELL_PAGE_SIZE, offset = 0)
+                _bellState.value = BellState(
+                    items = page.items.distinctBy { it.id },
+                    total = page.total,
+                    refreshing = false,
+                    loadingMore = false,
+                    error = false,
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: IOException) {
+                _bellState.update { it.copy(refreshing = false, error = true) }
+            }
+        }
+    }
+
+    suspend fun loadMoreBell() {
+        bellMutex.withLock {
+            val current = _bellState.value
+            if (!current.canLoadMore) return
+            _bellState.update { it.copy(loadingMore = true, error = false) }
+            try {
+                val api = apiProvider() ?: throw IOException("not signed in")
+                val page = api.notifications(
+                    unreadOnly = false,
+                    limit = BELL_PAGE_SIZE,
+                    offset = current.items.size,
+                )
+                val merged = (current.items + page.items).distinctBy { it.id }
+                _bellState.value = current.copy(
+                    items = merged,
+                    total = maxOf(current.total, page.total),
+                    refreshing = false,
+                    loadingMore = false,
+                    error = false,
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: IOException) {
+                _bellState.update { it.copy(loadingMore = false, error = true) }
+            }
+        }
+    }
+
+    suspend fun markRead(id: Long) = withContext(workDispatcher) {
+        val api = apiProvider() ?: return@withContext
+        api.markRead(id)
+        val readAt = Instant.now()
+        var wasUnread = false
+        _bellState.update { state ->
+            state.copy(
+                items = state.items.map { item ->
+                    if (item.id == id) {
+                        wasUnread = wasUnread || item.readAt == null
+                        item.copy(readAt = item.readAt ?: readAt)
+                    } else {
+                        item
+                    }
+                },
+            )
+        }
+        if (wasUnread) {
+            _unreadCount.update { count -> count?.let { maxOf(0, it - 1) } }
+        }
+    }
+
+    suspend fun markAllRead() = withContext(workDispatcher) {
+        val api = apiProvider() ?: return@withContext
+        api.markAllRead()
+        val readAt = Instant.now()
+        _bellState.update { state ->
+            state.copy(items = state.items.map { it.copy(readAt = it.readAt ?: readAt) })
+        }
+        _unreadCount.value = 0
+    }
+
+    suspend fun refreshUnreadCount(): Boolean {
+        return try {
+            val api = apiProvider() ?: return false
+            _unreadCount.value = api.unreadCount()
+            true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: IOException) {
+            false
+        }
+    }
+
+    private suspend fun saveBaselineLocked(api: FilexApi) {
+        val page = api.notifications(unreadOnly = false, limit = 1, offset = 0)
+        val newest = page.items.maxOfOrNull { it.id } ?: 0L
+        val current = notifStateDaoProvider().get()
+        notifStateDaoProvider().save(
+            NotifStateRow(
+                lastSeenId = maxOf(current?.lastSeenId ?: 0L, newest),
+                lastPollAt = nowMillis(),
+            ),
+        )
+    }
+
+    companion object {
+        const val POLL_LIMIT = 50
+        const val BELL_PAGE_SIZE = 50
+        const val SHOWN_NOTIFICATION_RETENTION_MS = 7L * 24L * 60L * 60L * 1000L
+
+        fun categoryForEvent(event: String): NotificationCategory = when {
+            event == "drop.received" -> NotificationCategory.INCOMING_FILES
+            event == "comment.added" -> NotificationCategory.COMMENTS
+            event == "file.upload_failed" || event == "file.infected" -> NotificationCategory.PROBLEMS
+            event == "share.created" -> NotificationCategory.SHARES
+            event.startsWith("file.") -> NotificationCategory.MY_FILE_ACTIVITY
+            else -> NotificationCategory.SERVER
+        }
+    }
+}

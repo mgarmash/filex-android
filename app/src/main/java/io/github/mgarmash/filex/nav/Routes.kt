@@ -9,7 +9,11 @@ data class Onboarding(val reauth: Boolean = false)
 data object Storages
 
 @Serializable
-data class Folder(val path: String)
+data class Folder(
+    val path: String,
+    val selectedPath: String? = null,
+    val trashPath: String? = null,
+)
 
 @Serializable
 data object Offline
@@ -28,6 +32,9 @@ data object Notifications
 
 @Serializable
 data object Settings
+
+@Serializable
+data object NotificationSettings
 
 @Serializable
 data object Diagnostics

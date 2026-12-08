@@ -65,8 +65,6 @@ import io.github.mgarmash.filex.BuildConfig
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.AuthState
-import io.github.mgarmash.filex.data.settings.DEFAULT_NOTIFICATION_CATEGORIES
-import io.github.mgarmash.filex.data.settings.NotificationCategory
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.settings.Theme
 import io.github.mgarmash.filex.model.ServerInfo
@@ -262,7 +260,7 @@ private fun SettingsContent(
 
         SettingsSection(stringResource(R.string.settings_notifications_section)) {
             NavigationRow(
-                title = stringResource(R.string.notifications_settings_title),
+                title = stringResource(R.string.notification_settings_title),
                 summary = stringResource(R.string.notifications_settings_summary),
                 onClick = onNotifications,
             )
@@ -342,55 +340,6 @@ private fun SettingsContent(
 }
 
 private enum class SettingsDialog { SyncInterval, Transfers, ViewCacheLimit, Theme }
-
-@Composable
-fun NotificationSettingsRoute(
-    container: AppContainer,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val categories by container.settingsStore.notificationCategories.collectAsStateWithLifecycle(
-        initialValue = DEFAULT_NOTIFICATION_CATEGORIES,
-    )
-    val scope = rememberCoroutineScope()
-
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            SettingsTopBar(title = stringResource(R.string.notifications_settings_title), onBack = onBack)
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.notifications_polling_limitations),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            SettingsSection(stringResource(R.string.notifications_categories_title)) {
-                NotificationCategory.entries.forEachIndexed { index, category ->
-                    if (index > 0) HorizontalDivider()
-                    SwitchRow(
-                        title = notificationCategoryLabel(category),
-                        checked = category in categories,
-                        onCheckedChange = { enabled ->
-                            scope.launch {
-                                val updated = if (enabled) categories + category else categories - category
-                                container.settingsStore.setNotificationCategories(updated)
-                            }
-                        },
-                        testTag = "notification-category-${category.id}",
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun AboutRoute(
@@ -704,17 +653,6 @@ private fun themeLabel(theme: Theme): String = when (theme) {
     Theme.DARK -> stringResource(R.string.theme_dark)
 }
 
-@Composable
-private fun notificationCategoryLabel(category: NotificationCategory): String = when (category) {
-    NotificationCategory.INCOMING_FILES -> stringResource(R.string.notification_incoming_files)
-    NotificationCategory.COMMENTS -> stringResource(R.string.notification_comments)
-    NotificationCategory.PROBLEMS -> stringResource(R.string.notification_problems)
-    NotificationCategory.SHARES -> stringResource(R.string.notification_shares)
-    NotificationCategory.MY_FILE_ACTIVITY -> stringResource(R.string.notification_my_file_activity)
-    NotificationCategory.SERVER -> stringResource(R.string.notification_server)
-    NotificationCategory.SYNC -> stringResource(R.string.notification_sync)
-    NotificationCategory.TRANSFERS -> stringResource(R.string.notification_transfers)
-}
 
 private fun formatBytesOrUnknown(context: Context, bytes: Long?): String =
     bytes?.let { Formatter.formatShortFileSize(context, it) } ?: context.getString(R.string.calculating)

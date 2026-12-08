@@ -77,6 +77,7 @@ class AccountRepository(
     private val tokenProvider: () -> String?,
     private val cancelWork: suspend () -> Unit = {},
     private val wipeLocalData: suspend () -> Unit = {},
+    private val onSignedIn: suspend (FilexApi) -> Unit = {},
     private val nowMillis: () -> Long = System::currentTimeMillis,
     scope: CoroutineScope,
 ) {
@@ -282,6 +283,13 @@ class AccountRepository(
         settingsStore.setServerInfo(success.serverInfo, nowMillis())
         settingsStore.setOnboardingDone(true)
         tokenStore.save(token)
+        try {
+            onSignedIn(client)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: IOException) {
+            // Notification baseline setup must not turn a valid sign-in into a failure.
+        }
 
         _serverUrl.value = success.serverUrl
         _onboardingDone.value = true
