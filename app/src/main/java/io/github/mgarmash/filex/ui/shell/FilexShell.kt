@@ -424,7 +424,6 @@ private fun MoreScreen(
             AuthState.SignedOut -> null
         }
         val accountDetails = listOfNotNull(
-            email?.let { stringResource(R.string.account_email_format, it) },
             serverUrl?.let { stringResource(R.string.account_server_format, it) },
             serverRelease?.let { stringResource(R.string.server_version_format, it) },
         ).joinToString("\n").ifBlank { null }

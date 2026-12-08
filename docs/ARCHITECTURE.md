@@ -55,7 +55,14 @@ data class Account(val userId: Long, val email: String, val username: String, va
 
 ## :core:api — `FilexClient`
 
-Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent, okHttp: OkHttpClient, debugLogging: Boolean = false, logger: (String) -> Unit = {})`. `AppContainer` does not cache a long-lived client for repository operations; repositories construct clients lazily for server operations, so the diagnostics logging gate below is evaluated for each new client. The transfer `ServerConnectionFactory` may reuse its connection only while both the server URL and diagnostics logging state are unchanged; changing the setting rebuilds it for the next transfer.
+Built from `FilexClient.Config(baseUrl, tokenProvider: () -> String?, userAgent,
+okHttp: OkHttpClient, debugLogging: Boolean = false, logger: (String) -> Unit = {})`.
+`AppContainer` does not cache a long-lived client for repository operations;
+repositories construct clients lazily for server operations, so the diagnostics
+logging gate below is evaluated for each new client. The transfer
+`ServerConnectionFactory` may reuse its connection only while both the server URL
+and diagnostics logging state are unchanged; changing the setting rebuilds it for
+the next transfer.
 `baseUrl` is normalised: scheme required (`https://` added if missing), no
 trailing `/`, path prefix kept (a server under `/filex` works).
 
