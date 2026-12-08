@@ -10,10 +10,11 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkQuery
 import androidx.work.workDataOf
 import io.github.mgarmash.filex.data.settings.SettingsStore
-import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.data.settings.SyncInterval
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.sync.RunMode
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withContext
 class SyncScheduler(
     private val workManager: WorkManager,
     private val settingsStore: SettingsStore? = null,
+    private val accountIdsProvider: suspend () -> List<AccountId> = { emptyList() },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     suspend fun reschedule(
@@ -31,23 +33,43 @@ class SyncScheduler(
         wifiOnly: Boolean,
         chargingOnly: Boolean,
     ) = withContext(ioDispatcher) {
-        if (interval == SyncInterval.MANUAL) {
-            workManager.cancelUniqueWork(SyncAllWorker.UNIQUE_WORK_NAME).result.get()
-            return@withContext
+        workManager.cancelUniqueWork(LEGACY_SYNC_ALL_WORK).result.get()
+        val existingAccountWork = workManager.getWorkInfos(
+            WorkQuery.Builder.fromTags(listOf(TAG_SYNC_ACCOUNT)).build(),
+        ).get()
+        val accountIds = accountIdsProvider().distinct()
+        val wanted = if (interval == SyncInterval.MANUAL) emptySet() else accountIds.toSet()
+
+        if (interval != SyncInterval.MANUAL) {
+            val constraints = constraints(wifiOnly, chargingOnly)
+            for (accountId in accountIds) {
+                val request = PeriodicWorkRequestBuilder<SyncAccountWorker>(interval.minutes, TimeUnit.MINUTES)
+                    .setInputData(workDataOf(SyncAccountWorker.KEY_ACCOUNT_ID to accountId.value))
+                    .setConstraints(constraints)
+                    .addTag(TAG_SYNC_ACCOUNT)
+                    .addTag(accountTag(accountId))
+                    .addTag(TAG_INTERVAL_PREFIX + interval.name)
+                    .addTag(TAG_NETWORK_PREFIX + constraints.requiredNetworkType.name)
+                    .addTag(TAG_CHARGING_PREFIX + chargingOnly)
+                    .build()
+                workManager.enqueueUniquePeriodicWork(
+                    accountWorkName(accountId),
+                    ExistingPeriodicWorkPolicy.UPDATE,
+                    request,
+                ).result.get()
+            }
         }
 
-        val constraints = constraints(wifiOnly, chargingOnly)
-        val request = PeriodicWorkRequestBuilder<SyncAllWorker>(interval.minutes, TimeUnit.MINUTES)
-            .setConstraints(constraints)
-            .addTag(TAG_INTERVAL_PREFIX + interval.name)
-            .addTag(TAG_NETWORK_PREFIX + constraints.requiredNetworkType.name)
-            .addTag(TAG_CHARGING_PREFIX + chargingOnly)
-            .build()
-        workManager.enqueueUniquePeriodicWork(
-            SyncAllWorker.UNIQUE_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request,
-        ).result.get()
+        for (info in existingAccountWork) {
+            val owner = info.tags.asSequence()
+                .filter { it.startsWith(ACCOUNT_TAG_PREFIX) }
+                .map { it.removePrefix(ACCOUNT_TAG_PREFIX) }
+                .mapNotNull { raw -> runCatching { AccountId(raw) }.getOrNull() }
+                .firstOrNull()
+            if (owner == null || owner !in wanted) {
+                workManager.cancelWorkById(info.id).result.get()
+            }
+        }
     }
 
     suspend fun enqueuePin(
@@ -95,10 +117,15 @@ class SyncScheduler(
 
     companion object {
         const val TAG_SYNC_PIN = "sync-pin"
-        fun accountTag(accountId: AccountId): String = "account:${accountId.value}"
+        const val TAG_SYNC_ACCOUNT = "sync-account"
         const val TAG_INTERVAL_PREFIX = "sync-interval-"
         const val TAG_NETWORK_PREFIX = "sync-network-"
         const val TAG_CHARGING_PREFIX = "sync-charging-"
+        const val LEGACY_SYNC_ALL_WORK = "sync-all"
+        private const val ACCOUNT_TAG_PREFIX = "account:"
+
+        fun accountTag(accountId: AccountId): String = ACCOUNT_TAG_PREFIX + accountId.value
+        fun accountWorkName(accountId: AccountId): String = "sync-account-${accountId.value}"
     }
 }
 

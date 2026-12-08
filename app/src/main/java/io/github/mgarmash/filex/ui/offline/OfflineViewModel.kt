@@ -147,7 +147,7 @@ class OfflineViewModel(
 
     fun syncAll() {
         viewModelScope.launch {
-            pinRepository.observePins(accountId).first().forEach { pin ->
+            pinRepository.observeAllPins().first().forEach { pin ->
                 if (pin.status != PinStatus.SYNCING) pinRepository.markQueued(pin.accountId, pin.id)
                 syncScheduler.enqueuePin(pin.accountId, pin.id, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
             }

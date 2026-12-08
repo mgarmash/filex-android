@@ -41,7 +41,8 @@ class SyncPinExecutor(
         setForeground: suspend (ForegroundInfo) -> Unit,
         setProgress: (Data) -> Unit,
     ): Result {
-        val pin = database.pinDao().get(accountId, pinId) ?: return Result.success()
+        val pin = database.pinDao().getByIdAnyAccount(pinId) ?: return Result.success()
+        if (pin.accountId != accountId) return Result.success()
         val pinName = pin.remotePath.substringAfterLast('/').ifEmpty { pin.remotePath.substringBefore(':') }
         var foreground = false
         var latestPhase = SyncPhase.INVENTORY
@@ -85,6 +86,7 @@ class SyncPinExecutor(
                 latestBytesTotal = bytesTotal
                 setProgress(
                     workDataOf(
+                        SyncPinWorker.KEY_ACCOUNT_ID to pin.accountId.value,
                         SyncPinWorker.KEY_PIN_ID to pinId,
                         PROGRESS_PHASE to phase.name,
                         PROGRESS_DONE to done,
@@ -105,16 +107,16 @@ class SyncPinExecutor(
         }
 
         return try {
-            val runner = runnerFactory(accountId, listener) ?: return Result.failure()
+            val runner = runnerFactory(pin.accountId, listener) ?: return Result.failure()
             val result = try {
-                runner.run(accountId, pinId, mode)
+                runner.run(pin.accountId, pinId, mode)
             } finally {
                 PinsDocumentsProvider.notifySyncFinished(context, pin)
             }
             notifyResult(pinId, pinName, result.status, result.failed, result.conflicts, result.uploaded + result.downloaded, result.issues)
             when (result.status) {
                 RunStatus.AUTH_REQUIRED -> {
-                    onUnauthorized(accountId)
+                    onUnauthorized(pin.accountId)
                     Result.failure()
                 }
                 RunStatus.ERROR -> Result.retry()
@@ -124,7 +126,7 @@ class SyncPinExecutor(
             throw error
         } catch (error: Exception) {
             if (hasCause<AuthFailure>(error)) {
-                onUnauthorized(accountId)
+                onUnauthorized(pin.accountId)
                 Result.failure()
             } else {
                 Result.retry()

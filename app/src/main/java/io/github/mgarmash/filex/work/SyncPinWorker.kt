@@ -7,7 +7,7 @@ import io.github.mgarmash.filex.FilexApp
 import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.sync.RunMode
 
-/** Runs exactly one pin as unique work named `sync-<pinId>`. */
+/** Runs exactly one pin as unique work named `sync-<accountId>-<pinId>`. */
 class SyncPinWorker(
     context: Context,
     params: WorkerParameters,

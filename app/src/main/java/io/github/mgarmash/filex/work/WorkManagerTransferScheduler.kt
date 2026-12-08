@@ -31,7 +31,7 @@ class WorkManagerTransferScheduler(
             .addTag(TRANSFER_TAG)
             .addTag(accountTag(accountId))
             .build()
-        workManager.enqueueUniqueWork(transferWorkName(accountId, id), ExistingWorkPolicy.REPLACE, request)
+        workManager.enqueueUniqueWork(transferWorkName(accountId, id), ExistingWorkPolicy.KEEP, request)
         return request.id.toString()
     }
 

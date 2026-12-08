@@ -23,7 +23,10 @@ class FilexApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        runBlocking { container.accountMigrationManager.migrate() }
+        runBlocking {
+            container.accountMigrationManager.migrate()
+            container.legacyWorkMigration.migrate()
+        }
         container.notifier.ensureChannels()
         container.transferNotifier.createChannels()
         NotificationPollWorker.enqueuePeriodic(container.workManager)
@@ -31,11 +34,7 @@ class FilexApp : Application() {
         registerActivityLifecycleCallbacks(container.activityVisibilityCallbacks)
         runCatching { container.workManagerScheduler.scheduleDailyCacheSweep() }
         container.applicationScope.launch {
-            container.syncScheduler.reschedule(
-                interval = container.settingsStore.syncInterval.first(),
-                wifiOnly = container.settingsStore.wifiOnly.first(),
-                chargingOnly = container.settingsStore.chargingOnly.first(),
-            )
+            container.rescheduleSync()
         }
         container.applicationScope.launch {
             TransferFileJanitor(cacheDir, container.database).sweep()

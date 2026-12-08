@@ -5,16 +5,22 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.github.mgarmash.filex.FilexApp
 import io.github.mgarmash.filex.data.db.PinStatus
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.sync.RunMode
 import kotlinx.coroutines.flow.first
 
-class SyncAllWorker(
+/** Periodic fan-out for exactly one account; there is no durable global sync-all worker. */
+class SyncAccountWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        val accountId = inputData.getString(KEY_ACCOUNT_ID)
+            ?.let { raw -> runCatching { AccountId(raw) }.getOrNull() }
+            ?: return Result.failure()
         val container = (applicationContext as FilexApp).container
-        val pins = container.database.pinDao().observeAll().first()
+        if (container.database.accountDao().get(accountId) == null) return Result.success()
+        val pins = container.database.pinDao().observeForAccount(accountId).first()
         for (pin in pins) {
             if (pin.status != PinStatus.SYNCING) {
                 container.database.pinDao().updateStatus(pin.accountId, pin.id, PinStatus.QUEUED, null)
@@ -30,6 +36,6 @@ class SyncAllWorker(
     }
 
     companion object {
-        const val UNIQUE_WORK_NAME = "sync-all"
+        const val KEY_ACCOUNT_ID = "account_id"
     }
 }

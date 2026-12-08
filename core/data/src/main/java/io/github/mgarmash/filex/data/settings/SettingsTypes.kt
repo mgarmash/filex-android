@@ -54,6 +54,12 @@ data class ServerInfoSnapshot(
     val fetchedAt: Long,
 )
 
+data class LegacyWorkMigrationJournal(
+    val pinIds: Set<Long> = emptySet(),
+    val transferIds: Set<Long> = emptySet(),
+    val completed: Boolean = false,
+)
+
 val DEFAULT_NOTIFICATION_CATEGORIES: Set<NotificationCategory> = setOf(
     NotificationCategory.INCOMING_FILES,
     NotificationCategory.COMMENTS,

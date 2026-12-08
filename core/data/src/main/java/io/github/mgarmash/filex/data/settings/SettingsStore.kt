@@ -47,6 +47,13 @@ class SettingsStore internal constructor(
     val accountMigrationCompleted: Flow<Boolean> = dataStore.data.map { it[ACCOUNT_MIGRATION_COMPLETED] ?: false }
     val accountMigrationCleanupDone: Flow<Boolean> = dataStore.data.map { it[ACCOUNT_MIGRATION_CLEANUP_DONE] ?: false }
     val accountMigrationFailure: Flow<String?> = dataStore.data.map { it[ACCOUNT_MIGRATION_FAILURE] }
+    val legacyWorkMigrationJournal: Flow<LegacyWorkMigrationJournal> = dataStore.data.map { preferences ->
+        LegacyWorkMigrationJournal(
+            pinIds = preferences[LEGACY_WORK_PINS].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
+            transferIds = preferences[LEGACY_WORK_TRANSFERS].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
+            completed = preferences[LEGACY_WORK_MIGRATION_COMPLETED] ?: false,
+        )
+    }
     val syncInterval: Flow<SyncInterval> = dataStore.data.map { preferences ->
         preferences[SYNC_INTERVAL]?.let { value ->
             runCatching { SyncInterval.valueOf(value) }.getOrNull()
@@ -132,6 +139,21 @@ class SettingsStore internal constructor(
     suspend fun markAccountMigrationCleanupDone() = putOrRemove(ACCOUNT_MIGRATION_CLEANUP_DONE, true)
 
     suspend fun setAccountMigrationFailure(reason: String?) = putOrRemove(ACCOUNT_MIGRATION_FAILURE, reason)
+
+    suspend fun saveLegacyWorkMigrationPending(pinIds: Set<Long>, transferIds: Set<Long>) {
+        dataStore.edit { preferences ->
+            if (pinIds.isEmpty()) preferences.remove(LEGACY_WORK_PINS) else preferences[LEGACY_WORK_PINS] = pinIds.map { it.toString() }.toSet()
+            if (transferIds.isEmpty()) preferences.remove(LEGACY_WORK_TRANSFERS) else preferences[LEGACY_WORK_TRANSFERS] = transferIds.map { it.toString() }.toSet()
+        }
+    }
+
+    suspend fun markLegacyWorkMigrationCompleted() {
+        dataStore.edit { preferences ->
+            preferences.remove(LEGACY_WORK_PINS)
+            preferences.remove(LEGACY_WORK_TRANSFERS)
+            preferences[LEGACY_WORK_MIGRATION_COMPLETED] = true
+        }
+    }
 
     suspend fun clearLegacyAccountMigrationInputs() {
         dataStore.edit { preferences ->
@@ -256,6 +278,9 @@ class SettingsStore internal constructor(
         val ACCOUNT_MIGRATION_COMPLETED = booleanPreferencesKey("account_migration_completed")
         val ACCOUNT_MIGRATION_CLEANUP_DONE = booleanPreferencesKey("account_migration_cleanup_done")
         val ACCOUNT_MIGRATION_FAILURE = stringPreferencesKey("account_migration_failure")
+        val LEGACY_WORK_PINS = stringSetPreferencesKey("legacy_work_migration_pins")
+        val LEGACY_WORK_TRANSFERS = stringSetPreferencesKey("legacy_work_migration_transfers")
+        val LEGACY_WORK_MIGRATION_COMPLETED = booleanPreferencesKey("legacy_work_migration_completed")
         val SYNC_INTERVAL = stringPreferencesKey("sync_interval")
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val CHARGING_ONLY = booleanPreferencesKey("charging_only")
