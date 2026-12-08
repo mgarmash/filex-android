@@ -1,18 +1,28 @@
 package io.github.mgarmash.filex.work
 
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.workDataOf
+import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.settings.SyncInterval
+import io.github.mgarmash.filex.sync.RunMode
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 class SyncScheduler(
     private val workManager: WorkManager,
+    private val settingsStore: SettingsStore? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     suspend fun reschedule(
@@ -25,16 +35,11 @@ class SyncScheduler(
             return@withContext
         }
 
-        val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(networkType)
-            .setRequiresCharging(chargingOnly)
-            .setRequiresBatteryNotLow(true)
-            .build()
+        val constraints = constraints(wifiOnly, chargingOnly)
         val request = PeriodicWorkRequestBuilder<SyncAllWorker>(interval.minutes, TimeUnit.MINUTES)
             .setConstraints(constraints)
             .addTag(TAG_INTERVAL_PREFIX + interval.name)
-            .addTag(TAG_NETWORK_PREFIX + networkType.name)
+            .addTag(TAG_NETWORK_PREFIX + constraints.requiredNetworkType.name)
             .addTag(TAG_CHARGING_PREFIX + chargingOnly)
             .build()
         workManager.enqueueUniquePeriodicWork(
@@ -44,7 +49,49 @@ class SyncScheduler(
         ).result.get()
     }
 
+    suspend fun enqueuePin(
+        pinId: Long,
+        mode: RunMode = RunMode.MANUAL,
+        expedited: Boolean = false,
+        delayMillis: Long = 0L,
+        replaceWhenIdle: Boolean = false,
+    ) = withContext(ioDispatcher) {
+        val unique = SyncPinWorker.uniqueName(pinId)
+        val active = workManager.getWorkInfosForUniqueWork(unique).get().any {
+            it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.BLOCKED
+        }
+        val policy = if (replaceWhenIdle && !active) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        if (active && policy == ExistingWorkPolicy.KEEP) return@withContext
+        val builder = OneTimeWorkRequestBuilder<SyncPinWorker>()
+            .setInputData(workDataOf(SyncPinWorker.KEY_PIN_ID to pinId, SyncPinWorker.KEY_MODE to mode.name))
+            .setConstraints(currentConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            .addTag(TAG_SYNC_PIN)
+        if (delayMillis > 0) builder.setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
+        if (expedited) builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        workManager.enqueueUniqueWork(unique, policy, builder.build()).result.get()
+    }
+
+    suspend fun cancelPin(pinId: Long) = withContext(ioDispatcher) {
+        workManager.cancelUniqueWork(SyncPinWorker.uniqueName(pinId)).result.get()
+    }
+
+    private suspend fun currentConstraints(): Constraints {
+        val store = settingsStore ?: return Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiresBatteryNotLow(true)
+            .build()
+        return constraints(store.wifiOnly.first(), store.chargingOnly.first())
+    }
+
+    private fun constraints(wifiOnly: Boolean, chargingOnly: Boolean): Constraints = Constraints.Builder()
+        .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+        .setRequiresCharging(chargingOnly)
+        .setRequiresBatteryNotLow(true)
+        .build()
+
     companion object {
+        const val TAG_SYNC_PIN = "sync-pin"
         const val TAG_INTERVAL_PREFIX = "sync-interval-"
         const val TAG_NETWORK_PREFIX = "sync-network-"
         const val TAG_CHARGING_PREFIX = "sync-charging-"

@@ -23,6 +23,9 @@ interface PinDao {
     @Query("SELECT * FROM pins WHERE id = :pinId")
     suspend fun get(pinId: Long): PinRow?
 
+    @Query("SELECT * FROM pins WHERE id = :pinId")
+    fun observeById(pinId: Long): Flow<PinRow?>
+
     @Query("SELECT * FROM pins WHERE remote_path = :path")
     suspend fun getByPath(path: String): PinRow?
 

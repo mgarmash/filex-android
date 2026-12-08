@@ -3,7 +3,9 @@ package io.github.mgarmash.filex.ui.browse
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.mgarmash.filex.data.repo.Availability
 import io.github.mgarmash.filex.data.repo.BrowseRepository
+import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.repo.RefreshError
 import io.github.mgarmash.filex.data.repo.RefreshResult
 import io.github.mgarmash.filex.data.settings.BrowseSort
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,6 +32,8 @@ data class BrowseUiState(
     val refreshing: Boolean = false,
     val actionInProgress: Boolean = false,
     val loaded: Boolean = false,
+    val availability: Map<String, Availability> = emptyMap(),
+    val offlineOnly: Boolean = false,
 ) {
     val hasCache: Boolean
         get() = fetchedAt != null
@@ -44,6 +49,7 @@ class BrowseViewModel(
     private val path: String,
     private val repository: BrowseRepository,
     private val settingsStore: SettingsStore,
+    private val pinRepository: PinRepository? = null,
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val refreshing = MutableStateFlow(false)
@@ -51,21 +57,42 @@ class BrowseViewModel(
     private val _events = MutableSharedFlow<BrowseEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<BrowseEvent> = _events.asSharedFlow()
 
-    val uiState: StateFlow<BrowseUiState> = combine(
+    private val folderWithPins = combine(
         repository.observeFolder(path),
+        pinRepository?.observePins() ?: flowOf(emptyList()),
+    ) { folder, pins -> folder to pins }
+
+    val uiState: StateFlow<BrowseUiState> = combine(
+        folderWithPins,
         settingsStore.browseSort,
         refreshing,
         actionInProgress,
-    ) { folder, sort, isRefreshing, isActing ->
+    ) { folderAndPins, sort, isRefreshing, isActing ->
+        val (folder, pins) = folderAndPins
+        val localFallback = if (folder.entries.isEmpty() && folder.refreshError != null && pinRepository != null) {
+            pinRepository.localChildren(path).orEmpty()
+        } else {
+            emptyList()
+        }
+        val entries = if (localFallback.isNotEmpty()) localFallback else folder.entries
+        val availability = if (pinRepository == null) {
+            emptyMap()
+        } else {
+            entries.associate { entry ->
+                entry.path.toString() to pinRepository.availabilityFor(entry.path.toString(), pins)
+            }
+        }
         BrowseUiState(
-            entries = folder.entries,
-            fetchedAt = folder.fetchedAt,
+            entries = entries,
+            fetchedAt = folder.fetchedAt ?: localFallback.isNotEmpty().takeIf { it }?.let { nowMillis() },
             readOnly = folder.readOnly,
             refreshError = folder.refreshError,
             sort = sort,
             refreshing = isRefreshing,
             actionInProgress = isActing,
             loaded = true,
+            availability = availability,
+            offlineOnly = localFallback.isNotEmpty(),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -137,11 +164,12 @@ class BrowseViewModel(
         private val path: String,
         private val repository: BrowseRepository,
         private val settingsStore: SettingsStore,
+        private val pinRepository: PinRepository? = null,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(BrowseViewModel::class.java))
             @Suppress("UNCHECKED_CAST")
-            return BrowseViewModel(path, repository, settingsStore) as T
+            return BrowseViewModel(path, repository, settingsStore, pinRepository) as T
         }
     }
 

@@ -35,6 +35,7 @@ data class SettingsUiState(
     val viewCacheLimitBytes: Long = 1024L * 1024L * 1024L,
     val theme: Theme = Theme.SYSTEM,
     val diagnosticsHttpLogging: Boolean = false,
+    val syncUpdateNotifications: Boolean = false,
     val offlineBytes: Long? = null,
     val viewCacheBytes: Long? = null,
     val thumbnailCacheBytes: Long? = null,
@@ -73,6 +74,7 @@ class SettingsViewModel(
         viewModelScope.launch { settingsStore.viewCacheLimitBytes.collect { value -> _uiState.update { it.copy(viewCacheLimitBytes = value) } } }
         viewModelScope.launch { settingsStore.theme.collect { value -> _uiState.update { it.copy(theme = value) } } }
         viewModelScope.launch { settingsStore.diagnosticsHttpLogging.collect { value -> _uiState.update { it.copy(diagnosticsHttpLogging = value) } } }
+        viewModelScope.launch { settingsStore.syncUpdateNotifications.collect { value -> _uiState.update { it.copy(syncUpdateNotifications = value) } } }
         refreshStorageSizes()
     }
 
@@ -123,6 +125,10 @@ class SettingsViewModel(
 
     fun setDiagnosticsHttpLogging(value: Boolean) {
         viewModelScope.launch { settingsStore.setDiagnosticsHttpLogging(value) }
+    }
+
+    fun setSyncUpdateNotifications(value: Boolean) {
+        viewModelScope.launch { settingsStore.setSyncUpdateNotifications(value) }
     }
 
     fun clearViewCache() {

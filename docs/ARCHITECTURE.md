@@ -236,7 +236,7 @@ Other `:core:data` pieces: `TokenStore` (ADR-0002), `SettingsStore`
 (DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
 category toggles, UnifiedPush registration (`enabled`, distributor, endpoint hash,
 device id, registered-at, reauth-required), view-cache limit, theme,
-diagnostics HTTP logging (default off), pending auth attempt, cached
+diagnostics HTTP logging (default off), sync-update completion notifications (default off), pending auth attempt, cached
 ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
 `NotificationRepository`, `DiagnosticsRepository` (writes redacted text reports
@@ -259,6 +259,16 @@ in `status_detail`, preserves the previous `last_success_at` on failures, and
 writes `last_run_json` with the pass counters (`planned`, `applied`,
 `uploaded`, `downloaded`, `removedHere`, `removedServer`, `conflicts`,
 `identical`, `held`, `failed`, `durationMs`, `status`).
+
+
+`PinRepository` is the offline-pin facade. It implements the ADR-0003 pin
+rules (`pin(entry)`, including parent coverage no-ops and child absorption;
+`unpin(pinId, discardLocalChanges)` with a dry-run planner decision),
+`observePins()`, `observePin(pinId)`, `availability(path)`,
+`localFile(path)`, `localChildren(path)` for offline browsing, hold/queue
+helpers, and `localBytes` recomputation. Availability values are
+`OFFLINE/PARTIAL/SYNCING/ONLINE/ISSUE`; offline availability requires a
+baseline row whose local signature still matches the mirror file.
 
 `BrowseRepository` is the offline-first browsing contract. The storage list is
 cached in the pseudo-parent `""` (`BrowseRepository.STORAGES_PARENT`); real
@@ -309,9 +319,12 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   Files · Offline · Transfers · More.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`,
-  `nav_open_notification_settings` (instant-push re-authentication).
-- Workers (`.work`): `SyncAllWorker` (periodic), `SyncPinWorker` (unique
-  `sync-<pinId>`), `TransferWorker` (unique `transfer-<id>`),
+  `nav_open_notification_settings` (instant-push re-authentication), `nav_pin_id`
+  (sync notifications open pin details).
+- Workers (`.work`): `SyncAllWorker` (periodic fan-out), `SyncPinWorker` (unique
+  `sync-<pinId>`, one pin per run, `KEEP` unless replacing an idle stale request;
+  retry on I/O/remote failures and failure plus re-auth state on auth failures),
+  `TransferWorker` (unique `transfer-<id>`),
   `NotificationPollWorker` (periodic + one-time `notif-now`),
   `CacheSweepWorker` (daily).
 - Foreground notifications: channel `progress` (low importance),

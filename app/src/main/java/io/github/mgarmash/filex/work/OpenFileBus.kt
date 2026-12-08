@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 data class OpenFileRequest(
     val file: File,
     val mimeType: String?,
+    val edit: Boolean = false,
 )
 
 /** In-process signal used when an OPEN transfer finishes while the app is in the foreground. */

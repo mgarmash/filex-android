@@ -315,4 +315,73 @@
     <string name="open_error">No app can open this file</string>
     <string name="transfer_enqueued">Transfer added to the queue</string>
     <string name="upload_files">Upload files</string>
+
+    <string name="syncing_title">Syncing offline files</string>
+    <string name="sync_progress_format">Syncing %1$s — %2$d/%3$d, %4$s of %5$s</string>
+    <string name="sync_conflict_notification_title">Sync conflict in %1$s</string>
+    <string name="sync_conflict_notification_body">Both versions were kept in %1$s. Open the pin to review the conflict copy.</string>
+    <string name="sync_error_notification_title">Sync problem in %1$s</string>
+    <string name="sync_error_notification_body">The last sync of %1$s did not finish. Open the pin for details.</string>
+    <string name="sync_updated_notification_title">%1$s is up to date</string>
+    <plurals name="sync_updated_notification_body">
+        <item quantity="one">%1$d file updated in %2$s</item>
+        <item quantity="other">%1$d files updated in %2$s</item>
+    </plurals>
+
+    <string name="make_available_offline">Make available offline</string>
+    <string name="remove_offline_copy">Remove offline copy</string>
+    <string name="already_available_offline">Already available offline</string>
+    <string name="available_via_parent_format">Available offline through %1$s</string>
+    <string name="pin_error">Could not update the offline copy</string>
+    <string name="offline_copy_removed">Offline copy removed</string>
+    <string name="unpin_changes_title">Remove offline copy?</string>
+    <string name="unpin_changes_body">%1$d local items are waiting to upload and %2$d deletions are not synced yet. Sync first, or discard those local changes.</string>
+    <string name="sync_now">Sync now</string>
+    <string name="discard_local_changes">Discard</string>
+    <string name="open_for_editing">Open for editing</string>
+    <string name="not_available_offline">Not available offline</string>
+    <string name="availability_offline">Available offline</string>
+    <string name="availability_partial">Contains offline items</string>
+    <string name="availability_syncing">Syncing</string>
+    <string name="availability_online">Online only</string>
+    <string name="availability_issue">Sync issue</string>
+
+    <string name="offline_summary_title">Offline storage</string>
+    <string name="offline_pins_size_format">Pins: %1$s</string>
+    <string name="view_cache_size_format">View cache: %1$s</string>
+    <string name="clear_cache">Clear cache</string>
+    <string name="cache_cleared">View cache cleared</string>
+    <string name="sync_all">Sync all</string>
+    <string name="no_pins_title">Nothing pinned</string>
+    <string name="no_pins_body">Use Make available offline on a file or folder to keep it here.</string>
+    <string name="pin_status_idle">Idle</string>
+    <string name="pin_status_queued">Queued</string>
+    <string name="pin_status_syncing">Syncing</string>
+    <string name="pin_status_error">Error</string>
+    <string name="pin_status_missing_server">Missing on server</string>
+    <string name="pin_status_missing_local">Local copy missing</string>
+    <string name="pin_status_holding">Holding %1$d</string>
+    <string name="pin_status_auth">Sign-in required</string>
+    <string name="last_success_format">Last sync: %1$s</string>
+    <string name="never_synced">Never synced</string>
+    <string name="local_size_format">On device: %1$s</string>
+    <string name="pin_detail_title">Offline copy</string>
+    <string name="open_folder">Open folder</string>
+    <string name="remove">Remove</string>
+    <string name="last_run_title">Last run</string>
+    <string name="last_run_summary_format">Planned %1$d · applied %2$d · uploaded %3$d · downloaded %4$d · removed here %5$d · removed on server %6$d · conflicts %7$d · identical %8$d · held %9$d · failed %10$d · %11$s ms</string>
+    <string name="issues_title">Issues</string>
+    <string name="no_issues">No sync issues</string>
+    <string name="hold_card_body">%1$d local items are waiting. They were not uploaded automatically because the first sync found many new local items.</string>
+    <string name="upload_them">Upload them</string>
+    <string name="missing_server_body">This pinned path is missing on the server. Nothing was deleted locally and nothing will be uploaded.</string>
+    <string name="open_parent_folder">Open parent folder</string>
+    <string name="issue_conflict_copy">Conflict copy: %1$s</string>
+    <string name="issue_mixed">Folder/file conflict: %1$s</string>
+    <string name="issue_name_too_long">Name too long: %1$s</string>
+    <string name="issue_failed">Failed: %1$s</string>
+    <string name="syncing_progress_short">%1$d/%2$d · %3$s of %4$s</string>
+    <string name="settings_sync_update_notifications">Notify when sync updates files</string>
+    <string name="settings_sync_update_notifications_summary">Off by default. Conflicts and errors are always shown.</string>
+
 </resources>

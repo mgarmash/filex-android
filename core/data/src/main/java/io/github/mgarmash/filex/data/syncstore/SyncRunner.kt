@@ -6,10 +6,12 @@ import io.github.mgarmash.filex.api.upload.Uploader
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinStatus
+import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.AuthFailure
 import io.github.mgarmash.filex.sync.PinSpec
+import io.github.mgarmash.filex.sync.RemoteFs
 import io.github.mgarmash.filex.sync.RemoteRootMissing
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.sync.RunResult
@@ -40,6 +42,7 @@ class SyncRunner(
     private val clock: Clock = Clock.systemDefaultZone(),
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val listener: SyncListener = SyncListener.None,
+    private val remoteOverride: RemoteFs? = null,
 ) {
     private val pinDao = database.pinDao()
 
@@ -50,7 +53,7 @@ class SyncRunner(
             val remotePath = RemotePath.parse(pin.remotePath)
             val isFile = pin.kind == PinKind.FILE
             val engine = SyncEngine(
-                remote = ApiRemoteFs(api, uploader, bookmarks),
+                remote = remoteOverride ?: ApiRemoteFs(api, uploader, bookmarks),
                 local = JvmLocalFs(localRoot(filesDir, remotePath, isFile)),
                 store = RoomSyncStateStore(database),
                 clock = clock,
@@ -62,6 +65,7 @@ class SyncRunner(
                 PinSpec(id = pinId, remoteRoot = pin.remotePath, isFile = isFile),
                 mode,
             )
+            updateLocalBytesSafely(pinId, remotePath, isFile)
             pinDao.updateStatus(pinId, pinStatusFor(result.status), statusDetail(result))
             pinDao.updateRunResult(
                 pinId = pinId,
@@ -70,11 +74,20 @@ class SyncRunner(
             )
             result
         } catch (error: CancellationException) {
+            updateLocalBytesSafely(pinId, RemotePath.parse(pin.remotePath), pin.kind == PinKind.FILE)
             pinDao.updateStatus(pinId, PinStatus.ERROR, "sync cancelled")
             throw error
         } catch (error: Exception) {
+            updateLocalBytesSafely(pinId, RemotePath.parse(pin.remotePath), pin.kind == PinKind.FILE)
             pinDao.updateStatus(pinId, pinStatusFor(error), error.message ?: error.javaClass.simpleName)
             throw error
+        }
+    }
+
+
+    private suspend fun updateLocalBytesSafely(pinId: Long, remotePath: RemotePath, isFile: Boolean) {
+        runCatching {
+            pinDao.updateLocalBytes(pinId, PinRepository.computeLocalBytes(filesDir, remotePath, isFile))
         }
     }
 
@@ -132,26 +145,8 @@ class SyncRunner(
         private const val MAX_TRANSFERS = 4
 
         /** The local mirror root used by [JvmLocalFs], confined to `filesDir/pins`. */
-        fun localRoot(filesDir: File, remotePath: RemotePath, isFile: Boolean): File {
-            val mirrorPath = if (isFile) remotePath.parent() else remotePath
-            require(isSafeStorageName(mirrorPath.storage)) { "storage name cannot be represented safely on disk" }
-            val pinsRoot = File(filesDir, "pins")
-            var out = File(pinsRoot, mirrorPath.storage)
-            if (mirrorPath.rel.isNotEmpty()) {
-                for (segment in mirrorPath.rel.split('/')) {
-                    out = File(out, segment)
-                }
-            }
-            val canonicalPins = pinsRoot.canonicalFile
-            val canonicalOut = out.canonicalFile
-            require(
-                canonicalOut.path == canonicalPins.path ||
-                    canonicalOut.path.startsWith(canonicalPins.path + File.separator),
-            ) { "pin mirror escapes filesDir/pins" }
-            return out
-        }
+        fun localRoot(filesDir: File, remotePath: RemotePath, isFile: Boolean): File =
+            PinRoots.localRoot(filesDir, remotePath, isFile)
 
-        private fun isSafeStorageName(storage: String): Boolean =
-            storage.isNotEmpty() && storage != "." && storage != ".." && '/' !in storage && '\\' !in storage
     }
 }

@@ -20,7 +20,24 @@ abstract class BaselineDao {
     @Query("SELECT COUNT(*) FROM baseline WHERE pin_id = :pinId")
     abstract suspend fun count(pinId: Long): Long
 
-    @Query("UPDATE baseline SET pin_id = :toPinId, rel = :prefix || '/' || rel WHERE pin_id = :fromPinId")
+    @Query(
+        """
+        SELECT * FROM baseline
+        WHERE pin_id = :pinId
+          AND (:rel = '' OR rel = :rel OR substr(rel, 1, length(:rel) + 1) = :rel || '/')
+        ORDER BY rel ASC
+        """,
+    )
+    abstract suspend fun loadSubtree(pinId: Long, rel: String): List<BaselineRow>
+
+    @Query(
+        """
+        UPDATE baseline
+        SET pin_id = :toPinId,
+            rel = CASE WHEN :prefix = '' THEN rel ELSE :prefix || '/' || rel END
+        WHERE pin_id = :fromPinId
+        """,
+    )
     abstract suspend fun rekey(fromPinId: Long, toPinId: Long, prefix: String): Int
 
     @Query("DELETE FROM baseline WHERE pin_id = :pinId")

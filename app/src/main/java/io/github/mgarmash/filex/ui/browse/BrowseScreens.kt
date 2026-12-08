@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package io.github.mgarmash.filex.ui.browse
 
@@ -16,6 +16,7 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,9 +90,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -105,7 +110,10 @@ import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.api.CreatedShare
 import io.github.mgarmash.filex.data.db.TransferPurpose
+import io.github.mgarmash.filex.data.repo.Availability
+import io.github.mgarmash.filex.data.repo.PinResult
 import io.github.mgarmash.filex.data.repo.RefreshError
+import io.github.mgarmash.filex.data.repo.UnpinResult
 import io.github.mgarmash.filex.data.repo.ShareCreateResult
 import io.github.mgarmash.filex.data.repo.ShareError
 import io.github.mgarmash.filex.data.repo.TransferRepository
@@ -116,8 +124,10 @@ import io.github.mgarmash.filex.data.settings.BrowseSortField
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
 import io.github.mgarmash.filex.ui.share.CreatedShareSheet
 import io.github.mgarmash.filex.ui.share.ShareLinkCreateDialog
+import io.github.mgarmash.filex.work.OpenFileRequest
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
@@ -136,6 +146,7 @@ fun StoragesRoute(
             path = io.github.mgarmash.filex.data.repo.BrowseRepository.STORAGES_PARENT,
             repository = container.browseRepository,
             settingsStore = container.settingsStore,
+            pinRepository = container.pinRepository,
         ),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -163,6 +174,7 @@ fun FolderRoute(
             path = path,
             repository = container.browseRepository,
             settingsStore = container.settingsStore,
+            pinRepository = container.pinRepository,
         ),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -170,6 +182,7 @@ fun FolderRoute(
     val serverInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var detailsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var deleteCandidate by remember { mutableStateOf<RemoteEntry?>(null) }
@@ -180,8 +193,14 @@ fun FolderRoute(
     var createdShare by remember { mutableStateOf<CreatedShare?>(null) }
     var saveAsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var uploadCollision by remember { mutableStateOf<PendingUploadCollision?>(null) }
+    var unpinDecision by remember { mutableStateOf<Pair<RemoteEntry, UnpinResult.NeedsDecision>?>(null) }
+    val pins by container.pinRepository.observePins().collectAsStateWithLifecycle(initialValue = emptyList())
 
     val transferEnqueuedMessage = stringResource(R.string.transfer_enqueued)
+    val notAvailableOfflineMessage = stringResource(R.string.not_available_offline)
+    val pinErrorMessage = stringResource(R.string.pin_error)
+    val alreadyPinnedMessage = stringResource(R.string.already_available_offline)
+    val removedOfflineMessage = stringResource(R.string.offline_copy_removed)
     val uploadsEnqueuedMessage = stringResource(R.string.uploads_enqueued)
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -239,6 +258,73 @@ fun FolderRoute(
     val uriHandler = LocalUriHandler.current
     var handledTrashPath by remember(path, initialTrashPath) { mutableStateOf<String?>(null) }
     var consumedSelectedPath by remember(path, initialSelectedPath) { mutableStateOf(false) }
+
+    fun exactPin(entry: RemoteEntry) = pins.firstOrNull { it.remotePath == entry.path.toString() }
+    fun coveringPin(entry: RemoteEntry) = pins
+        .filter { io.github.mgarmash.filex.data.repo.PinRepository.rowCovers(it.remotePath, it.kind, entry.path) }
+        .maxByOrNull { it.remotePath.length }
+
+    fun openPinnedOrRemote(entry: RemoteEntry, edit: Boolean) {
+        detailsEntry = null
+        scope.launch {
+            val pin = coveringPin(entry)
+            val local = container.pinRepository.localFile(entry.path.toString())
+            if (pin != null && local != null) {
+                container.openFileBus.emit(OpenFileRequest(local, entry.mimeType, edit = edit))
+                if (edit) {
+                    container.pinRepository.markQueued(pin.id)
+                    container.syncScheduler.enqueuePin(
+                        pinId = pin.id,
+                        mode = io.github.mgarmash.filex.sync.RunMode.MANUAL,
+                        expedited = false,
+                        delayMillis = 10_000,
+                        replaceWhenIdle = true,
+                    )
+                }
+            } else if (state.refreshError == RefreshError.OFFLINE || state.offlineOnly) {
+                snackbarHostState.showSnackbar(notAvailableOfflineMessage)
+            } else {
+                askNotificationPermission()
+                container.transferRepository.enqueueDownload(entry, TransferPurpose.OPEN)
+                snackbarHostState.showSnackbar(transferEnqueuedMessage)
+            }
+        }
+    }
+
+    fun pinEntry(entry: RemoteEntry) {
+        scope.launch {
+            when (val result = container.pinRepository.pin(entry)) {
+                is PinResult.Pinned -> {
+                    container.syncScheduler.enqueuePin(
+                        result.pinId,
+                        io.github.mgarmash.filex.sync.RunMode.MANUAL,
+                        expedited = true,
+                        replaceWhenIdle = true,
+                    )
+                }
+                is PinResult.AlreadyPinned -> snackbarHostState.showSnackbar(alreadyPinnedMessage)
+                is PinResult.CoveredByParent -> snackbarHostState.showSnackbar(
+                    resources.getString(R.string.available_via_parent_format, result.parentPath),
+                )
+                is PinResult.Error -> snackbarHostState.showSnackbar(pinErrorMessage)
+            }
+        }
+    }
+
+    fun unpinEntry(entry: RemoteEntry, discard: Boolean = false) {
+        val pin = exactPin(entry) ?: return
+        scope.launch {
+            container.syncScheduler.cancelPin(pin.id)
+            when (val result = container.pinRepository.unpin(pin.id, discard)) {
+                UnpinResult.Removed -> {
+                    detailsEntry = null
+                    snackbarHostState.showSnackbar(removedOfflineMessage)
+                }
+                is UnpinResult.NeedsDecision -> unpinDecision = entry to result
+                UnpinResult.Missing, is UnpinResult.Error -> snackbarHostState.showSnackbar(pinErrorMessage)
+            }
+        }
+    }
 
     LaunchedEffect(initialSelectedPath, state.entries, state.loaded) {
         val selected = initialSelectedPath ?: return@LaunchedEffect
@@ -301,6 +387,7 @@ fun FolderRoute(
     ) { innerPadding ->
         FolderBrowseContent(
             state = state,
+            availability = state.availability,
             serverBaseUrl = serverBaseUrl,
             imageLoader = container.imageLoader,
             onRefresh = viewModel::refresh,
@@ -317,14 +404,8 @@ fun FolderRoute(
             FileDetailsContent(
                 entry = entry,
                 readOnly = state.readOnly,
-                onOpen = {
-                    detailsEntry = null
-                    askNotificationPermission()
-                    scope.launch {
-                        container.transferRepository.enqueueDownload(entry, TransferPurpose.OPEN)
-                        snackbarHostState.showSnackbar(transferEnqueuedMessage)
-                    }
-                },
+                onOpen = { openPinnedOrRemote(entry, edit = false) },
+                onEdit = { openPinnedOrRemote(entry, edit = true) },
                 onSave = {
                     detailsEntry = null
                     saveAsEntry = entry
@@ -338,8 +419,36 @@ fun FolderRoute(
                     shareCreateError = null
                     shareEntry = entry
                 },
+                exactPin = exactPin(entry) != null,
+                coveredOffline = coveringPin(entry) != null,
+                onPin = { pinEntry(entry) },
+                onUnpin = { unpinEntry(entry) },
             )
         }
+    }
+
+    unpinDecision?.let { (entry, decision) ->
+        UnpinDecisionDialog(
+            decision = decision,
+            onDismiss = { unpinDecision = null },
+            onSyncNow = {
+                unpinDecision = null
+                exactPin(entry)?.let { pin ->
+                    scope.launch {
+                        container.syncScheduler.enqueuePin(
+                            pin.id,
+                            io.github.mgarmash.filex.sync.RunMode.MANUAL,
+                            expedited = true,
+                            replaceWhenIdle = true,
+                        )
+                    }
+                }
+            },
+            onDiscard = {
+                unpinDecision = null
+                unpinEntry(entry, discard = true)
+            },
+        )
     }
 
     shareEntry?.let { entry ->
@@ -531,6 +640,7 @@ fun FolderBrowseContent(
     onOpenFolder: (String) -> Unit,
     onShowDetails: (RemoteEntry) -> Unit,
     modifier: Modifier = Modifier,
+    availability: Map<String, Availability> = emptyMap(),
 ) {
     val sortedEntries = remember(state.entries, state.sort) {
         sortBrowseEntries(state.entries, state.sort)
@@ -576,6 +686,8 @@ fun FolderBrowseContent(
                             }
                         },
                         onShowDetails = { onShowDetails(entry) },
+                        availability = availability[entry.path.toString()] ?: Availability.ONLINE,
+                        offlineMode = state.refreshError == RefreshError.OFFLINE || state.offlineOnly,
                     )
                     HorizontalDivider()
                 }
@@ -591,6 +703,8 @@ private fun BrowseEntryRow(
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     onShowDetails: () -> Unit,
+    availability: Availability = Availability.ONLINE,
+    offlineMode: Boolean = false,
 ) {
     val context = LocalContext.current
     val sizeText = when (entry.type) {
@@ -601,6 +715,7 @@ private fun BrowseEntryRow(
     val supporting = listOf(sizeText, modifiedText)
         .filter { it.isNotEmpty() }
         .joinToString(" • ")
+    val unavailableOffline = offlineMode && availability == Availability.ONLINE
 
     ListItem(
         headlineContent = {
@@ -624,7 +739,7 @@ private fun BrowseEntryRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusBadgeSlot()
+                AvailabilityBadge(availability)
                 IconButton(
                     onClick = onShowDetails,
                     modifier = Modifier.testTag("entry-details-${entry.path}"),
@@ -638,7 +753,8 @@ private fun BrowseEntryRow(
             }
         },
         modifier = Modifier
-            .clickable(onClick = onClick)
+            .alpha(if (unavailableOffline) 0.45f else 1f)
+            .combinedClickable(onClick = onClick, onLongClick = onShowDetails)
             .testTag("browse-row-${entry.path}"),
     )
 }
@@ -680,8 +796,20 @@ private fun EntryThumbnail(
 }
 
 @Composable
-private fun StatusBadgeSlot() {
-    Box(modifier = Modifier.size(24.dp))
+private fun AvailabilityBadge(availability: Availability) {
+    val (icon, label, tint) = when (availability) {
+        Availability.OFFLINE -> Triple(Icons.Default.Check, stringResource(R.string.availability_offline), MaterialTheme.colorScheme.primary)
+        Availability.PARTIAL -> Triple(Icons.Default.Archive, stringResource(R.string.availability_partial), MaterialTheme.colorScheme.primary)
+        Availability.SYNCING -> Triple(Icons.Default.Sync, stringResource(R.string.availability_syncing), MaterialTheme.colorScheme.tertiary)
+        Availability.ONLINE -> Triple(Icons.Default.Cloud, stringResource(R.string.availability_online), MaterialTheme.colorScheme.onSurfaceVariant)
+        Availability.ISSUE -> Triple(Icons.Default.ErrorOutline, stringResource(R.string.availability_issue), MaterialTheme.colorScheme.error)
+    }
+    Icon(
+        imageVector = icon,
+        contentDescription = label,
+        tint = tint,
+        modifier = Modifier.size(22.dp).testTag("availability-$availability"),
+    )
 }
 
 @Composable
@@ -1105,10 +1233,15 @@ private fun NewFolderDialog(
 private fun FileDetailsContent(
     entry: RemoteEntry,
     readOnly: Boolean,
+    exactPin: Boolean,
+    coveredOffline: Boolean,
     onOpen: () -> Unit,
+    onEdit: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onShareLink: () -> Unit,
+    onPin: () -> Unit,
+    onUnpin: () -> Unit,
 ) {
     val context = LocalContext.current
     Column(
@@ -1167,12 +1300,25 @@ private fun FileDetailsContent(
             secondOnClick = onSave,
         )
         ActionButtonRow(
-            firstLabel = stringResource(R.string.pin),
+            firstLabel = stringResource(
+                if (exactPin) R.string.remove_offline_copy else R.string.make_available_offline,
+            ),
             secondLabel = stringResource(R.string.share_link),
+            firstEnabled = !coveredOffline || exactPin,
+            firstOnClick = if (exactPin) onUnpin else onPin,
+            firstTestTag = "details-pin-button",
             secondEnabled = true,
             secondOnClick = onShareLink,
             secondTestTag = "details-share-link-button",
         )
+        if (coveredOffline && entry.type == EntryType.FILE) {
+            OutlinedButton(
+                onClick = onEdit,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("details-edit-button"),
+            ) {
+                Text(stringResource(R.string.open_for_editing))
+            }
+        }
         if (!readOnly) {
             Button(
                 onClick = onDelete,

@@ -35,6 +35,7 @@ import java.time.Clock
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -294,6 +295,7 @@ class SyncEngine(
             clock = clock,
         )
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun applyPlan(
         pin: PinSpec,
         actions: List<Action>,
@@ -386,9 +388,28 @@ class SyncEngine(
                         }
                     }
                 }
+                var cancellationError: CancellationException? = null
                 for (waiting in deferred) {
                     if (counters.authFailure) break
-                    settleOne(waiting.await())
+                    try {
+                        settleOne(waiting.await())
+                    } catch (error: CancellationException) {
+                        cancellationError = error
+                        break
+                    }
+                }
+                if (cancellationError != null) {
+                    // Job cancellation can race with transfers that completed successfully but
+                    // had not yet reached the settlement loop. Preserve those finished rows in
+                    // the journal before rethrowing; incomplete transfers stay out of baseline.
+                    withContext(NonCancellable) {
+                        for (finished in deferred) {
+                            if (finished.isCompleted && !finished.isCancelled) {
+                                runCatching { settleOne(finished.getCompleted()) }
+                            }
+                        }
+                    }
+                    throw cancellationError
                 }
             }
         }

@@ -68,6 +68,7 @@ import io.github.mgarmash.filex.nav.NotificationDeepLinkRouter
 import io.github.mgarmash.filex.nav.NotificationSettings
 import io.github.mgarmash.filex.nav.Notifications
 import io.github.mgarmash.filex.nav.Offline
+import io.github.mgarmash.filex.nav.PinDetail
 import io.github.mgarmash.filex.nav.Onboarding
 import io.github.mgarmash.filex.nav.Settings
 import io.github.mgarmash.filex.nav.Shares
@@ -75,6 +76,8 @@ import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
 import io.github.mgarmash.filex.ui.browse.FolderRoute
 import io.github.mgarmash.filex.ui.browse.StoragesRoute
+import io.github.mgarmash.filex.ui.offline.OfflineRoute
+import io.github.mgarmash.filex.ui.offline.PinDetailRoute
 import io.github.mgarmash.filex.ui.onboarding.OnboardingScreen
 import io.github.mgarmash.filex.ui.settings.AboutRoute
 import io.github.mgarmash.filex.ui.settings.LicensesRoute
@@ -180,6 +183,12 @@ private fun SignedInNavHost(
             onDeepLinkConsumed()
             return@LaunchedEffect
         }
+        val pinId = deepLinkIntent?.getLongExtra(NotificationDeepLinkRouter.EXTRA_PIN_ID, -1L) ?: -1L
+        if (pinId >= 0) {
+            navController.navigate(PinDetail(pinId))
+            onDeepLinkConsumed()
+            return@LaunchedEffect
+        }
         val link = deepLinkIntent?.let(deepLinkRouter::parseIntent)
         if (link != null) {
             openNotificationTarget(link.target, link.notifId)
@@ -242,7 +251,22 @@ private fun SignedInNavHost(
                     )
                 }
                 composable<Offline> {
-                    ComingSoonScreen(stringResource(R.string.nav_offline))
+                    OfflineRoute(
+                        container = container,
+                        onOpenPin = { pinId -> navController.navigate(PinDetail(pinId)) },
+                        onOpenFolder = { path -> navController.navigate(Folder(path)) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                composable<PinDetail> { entry ->
+                    val route = entry.toRoute<PinDetail>()
+                    PinDetailRoute(
+                        container = container,
+                        pinId = route.id,
+                        onOpenFolder = { path -> navController.navigate(Folder(path)) },
+                        onBack = { navController.popBackStack() },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 composable<Transfers> {
                     TransfersScreen(
