@@ -31,7 +31,7 @@ class RemoteEntryDaoTest {
     @Test
     fun observeChildrenOrdersDirectoriesFirstThenNamesCaseInsensitively() = runTest {
         val parent = "a://docs"
-        dao.replaceChildren(
+        dao.replaceChildren(TEST_ACCOUNT_ID, 
             parent,
             listOf(
                 testRemoteEntry(parent, "zeta"),
@@ -44,7 +44,7 @@ class RemoteEntryDaoTest {
             fetchedAt = 10L,
         )
 
-        dao.observeChildren(parent).test {
+        dao.observeChildren(TEST_ACCOUNT_ID, parent).test {
             assertEquals(
                 listOf("adir", "zdir", "aa", "Alpha", "Beta", "zeta"),
                 awaitItem().map { it.name },
@@ -58,11 +58,11 @@ class RemoteEntryDaoTest {
         val parent = "a://docs"
         val oldRow = testRemoteEntry(parent, "old")
         val newRow = testRemoteEntry(parent, "new")
-        dao.replaceChildren(parent, listOf(oldRow), fetchedAt = 10L)
+        dao.replaceChildren(TEST_ACCOUNT_ID, parent, listOf(oldRow), fetchedAt = 10L)
 
-        dao.observeChildren(parent).test {
+        dao.observeChildren(TEST_ACCOUNT_ID, parent).test {
             assertEquals(listOf(oldRow), awaitItem())
-            dao.replaceChildren(parent, listOf(newRow), fetchedAt = 20L)
+            dao.replaceChildren(TEST_ACCOUNT_ID, parent, listOf(newRow), fetchedAt = 20L)
             assertEquals(listOf(newRow), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
@@ -75,18 +75,18 @@ class RemoteEntryDaoTest {
         val stale = testRemoteEntry(parent, "stale")
         val fresh = testRemoteEntry(parent, "fresh")
         val otherRow = testRemoteEntry(other, "kept")
-        dao.replaceChildren(parent, listOf(stale), fetchedAt = 10L, readOnly = false)
-        dao.replaceChildren(other, listOf(otherRow), fetchedAt = 11L, readOnly = true)
+        dao.replaceChildren(TEST_ACCOUNT_ID, parent, listOf(stale), fetchedAt = 10L, readOnly = false)
+        dao.replaceChildren(TEST_ACCOUNT_ID, other, listOf(otherRow), fetchedAt = 11L, readOnly = true)
 
-        dao.replaceChildren(parent, listOf(fresh), fetchedAt = 20L, readOnly = true)
+        dao.replaceChildren(TEST_ACCOUNT_ID, parent, listOf(fresh), fetchedAt = 20L, readOnly = true)
 
-        assertEquals(fresh, dao.get(fresh.path))
-        assertNull(dao.get(stale.path))
-        assertEquals(otherRow, dao.get(otherRow.path))
-        assertEquals(FolderFetchRow(parent = parent, fetchedAt = 20L, readOnly = true), dao.getFolderFetch(parent))
-        assertEquals(FolderFetchRow(parent = other, fetchedAt = 11L, readOnly = true), dao.getFolderFetch(other))
-        dao.observeFolderFetch(parent).test {
-            assertEquals(FolderFetchRow(parent = parent, fetchedAt = 20L, readOnly = true), awaitItem())
+        assertEquals(fresh, dao.get(TEST_ACCOUNT_ID, fresh.path))
+        assertNull(dao.get(TEST_ACCOUNT_ID, stale.path))
+        assertEquals(otherRow, dao.get(TEST_ACCOUNT_ID, otherRow.path))
+        assertEquals(FolderFetchRow(accountId = TEST_ACCOUNT_ID, parent = parent, fetchedAt = 20L, readOnly = true), dao.getFolderFetch(TEST_ACCOUNT_ID, parent))
+        assertEquals(FolderFetchRow(accountId = TEST_ACCOUNT_ID, parent = other, fetchedAt = 11L, readOnly = true), dao.getFolderFetch(TEST_ACCOUNT_ID, other))
+        dao.observeFolderFetch(TEST_ACCOUNT_ID, parent).test {
+            assertEquals(FolderFetchRow(accountId = TEST_ACCOUNT_ID, parent = parent, fetchedAt = 20L, readOnly = true), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
     }

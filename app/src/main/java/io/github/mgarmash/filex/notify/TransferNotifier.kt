@@ -58,7 +58,7 @@ class TransferNotifier(
             .setProgress(100, percent, row.size <= 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(0, context.getString(R.string.cancel), cancelPendingIntent(row.id))
+            .addAction(0, context.getString(R.string.cancel), cancelPendingIntent(row.accountId, row.id))
             .build()
     }
 
@@ -128,9 +128,10 @@ class TransferNotifier(
     private fun canPostNotifications(): Boolean =
         Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun cancelPendingIntent(id: Long): PendingIntent {
+    private fun cancelPendingIntent(accountId: io.github.mgarmash.filex.model.AccountId, id: Long): PendingIntent {
         val intent = Intent(context, TransferCancelReceiver::class.java)
             .setAction(TransferCancelReceiver.ACTION_CANCEL)
+            .putExtra(TransferCancelReceiver.EXTRA_ACCOUNT_ID, accountId.value)
             .putExtra(TransferCancelReceiver.EXTRA_TRANSFER_ID, id)
         return PendingIntent.getBroadcast(
             context,

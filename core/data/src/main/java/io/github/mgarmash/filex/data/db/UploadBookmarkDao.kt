@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 
 @Dao
 interface UploadBookmarkDao {
@@ -20,8 +19,4 @@ interface UploadBookmarkDao {
     @Query("SELECT COUNT(*) FROM upload_bookmarks WHERE account_id = :accountId")
     suspend fun count(accountId: AccountId): Long
 
-    // TODO(T-22): remove legacy single-account DAO shims when all callers pass AccountId.
-    suspend fun find(key: String): UploadBookmarkRow? = find(LEGACY_ACCOUNT_ID, key)
-    suspend fun delete(key: String) = delete(LEGACY_ACCOUNT_ID, key)
-    suspend fun count(): Long = count(LEGACY_ACCOUNT_ID)
 }

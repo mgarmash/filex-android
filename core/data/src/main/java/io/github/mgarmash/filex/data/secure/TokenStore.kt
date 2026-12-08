@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
@@ -37,11 +36,6 @@ class TokenStore internal constructor(
         cipher: SecretCipher,
     ) : this(dataStore, { cipher }, cipher)
 
-
-    // TODO(T-21): remove legacy single-account credential shims when authentication is account-scoped.
-    suspend fun save(token: String) = save(LEGACY_ACCOUNT_ID, token)
-    suspend fun read(): String? = read(LEGACY_ACCOUNT_ID)
-    suspend fun clear() = clear(LEGACY_ACCOUNT_ID)
 
     suspend fun save(accountId: AccountId, token: String) {
         val encrypted = cipherFactory(accountId).encrypt(token.toByteArray(Charsets.UTF_8))

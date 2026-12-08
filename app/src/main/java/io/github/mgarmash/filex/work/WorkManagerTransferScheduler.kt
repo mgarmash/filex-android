@@ -11,6 +11,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import io.github.mgarmash.filex.data.repo.TransferScheduler
+import io.github.mgarmash.filex.model.AccountId
 import java.util.concurrent.TimeUnit
 
 /** WorkManager facade for user transfers and cache maintenance. */
@@ -19,22 +20,23 @@ class WorkManagerTransferScheduler(
 ) : TransferScheduler {
     private val workManager = WorkManager.getInstance(context.applicationContext)
 
-    override fun enqueueTransfer(id: Long, wifiOnly: Boolean): String {
+    override fun enqueueTransfer(accountId: AccountId, id: Long, wifiOnly: Boolean): String {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .build()
         val request = OneTimeWorkRequestBuilder<TransferWorker>()
-            .setInputData(workDataOf(TransferWorker.KEY_TRANSFER_ID to id))
+            .setInputData(workDataOf(TransferWorker.KEY_ACCOUNT_ID to accountId.value, TransferWorker.KEY_TRANSFER_ID to id))
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
             .addTag(TRANSFER_TAG)
+            .addTag(accountTag(accountId))
             .build()
-        workManager.enqueueUniqueWork(transferWorkName(id), ExistingWorkPolicy.REPLACE, request)
+        workManager.enqueueUniqueWork(transferWorkName(accountId, id), ExistingWorkPolicy.REPLACE, request)
         return request.id.toString()
     }
 
-    override fun cancelTransfer(id: Long) {
-        workManager.cancelUniqueWork(transferWorkName(id))
+    override fun cancelTransfer(accountId: AccountId, id: Long) {
+        workManager.cancelUniqueWork(transferWorkName(accountId, id))
     }
 
     override fun enqueueCacheSweep() {
@@ -58,6 +60,7 @@ class WorkManagerTransferScheduler(
         const val CACHE_SWEEP_NOW_WORK = "cache-sweep-now"
         const val CACHE_SWEEP_DAILY_WORK = "cache-sweep-daily"
         private const val BACKOFF_SECONDS = 30L
-        fun transferWorkName(id: Long): String = "transfer-$id"
+        fun accountTag(accountId: AccountId): String = "account:${accountId.value}"
+        fun transferWorkName(accountId: AccountId, id: Long): String = "transfer-${accountId.value}-$id"
     }
 }

@@ -5,7 +5,6 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -34,11 +33,5 @@ abstract class SyncIssueDao {
 
     @Query("DELETE FROM sync_issues WHERE account_id = :accountId AND pin_id = :pinId")
     abstract suspend fun deleteForPin(accountId: AccountId, pinId: Long)
-    // TODO(T-22): remove legacy single-account DAO shims when all callers pass AccountId.
-    fun observeForPin(pinId: Long): Flow<List<SyncIssueRow>> = observeForPin(LEGACY_ACCOUNT_ID, pinId)
-    suspend fun loadForPin(pinId: Long): List<SyncIssueRow> = loadForPin(LEGACY_ACCOUNT_ID, pinId)
-    suspend fun replaceForPin(pinId: Long, issues: List<SyncIssueRow>) = replaceForPin(LEGACY_ACCOUNT_ID, pinId, issues)
-    suspend fun count(pinId: Long): Long = count(LEGACY_ACCOUNT_ID, pinId)
-    suspend fun deleteForPin(pinId: Long) = deleteForPin(LEGACY_ACCOUNT_ID, pinId)
 
 }

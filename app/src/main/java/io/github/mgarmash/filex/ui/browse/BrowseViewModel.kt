@@ -13,6 +13,7 @@ import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.settings.SyncInterval
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.ui.offline.PinBadgeState
@@ -88,6 +89,7 @@ sealed interface BrowseEvent {
 }
 
 class BrowseViewModel(
+    private val accountId: AccountId,
     private val path: String,
     context: Context,
     private val repository: BrowseRepository,
@@ -116,8 +118,8 @@ class BrowseViewModel(
     }
 
     private val folderWithPins = combine(
-        repository.observeFolder(path),
-        pinRepository?.observePins() ?: flowOf(emptyList()),
+        repository.observeFolder(accountId, path),
+        pinRepository?.observePins(accountId) ?: flowOf(emptyList()),
     ) { folder, pins -> folder to pins }
 
     val uiState: StateFlow<BrowseUiState> = combine(
@@ -129,7 +131,7 @@ class BrowseViewModel(
         val (folder, pins) = folderAndPins
         val sort = inputs.sort
         val localFallback = if (folder.entries.isEmpty() && folder.refreshError != null && pinRepository != null) {
-            pinRepository.localChildren(path).orEmpty()
+            pinRepository.localChildren(accountId, path).orEmpty()
         } else {
             emptyList()
         }
@@ -138,7 +140,7 @@ class BrowseViewModel(
             emptyMap()
         } else {
             entries.associate { entry ->
-                val entryAvailability = pinRepository.availabilityFor(entry.path.toString(), pins)
+                val entryAvailability = pinRepository.availabilityFor(accountId, entry.path.toString(), pins)
                 entry.path.toString() to pinBadgeState(
                     entry = entry,
                     availability = entryAvailability,
@@ -168,7 +170,7 @@ class BrowseViewModel(
 
     init {
         viewModelScope.launch {
-            val current = repository.observeFolder(path).first()
+            val current = repository.observeFolder(accountId, path).first()
             val age = current.fetchedAt?.let { nowMillis() - it }
             if (age == null || age >= REFRESH_AFTER_MS) {
                 refresh()
@@ -181,7 +183,7 @@ class BrowseViewModel(
         viewModelScope.launch {
             refreshing.value = true
             try {
-                repository.refresh(path)
+                repository.refresh(accountId, path)
             } finally {
                 refreshing.value = false
             }
@@ -199,7 +201,7 @@ class BrowseViewModel(
         viewModelScope.launch {
             actionInProgress.value = true
             val result = try {
-                repository.createFolder(path, name)
+                repository.createFolder(accountId, path, name)
             } finally {
                 actionInProgress.value = false
             }
@@ -215,7 +217,7 @@ class BrowseViewModel(
         viewModelScope.launch {
             actionInProgress.value = true
             val result = try {
-                repository.delete(entry.path.toString())
+                repository.delete(accountId, entry.path.toString())
             } finally {
                 actionInProgress.value = false
             }
@@ -227,6 +229,7 @@ class BrowseViewModel(
     }
 
     class Factory(
+        private val accountId: AccountId,
         private val path: String,
         private val context: Context,
         private val repository: BrowseRepository,
@@ -236,7 +239,7 @@ class BrowseViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(BrowseViewModel::class.java))
             @Suppress("UNCHECKED_CAST")
-            return BrowseViewModel(path, context.applicationContext, repository, settingsStore, pinRepository) as T
+            return BrowseViewModel(accountId, path, context.applicationContext, repository, settingsStore, pinRepository) as T
         }
     }
 

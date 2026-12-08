@@ -71,6 +71,7 @@ class FontScaleAccessibilityTest {
                         ),
                         availability = mapOf(entry.path.toString() to PinBadgeState(Availability.OFFLINE, PinFreshness.IN_SYNC, System.currentTimeMillis())),
                         serverBaseUrl = null,
+                        accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
                         imageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
                         onRefresh = {},
                         onOpenFolder = {},
@@ -104,6 +105,7 @@ class FontScaleAccessibilityTest {
     @Test
     fun offlineScreenRemainsUsableAtFontScale2() {
         val pin = PinRow(
+        accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
             id = 1L,
             remotePath = "Files://docs",
             kind = PinKind.DIR,

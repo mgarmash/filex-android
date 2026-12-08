@@ -35,18 +35,18 @@ class PinDaoTest {
         val firstId = dao.insert(testPin("a://one", createdAt = 2L))
         val secondId = dao.insert(testPin("a://two", kind = PinKind.FILE, createdAt = 1L))
 
-        assertEquals("a://one", dao.get(firstId)?.remotePath)
-        assertEquals("a://two", dao.getByPath("a://two")?.remotePath)
+        assertEquals("a://one", dao.get(TEST_ACCOUNT_ID, firstId)?.remotePath)
+        assertEquals("a://two", dao.getByPath(TEST_ACCOUNT_ID, "a://two")?.remotePath)
         dao.observeAll().test {
             assertEquals(listOf("a://two", "a://one"), awaitItem().map { it.remotePath })
             cancelAndIgnoreRemainingEvents()
         }
 
-        dao.deleteById(firstId)
-        assertNull(dao.get(firstId))
-        assertNotNull(dao.get(secondId))
-        dao.delete(requireNotNull(dao.get(secondId)))
-        assertNull(dao.get(secondId))
+        dao.deleteById(TEST_ACCOUNT_ID, firstId)
+        assertNull(dao.get(TEST_ACCOUNT_ID, firstId))
+        assertNotNull(dao.get(TEST_ACCOUNT_ID, secondId))
+        dao.delete(requireNotNull(dao.get(TEST_ACCOUNT_ID, secondId)))
+        assertNull(dao.get(TEST_ACCOUNT_ID, secondId))
     }
 
     @Test
@@ -56,14 +56,14 @@ class PinDaoTest {
         dao.insert(testPin("a://xy"))
         dao.insert(testPin("b://x"))
 
-        assertEquals("a://x", dao.findCovering("a://x")?.remotePath)
-        assertEquals("a://x", dao.findCovering("a://x/child")?.remotePath)
-        assertEquals("a://xy", dao.findCovering("a://xy")?.remotePath)
-        assertEquals("a://xy", dao.findCovering("a://xy/child")?.remotePath)
-        assertEquals("a://", dao.findCovering("a://other")?.remotePath)
-        assertEquals("a://", dao.findCovering("a://")?.remotePath)
-        assertEquals("b://x", dao.findCovering("b://x/child")?.remotePath)
-        assertNull(dao.findCovering("c://x"))
+        assertEquals("a://x", dao.findCovering(TEST_ACCOUNT_ID, "a://x")?.remotePath)
+        assertEquals("a://x", dao.findCovering(TEST_ACCOUNT_ID, "a://x/child")?.remotePath)
+        assertEquals("a://xy", dao.findCovering(TEST_ACCOUNT_ID, "a://xy")?.remotePath)
+        assertEquals("a://xy", dao.findCovering(TEST_ACCOUNT_ID, "a://xy/child")?.remotePath)
+        assertEquals("a://", dao.findCovering(TEST_ACCOUNT_ID, "a://other")?.remotePath)
+        assertEquals("a://", dao.findCovering(TEST_ACCOUNT_ID, "a://")?.remotePath)
+        assertEquals("b://x", dao.findCovering(TEST_ACCOUNT_ID, "b://x/child")?.remotePath)
+        assertNull(dao.findCovering(TEST_ACCOUNT_ID, "c://x"))
     }
 
     @Test
@@ -77,11 +77,11 @@ class PinDaoTest {
 
         assertEquals(
             listOf("a://x/y", "a://x/y/z"),
-            dao.findInside("a://x").map { it.remotePath },
+            dao.findInside(TEST_ACCOUNT_ID, "a://x").map { it.remotePath },
         )
         assertEquals(
             listOf("a://x", "a://xy", "a://x/y", "a://x/y/z", "a://other"),
-            dao.findInside("a://").map { it.remotePath },
+            dao.findInside(TEST_ACCOUNT_ID, "a://").map { it.remotePath },
         )
     }
 
@@ -89,13 +89,13 @@ class PinDaoTest {
     fun updateMethodsPersistStatusProgressAndSyncFields() = runTest {
         val id = dao.insert(testPin("a://docs"))
 
-        dao.updateStatus(id, PinStatus.SYNCING, """{"done":3,"total":9}""")
-        dao.updateRunResult(id, 123L, """{"planned":9}""")
-        dao.updateSyncState(id, "cursor-1", 456L, holding = true, heldCount = 7)
-        dao.updateLocalBytes(id, 987L)
-        dao.setHasBaseline(id, true)
+        dao.updateStatus(TEST_ACCOUNT_ID, id, PinStatus.SYNCING, """{"done":3,"total":9}""")
+        dao.updateRunResult(TEST_ACCOUNT_ID, id, 123L, """{"planned":9}""")
+        dao.updateSyncState(TEST_ACCOUNT_ID, id, "cursor-1", 456L, holding = true, heldCount = 7)
+        dao.updateLocalBytes(TEST_ACCOUNT_ID, id, 987L)
+        dao.setHasBaseline(TEST_ACCOUNT_ID, id, true)
 
-        dao.get(id)!!.let { pin ->
+        dao.get(TEST_ACCOUNT_ID, id)!!.let { pin ->
             assertEquals(PinStatus.SYNCING, pin.status)
             assertEquals("""{"done":3,"total":9}""", pin.statusDetail)
             assertEquals(123L, pin.lastSuccessAt)
@@ -108,8 +108,8 @@ class PinDaoTest {
             assertTrue(pin.hasBaseline)
         }
 
-        dao.updateHold(id, holding = false, heldCount = 0)
-        dao.get(id)!!.let { pin ->
+        dao.updateHold(TEST_ACCOUNT_ID, id, holding = false, heldCount = 0)
+        dao.get(TEST_ACCOUNT_ID, id)!!.let { pin ->
             assertFalse(pin.holding)
             assertEquals(0, pin.heldCount)
         }

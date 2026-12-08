@@ -13,6 +13,7 @@ import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.repo.UnpinResult
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.settings.SyncInterval
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.work.SyncPinWorker
 import io.github.mgarmash.filex.work.SyncScheduler
@@ -60,6 +61,7 @@ sealed interface OfflineEvent {
 }
 
 class OfflineViewModel(
+    private val accountId: AccountId,
     private val context: Context,
     private val pinRepository: PinRepository,
     private val syncScheduler: SyncScheduler,
@@ -89,7 +91,7 @@ class OfflineViewModel(
     ) { interval, now, available -> FreshnessContext(interval, now, available) }
 
     val uiState: StateFlow<OfflineUiState> = combine(
-        pinRepository.observePins(),
+        pinRepository.observePins(accountId),
         workInfos,
         cacheBytes,
         actionInProgress,
@@ -145,18 +147,18 @@ class OfflineViewModel(
 
     fun syncAll() {
         viewModelScope.launch {
-            pinRepository.observePins().first().forEach { pin ->
-                if (pin.status != PinStatus.SYNCING) pinRepository.markQueued(pin.id)
-                syncScheduler.enqueuePin(pin.id, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
+            pinRepository.observePins(accountId).first().forEach { pin ->
+                if (pin.status != PinStatus.SYNCING) pinRepository.markQueued(pin.accountId, pin.id)
+                syncScheduler.enqueuePin(pin.accountId, pin.id, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
             }
         }
     }
 
     fun syncNow(pinId: Long) {
         viewModelScope.launch {
-            val pin = pinRepository.observePins().first().firstOrNull { it.id == pinId }
-            if (pin?.status != PinStatus.SYNCING) pinRepository.markQueued(pinId)
-            syncScheduler.enqueuePin(pinId, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
+            val pin = pinRepository.observePins(accountId).first().firstOrNull { it.id == pinId }
+            if (pin?.status != PinStatus.SYNCING) pinRepository.markQueued(accountId, pinId)
+            syncScheduler.enqueuePin(accountId, pinId, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
         }
     }
 
@@ -164,7 +166,7 @@ class OfflineViewModel(
         viewModelScope.launch {
             actionInProgress.value = true
             val result = try {
-                pinRepository.unpin(pin.id, discardLocalChanges)
+                pinRepository.unpin(pin.accountId, pin.id, discardLocalChanges)
             } finally {
                 actionInProgress.value = false
             }
@@ -183,6 +185,7 @@ class OfflineViewModel(
     }
 
     class Factory(
+        private val accountId: AccountId,
         private val context: Context,
         private val pinRepository: PinRepository,
         private val syncScheduler: SyncScheduler,
@@ -191,7 +194,7 @@ class OfflineViewModel(
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            OfflineViewModel(context.applicationContext, pinRepository, syncScheduler, settingsStore, workManager) as T
+            OfflineViewModel(accountId, context.applicationContext, pinRepository, syncScheduler, settingsStore, workManager) as T
     }
 
     companion object {

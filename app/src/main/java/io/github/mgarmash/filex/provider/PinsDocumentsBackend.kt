@@ -4,7 +4,6 @@ import android.content.Context
 import io.github.mgarmash.filex.FilexApp
 import io.github.mgarmash.filex.data.db.BaselineRow
 import io.github.mgarmash.filex.data.db.PinRow
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.sync.RunMode
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -30,11 +29,13 @@ internal class ContainerPinsDocumentsBackend(context: Context) : PinsDocumentsBa
         get() = appContext.filesDir
 
     override fun isSignedIn(): Boolean = runBlocking {
-        container.settingsStore.account.first() != null
+        container.accountRepository.observeAccounts().first().isNotEmpty()
     }
 
     override fun serverUrl(): String? = runBlocking {
-        container.settingsStore.serverUrl.first()
+        // DocumentsProvider document ids are account-unaware until T-24. Only the
+        // single-account shape can be represented without attributing a pin to the wrong server.
+        container.accountRepository.observeAccounts().first().singleOrNull()?.serverUrl
     }
 
     override fun listPins(): List<PinRow> = runBlocking {
@@ -42,20 +43,20 @@ internal class ContainerPinsDocumentsBackend(context: Context) : PinsDocumentsBa
     }
 
     override fun getPin(pinId: Long): PinRow? = runBlocking {
-        // TODO(T-22): carry account identity in provider ids instead of using the legacy shim.
-        container.database.pinDao().get(LEGACY_ACCOUNT_ID, pinId)
+        container.database.pinDao().getByIdAnyAccount(pinId)
     }
 
     override fun loadBaseline(pinId: Long): List<BaselineRow> = runBlocking {
-        // TODO(T-22): resolve the owning account explicitly instead of using the legacy shim.
-        container.database.baselineDao().load(LEGACY_ACCOUNT_ID, pinId)
+        container.database.baselineDao().loadAnyAccount(pinId)
     }
 
     override fun scheduleSyncAfterEdit(pinId: Long) {
         container.applicationScope.launch {
             try {
-                container.pinRepository.markQueued(pinId)
+                val pin = container.database.pinDao().getByIdAnyAccount(pinId) ?: return@launch
+                container.pinRepository.markQueued(pin.accountId, pinId)
                 container.syncScheduler.enqueuePin(
+                    accountId = pin.accountId,
                     pinId = pinId,
                     mode = RunMode.MANUAL,
                     expedited = false,

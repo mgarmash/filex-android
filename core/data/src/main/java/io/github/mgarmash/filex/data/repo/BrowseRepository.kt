@@ -7,7 +7,7 @@ import io.github.mgarmash.filex.api.UnauthorizedException
 import io.github.mgarmash.filex.data.db.RemoteEntryDao
 import io.github.mgarmash.filex.data.db.RemoteEntryRow
 import io.github.mgarmash.filex.model.EntryType
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import java.io.IOException
@@ -45,15 +45,13 @@ data class FolderState(
 
 class BrowseRepository(
     private val remoteEntryDaoProvider: () -> RemoteEntryDao,
-    private val apiProvider: suspend () -> FilexApi?,
+    private val apiProvider: suspend (AccountId) -> FilexApi?,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    // TODO(T-21): replace this single-account shim with an explicit account on every repository operation.
-    private val accountId = LEGACY_ACCOUNT_ID
-    private val refreshErrors = MutableStateFlow<Map<String, RefreshError>>(emptyMap())
+    private val refreshErrors = MutableStateFlow<Map<FolderKey, RefreshError>>(emptyMap())
 
-    fun observeFolder(path: String): Flow<FolderState> {
+    fun observeFolder(accountId: AccountId, path: String): Flow<FolderState> {
         val parent = canonicalFolderPath(path)
         return combine(
             remoteEntryDaoProvider().observeChildren(accountId, parent),
@@ -64,72 +62,73 @@ class BrowseRepository(
                 entries = rows.mapNotNull(::toRemoteEntry),
                 fetchedAt = fetch?.fetchedAt,
                 readOnly = fetch?.readOnly == true,
-                refreshError = errors[parent],
+                refreshError = errors[FolderKey(accountId, parent)],
             )
         }.flowOn(Dispatchers.Default)
     }
 
-    suspend fun refresh(path: String): RefreshResult = withContext(workDispatcher) {
+    suspend fun refresh(accountId: AccountId, path: String): RefreshResult = withContext(workDispatcher) {
         val parent = canonicalFolderPath(path)
-        val api = apiProvider() ?: return@withContext recordFailure(parent, RefreshError.OFFLINE)
+        val api = apiProvider(accountId) ?: return@withContext recordFailure(accountId, parent, RefreshError.OFFLINE)
         try {
             if (parent == STORAGES_PARENT) {
-                refreshStorages(api)
+                refreshStorages(accountId, api)
             } else {
-                refreshRemoteFolder(api, parent)
+                refreshRemoteFolder(accountId, api, parent)
             }
-            clearFailure(parent)
+            clearFailure(accountId, parent)
             RefreshResult.Success
         } catch (error: CancellationException) {
             throw error
         } catch (error: IOException) {
-            recordFailure(parent, classifyRefreshError(error))
+            recordFailure(accountId, parent, classifyRefreshError(error))
         } catch (error: IllegalArgumentException) {
-            recordFailure(parent, RefreshError.NOT_FOUND)
+            recordFailure(accountId, parent, RefreshError.NOT_FOUND)
         }
     }
 
-    suspend fun createFolder(parentPath: String, name: String): RefreshResult {
+    suspend fun createFolder(accountId: AccountId, parentPath: String, name: String): RefreshResult {
         require(isValidNewFolderName(name)) { "invalid folder name" }
         val parent = try {
             RemotePath.parse(parentPath)
         } catch (error: IllegalArgumentException) {
             return RefreshResult.Failure(RefreshError.NOT_FOUND)
         }
-        return mutateAndRefresh(parent.toString()) { api ->
+        return mutateAndRefresh(accountId, parent.toString()) { api ->
             api.mkdir(parent.child(name))
         }
     }
 
-    suspend fun delete(path: String): RefreshResult {
+    suspend fun delete(accountId: AccountId, path: String): RefreshResult {
         val remote = try {
             RemotePath.parse(path)
         } catch (error: IllegalArgumentException) {
             return RefreshResult.Failure(RefreshError.NOT_FOUND)
         }
         if (remote.isRoot) return RefreshResult.Failure(RefreshError.FORBIDDEN)
-        return mutateAndRefresh(remote.parent().toString()) { api ->
+        return mutateAndRefresh(accountId, remote.parent().toString()) { api ->
             api.delete(remote)
         }
     }
 
     private suspend fun mutateAndRefresh(
+        accountId: AccountId,
         parentPath: String,
         mutation: suspend (FilexApi) -> Unit,
     ): RefreshResult = withContext(workDispatcher) {
         val parent = canonicalFolderPath(parentPath)
-        val api = apiProvider() ?: return@withContext recordFailure(parent, RefreshError.OFFLINE)
+        val api = apiProvider(accountId) ?: return@withContext recordFailure(accountId, parent, RefreshError.OFFLINE)
         try {
             mutation(api)
         } catch (error: CancellationException) {
             throw error
         } catch (error: IOException) {
-            return@withContext recordFailure(parent, classifyRefreshError(error))
+            return@withContext recordFailure(accountId, parent, classifyRefreshError(error))
         }
-        refresh(parent)
+        refresh(accountId, parent)
     }
 
-    private suspend fun refreshStorages(api: FilexApi) {
+    private suspend fun refreshStorages(accountId: AccountId, api: FilexApi) {
         val fetchedAt = nowMillis()
         val rows = storageRows(api.storages(), fetchedAt, accountId)
         remoteEntryDaoProvider().replaceChildren(
@@ -141,7 +140,7 @@ class BrowseRepository(
         )
     }
 
-    private suspend fun refreshRemoteFolder(api: FilexApi, parent: String) {
+    private suspend fun refreshRemoteFolder(accountId: AccountId, api: FilexApi, parent: String) {
         val dir = RemotePath.parse(parent)
         val listing = api.list(dir)
         val fetchedAt = nowMillis()
@@ -154,16 +153,19 @@ class BrowseRepository(
         )
     }
 
-    private fun recordFailure(path: String, error: RefreshError): RefreshResult {
-        refreshErrors.update { current -> current + (path to error) }
+    private fun recordFailure(accountId: AccountId, path: String, error: RefreshError): RefreshResult {
+        refreshErrors.update { current -> current + (FolderKey(accountId, path) to error) }
         return RefreshResult.Failure(error)
     }
 
-    private fun clearFailure(path: String) {
+    private fun clearFailure(accountId: AccountId, path: String) {
         refreshErrors.update { current ->
-            if (path in current) current - path else current
+            val key = FolderKey(accountId, path)
+            if (key in current) current - key else current
         }
     }
+
+    private data class FolderKey(val accountId: AccountId, val path: String)
 
     private fun classifyRefreshError(error: IOException): RefreshError = when {
         error is NotFoundException -> RefreshError.NOT_FOUND
@@ -198,7 +200,7 @@ class BrowseRepository(
     }
 }
 
-internal fun storageRows(storages: List<String>, fetchedAt: Long, accountId: io.github.mgarmash.filex.model.AccountId): List<RemoteEntryRow> =
+internal fun storageRows(storages: List<String>, fetchedAt: Long, accountId: AccountId): List<RemoteEntryRow> =
     storages.map { storage ->
         RemoteEntryRow(
             accountId = accountId,
@@ -215,12 +217,11 @@ internal fun storageRows(storages: List<String>, fetchedAt: Long, accountId: io.
         )
     }
 
-// TODO(T-21): remove the default account once repository callers pass AccountId.
 internal fun entriesToRows(
     parent: String,
     entries: List<RemoteEntry>,
     fetchedAt: Long,
-    accountId: io.github.mgarmash.filex.model.AccountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
+    accountId: AccountId,
 ): List<RemoteEntryRow> = entries.map { entry ->
     val path = entry.path.toString()
     RemoteEntryRow(

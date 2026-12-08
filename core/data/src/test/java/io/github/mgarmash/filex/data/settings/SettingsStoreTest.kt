@@ -108,6 +108,20 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun pendingAuthRoundTripsAddAccountAndReauthenticationShapes() = runTest {
+        val store = newStore(backgroundScope)
+        val accountId = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+
+        val addAccount = PendingAuth("state-a", "verifier-a", "https://server.example", 1L, accountId = null)
+        store.setPendingAuth(addAccount)
+        assertEquals(addAccount, store.pendingAuth.first())
+
+        val reauthentication = PendingAuth("state-r", "verifier-r", "https://server.example", 2L, accountId = accountId)
+        store.setPendingAuth(reauthentication)
+        assertEquals(reauthentication, store.pendingAuth.first())
+    }
+
+    @Test
     fun unifiedPushRegistrationRoundTripsAndClears() = runTest {
         val store = newStore(backgroundScope)
 

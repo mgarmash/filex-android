@@ -12,6 +12,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.sync.RunMode
 import java.util.concurrent.TimeUnit
@@ -50,30 +51,32 @@ class SyncScheduler(
     }
 
     suspend fun enqueuePin(
+        accountId: AccountId,
         pinId: Long,
         mode: RunMode = RunMode.MANUAL,
         expedited: Boolean = false,
         delayMillis: Long = 0L,
         replaceWhenIdle: Boolean = false,
     ) = withContext(ioDispatcher) {
-        val unique = SyncPinWorker.uniqueName(pinId)
+        val unique = SyncPinWorker.uniqueName(accountId, pinId)
         val active = workManager.getWorkInfosForUniqueWork(unique).get().any {
             it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.BLOCKED
         }
         val policy = if (replaceWhenIdle && !active) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
         if (active && policy == ExistingWorkPolicy.KEEP) return@withContext
         val builder = OneTimeWorkRequestBuilder<SyncPinWorker>()
-            .setInputData(workDataOf(SyncPinWorker.KEY_PIN_ID to pinId, SyncPinWorker.KEY_MODE to mode.name))
+            .setInputData(workDataOf(SyncPinWorker.KEY_ACCOUNT_ID to accountId.value, SyncPinWorker.KEY_PIN_ID to pinId, SyncPinWorker.KEY_MODE to mode.name))
             .setConstraints(currentConstraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .addTag(TAG_SYNC_PIN)
+            .addTag(accountTag(accountId))
         if (delayMillis > 0) builder.setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
         if (expedited) builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         workManager.enqueueUniqueWork(unique, policy, builder.build()).result.get()
     }
 
-    suspend fun cancelPin(pinId: Long) = withContext(ioDispatcher) {
-        workManager.cancelUniqueWork(SyncPinWorker.uniqueName(pinId)).result.get()
+    suspend fun cancelPin(accountId: AccountId, pinId: Long) = withContext(ioDispatcher) {
+        workManager.cancelUniqueWork(SyncPinWorker.uniqueName(accountId, pinId)).result.get()
     }
 
     private suspend fun currentConstraints(): Constraints {
@@ -92,6 +95,7 @@ class SyncScheduler(
 
     companion object {
         const val TAG_SYNC_PIN = "sync-pin"
+        fun accountTag(accountId: AccountId): String = "account:${accountId.value}"
         const val TAG_INTERVAL_PREFIX = "sync-interval-"
         const val TAG_NETWORK_PREFIX = "sync-network-"
         const val TAG_CHARGING_PREFIX = "sync-charging-"

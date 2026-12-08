@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.mgarmash.filex.model.Account
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.ServerInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -36,6 +37,12 @@ class SettingsStore internal constructor(
     }
     val serverInfo: Flow<ServerInfoSnapshot?> = dataStore.data.map { preferences ->
         preferences[SERVER_INFO]?.let(::decodeServerInfoSnapshot)
+    }
+    val activeAccountId: Flow<AccountId?> = dataStore.data.map { preferences ->
+        preferences[ACTIVE_ACCOUNT_ID]?.let { raw -> runCatching { AccountId(raw) }.getOrNull() }
+    }
+    val lastShareAccountId: Flow<AccountId?> = dataStore.data.map { preferences ->
+        preferences[LAST_SHARE_ACCOUNT_ID]?.let { raw -> runCatching { AccountId(raw) }.getOrNull() }
     }
     val accountMigrationCompleted: Flow<Boolean> = dataStore.data.map { it[ACCOUNT_MIGRATION_COMPLETED] ?: false }
     val accountMigrationCleanupDone: Flow<Boolean> = dataStore.data.map { it[ACCOUNT_MIGRATION_CLEANUP_DONE] ?: false }
@@ -64,6 +71,9 @@ class SettingsStore internal constructor(
                 verifier = verifier,
                 serverUrl = pendingServerUrl,
                 createdAt = createdAt,
+                accountId = preferences[PENDING_AUTH_ACCOUNT_ID]?.let { raw ->
+                    runCatching { AccountId(raw) }.getOrNull()
+                },
             )
         } else {
             null
@@ -113,6 +123,10 @@ class SettingsStore internal constructor(
 
     suspend fun clearServerInfo() = setServerInfo(null)
 
+    suspend fun setActiveAccount(accountId: AccountId?) = putOrRemove(ACTIVE_ACCOUNT_ID, accountId?.value)
+
+    suspend fun setLastShareAccount(accountId: AccountId?) = putOrRemove(LAST_SHARE_ACCOUNT_ID, accountId?.value)
+
     suspend fun markAccountMigrationCompleted() = putOrRemove(ACCOUNT_MIGRATION_COMPLETED, true)
 
     suspend fun markAccountMigrationCleanupDone() = putOrRemove(ACCOUNT_MIGRATION_CLEANUP_DONE, true)
@@ -154,11 +168,17 @@ class SettingsStore internal constructor(
                 preferences.remove(PENDING_AUTH_VERIFIER)
                 preferences.remove(PENDING_AUTH_SERVER_URL)
                 preferences.remove(PENDING_AUTH_CREATED_AT)
+                preferences.remove(PENDING_AUTH_ACCOUNT_ID)
             } else {
                 preferences[PENDING_AUTH_STATE] = value.state
                 preferences[PENDING_AUTH_VERIFIER] = value.verifier
                 preferences[PENDING_AUTH_SERVER_URL] = value.serverUrl
                 preferences[PENDING_AUTH_CREATED_AT] = value.createdAt
+                if (value.accountId == null) {
+                    preferences.remove(PENDING_AUTH_ACCOUNT_ID)
+                } else {
+                    preferences[PENDING_AUTH_ACCOUNT_ID] = value.accountId.value
+                }
             }
         }
     }
@@ -228,6 +248,8 @@ class SettingsStore internal constructor(
     }
 
     private companion object {
+        val ACTIVE_ACCOUNT_ID = stringPreferencesKey("active_account_id")
+        val LAST_SHARE_ACCOUNT_ID = stringPreferencesKey("last_share_account_id")
         val SERVER_URL = stringPreferencesKey("server_url")
         val ACCOUNT = stringPreferencesKey("account")
         val SERVER_INFO = stringPreferencesKey("server_info")
@@ -244,6 +266,7 @@ class SettingsStore internal constructor(
         val PENDING_AUTH_VERIFIER = stringPreferencesKey("pending_auth_verifier")
         val PENDING_AUTH_SERVER_URL = stringPreferencesKey("pending_auth_server_url")
         val PENDING_AUTH_CREATED_AT = longPreferencesKey("pending_auth_created_at")
+        val PENDING_AUTH_ACCOUNT_ID = stringPreferencesKey("pending_auth_account_id")
         val UNIFIED_PUSH_ENABLED = booleanPreferencesKey("unified_push_enabled")
         val UNIFIED_PUSH_DISTRIBUTOR = stringPreferencesKey("unified_push_distributor")
         val UNIFIED_PUSH_ENDPOINT_HASH = stringPreferencesKey("unified_push_endpoint_hash")

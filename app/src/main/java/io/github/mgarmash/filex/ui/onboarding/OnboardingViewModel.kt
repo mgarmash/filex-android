@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.mgarmash.filex.api.auth.PkceAttempt
 import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.AuthResult
 import io.github.mgarmash.filex.data.repo.ServerCheckFailure
@@ -115,7 +116,12 @@ class OnboardingViewModel(
         if (uiState.signingIn) return
         uiState = uiState.copy(signingIn = true, authError = null)
         viewModelScope.launch {
-            val loginUrl = repository.startBrowserSignIn(serverUrl)
+            val pending = if (reauth) {
+                repository.activeAccountId.value?.let { repository.beginReauthenticate(it) } ?: return@launch
+            } else {
+                repository.beginAddAccount(serverUrl)
+            }
+            val loginUrl = PkceAttempt(pending.state, pending.verifier).loginUrl(pending.serverUrl)
             uiState = uiState.copy(
                 step = OnboardingStep.WAITING_FOR_BROWSER,
                 signingIn = false,
@@ -155,7 +161,7 @@ class OnboardingViewModel(
         if (token.isBlank() || uiState.signingIn) return
         uiState = uiState.copy(signingIn = true, authError = null)
         viewModelScope.launch {
-            finishAuthAttempt(repository.signInWithToken(serverUrl, token), stayInWaitingStep = false)
+            finishAuthAttempt(repository.signInWithToken(serverUrl, token, reauthenticateAccountId = if (reauth) repository.activeAccountId.value else null), stayInWaitingStep = false)
         }
     }
 

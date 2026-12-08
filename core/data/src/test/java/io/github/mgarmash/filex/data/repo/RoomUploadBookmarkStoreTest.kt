@@ -3,6 +3,7 @@ package io.github.mgarmash.filex.data.repo
 import io.github.mgarmash.filex.api.upload.UploadBookmark
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.newTestDatabase
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,7 +23,7 @@ class RoomUploadBookmarkStoreTest {
     fun setUp() {
         db = newTestDatabase(RuntimeEnvironment.getApplication())
         var now = 1_000L
-        store = RoomUploadBookmarkStore(db.uploadBookmarkDao()) { now }
+        store = RoomUploadBookmarkStore(db.uploadBookmarkDao(), LEGACY_ACCOUNT_ID) { now }
     }
 
     @After

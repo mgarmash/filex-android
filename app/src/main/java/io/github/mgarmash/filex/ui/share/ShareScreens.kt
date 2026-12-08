@@ -98,7 +98,7 @@ fun SharesRoute(
     modifier: Modifier = Modifier,
 ) {
     val viewModel: ShareViewModel = viewModel(
-        factory = ShareViewModel.Factory(container.shareRepository),
+        factory = container.accountRepository.activeAccountId.value?.let { ShareViewModel.Factory(it, container.shareRepository) } ?: return,
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current

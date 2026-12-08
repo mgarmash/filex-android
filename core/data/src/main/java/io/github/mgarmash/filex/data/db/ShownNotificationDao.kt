@@ -5,7 +5,6 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 
 @Dao
 interface ShownNotificationDao {
@@ -21,8 +20,4 @@ interface ShownNotificationDao {
     @Query("SELECT COUNT(*) FROM shown_notifications WHERE account_id = :accountId")
     suspend fun count(accountId: AccountId): Long
 
-    // TODO(T-22): remove legacy single-account DAO shims when all callers pass AccountId.
-    suspend fun exists(id: Long): Boolean = exists(LEGACY_ACCOUNT_ID, id)
-    suspend fun pruneOlderThan(before: Long): Int = pruneOlderThan(LEGACY_ACCOUNT_ID, before)
-    suspend fun count(): Long = count(LEGACY_ACCOUNT_ID)
 }

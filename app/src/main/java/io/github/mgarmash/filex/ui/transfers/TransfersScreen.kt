@@ -37,6 +37,7 @@ import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.repo.TransferRepository
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.work.OpenFileBus
 import io.github.mgarmash.filex.work.OpenFileRequest
 import java.io.File
@@ -45,6 +46,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TransfersScreen(
     repository: TransferRepository,
+    activeAccountId: AccountId?,
     openFileBus: OpenFileBus,
     modifier: Modifier = Modifier,
 ) {
@@ -62,7 +64,7 @@ fun TransfersScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.transfers), style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = { scope.launch { repository.clearFinished() } }) {
+            TextButton(onClick = { scope.launch { activeAccountId?.let { repository.clearFinished(it) } } }) {
                 Text(stringResource(R.string.clear_finished))
             }
         }
@@ -76,8 +78,8 @@ fun TransfersScreen(
                     TransferRowCard(
                         row = row,
                         speedBytesPerSecond = speedTracker.speeds[row.id],
-                        onCancel = { scope.launch { repository.cancel(row.id) } },
-                        onRetry = { scope.launch { repository.retry(row.id) } },
+                        onCancel = { scope.launch { repository.cancel(row.accountId, row.id) } },
+                        onRetry = { scope.launch { repository.retry(row.accountId, row.id) } },
                         onOpen = { openFileBus.emit(OpenFileRequest(File(row.localUri), row.mime)) },
                     )
                 }

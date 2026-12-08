@@ -12,7 +12,6 @@ import io.github.mgarmash.filex.api.TotpRequiredException
 import io.github.mgarmash.filex.api.UnauthorizedException
 import io.github.mgarmash.filex.data.db.PushRegistrationDao
 import io.github.mgarmash.filex.data.db.PushRegistrationRow
-import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.settings.UnifiedPushRegistration
 import io.github.mgarmash.filex.model.Account
 import io.github.mgarmash.filex.model.AccountId
@@ -62,22 +61,6 @@ interface UnifiedPushStorage {
     suspend fun saveRegistration(distributor: String?, endpointHash: String, deviceId: Long, registeredAt: Long)
     suspend fun setReauthRequired(value: Boolean)
     suspend fun clearRegistration()
-}
-
-class SettingsUnifiedPushStorage(private val settingsStore: SettingsStore) : UnifiedPushStorage {
-    override val registration: Flow<UnifiedPushRegistration> = settingsStore.unifiedPushRegistration
-
-    override suspend fun saveRegistration(distributor: String?, endpointHash: String, deviceId: Long, registeredAt: Long) {
-        settingsStore.saveUnifiedPushRegistration(distributor, endpointHash, deviceId, registeredAt)
-    }
-
-    override suspend fun setReauthRequired(value: Boolean) {
-        settingsStore.setUnifiedPushReauthRequired(value)
-    }
-
-    override suspend fun clearRegistration() {
-        settingsStore.clearUnifiedPushRegistration()
-    }
 }
 
 // TODO(T-23): replace this legacy-account storage shim with instance-routed per-account push state.

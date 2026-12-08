@@ -12,7 +12,7 @@ import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.mgarmash.filex.api.FilexClient
-import io.github.mgarmash.filex.data.Wipe
+import io.github.mgarmash.filex.data.AccountWipe
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.logging.AppLog
 import io.github.mgarmash.filex.data.migration.AccountMigrationManager
@@ -37,8 +37,9 @@ import io.github.mgarmash.filex.push.RoomUnifiedPushStorage
 import io.github.mgarmash.filex.push.UnifiedPushController
 import io.github.mgarmash.filex.work.NotificationPollWorker
 import io.github.mgarmash.filex.work.OpenFileBus
-import io.github.mgarmash.filex.work.ServerConnectionFactory
+import io.github.mgarmash.filex.work.AccountConnectionProvider
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.work.SyncPinExecutor
 import io.github.mgarmash.filex.work.SyncScheduler
@@ -51,21 +52,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import okhttp3.Interceptor
 import okhttp3.OkHttpClient
-import okhttp3.Response
 import okio.Path.Companion.toOkioPath
 
 class AppContainer(private val context: Context) {
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val unauthorizedInterceptor = UnauthorizedInterceptor()
-
-    val okHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .addInterceptor(unauthorizedInterceptor)
-        .build()
+    val okHttpClient: OkHttpClient = OkHttpClient.Builder().build()
 
     val settingsStore = SettingsStore(context)
     val tokenStore = TokenStore(context)
@@ -92,10 +88,6 @@ class AppContainer(private val context: Context) {
 
     val transferNotifier: TransferNotifier by lazy { TransferNotifier(context) }
     val openFileBus: OpenFileBus by lazy { OpenFileBus() }
-    val bookmarkStore: RoomUploadBookmarkStore by lazy {
-        // TODO(T-22): construct bookmark stores for explicit accounts.
-        RoomUploadBookmarkStore(database.uploadBookmarkDao(), LEGACY_ACCOUNT_ID)
-    }
     val workManagerScheduler: WorkManagerTransferScheduler by lazy { WorkManagerTransferScheduler(context) }
 
     private val startedActivities = AtomicInteger(0)
@@ -114,11 +106,12 @@ class AppContainer(private val context: Context) {
         override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
-    private val storedTokenProvider: () -> String? = {
-        runBlocking {
-            // TODO(T-21): resolve tokens for explicit account connections.
-            tokenStore.read(LEGACY_ACCOUNT_ID)
-        }
+    private fun tokenProvider(accountId: AccountId): () -> String? = {
+        runBlocking { tokenStore.read(accountId) }
+    }
+
+    private fun reportUnauthorized(accountId: AccountId) {
+        applicationScope.launch { accountRepository.markUnauthorized(accountId) }
     }
 
     private val thumbnailOkHttpClient: OkHttpClient = okHttpClient.newBuilder()
@@ -126,12 +119,17 @@ class AppContainer(private val context: Context) {
             val original = chain.request()
             val builder = original.newBuilder()
                 .header("User-Agent", "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})")
-            if (original.header("Authorization") == null) {
-                storedTokenProvider()?.takeUnless { it.isEmpty() }?.let { token ->
-                    builder.header("Authorization", "Bearer $token")
+            var request = builder.build()
+            if (request.header("Authorization") == null) {
+                request.url.fragment?.substringAfter("account=", "")?.takeUnless { it.isEmpty() }?.let { encoded ->
+                    val accountId = AccountId(encoded)
+                    tokenProvider(accountId)()?.takeUnless { it.isEmpty() }?.let { token ->
+                        request = request.newBuilder().header("Authorization", "Bearer $token").build()
+                    }
                 }
             }
-            chain.proceed(builder.build())
+            request = request.newBuilder().url(request.url.newBuilder().fragment(null).build()).build()
+            chain.proceed(request)
         }
         .build()
 
@@ -153,7 +151,7 @@ class AppContainer(private val context: Context) {
         newFilexClient(baseUrl, tokenProvider)
     }
 
-    fun filexClient(baseUrl: String): FilexClient = newFilexClient(baseUrl, storedTokenProvider)
+    fun filexClient(accountId: AccountId, baseUrl: String): FilexClient = newFilexClient(baseUrl, tokenProvider(accountId))
 
     private fun httpDebugLoggingEnabled(): Boolean =
         BuildConfig.DEBUG && runBlocking { settingsStore.diagnosticsHttpLogging.first() }
@@ -174,8 +172,8 @@ class AppContainer(private val context: Context) {
             notifStateDaoProvider = { database.notifStateDao() },
             shownNotificationDaoProvider = { database.shownNotificationDao() },
             settingsStore = settingsStore,
-            apiProvider = {
-                accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
+            apiProvider = { accountId ->
+                connectionProvider.connection(accountId)?.api
             },
         )
     }
@@ -185,10 +183,13 @@ class AppContainer(private val context: Context) {
     val unifiedPushController: UnifiedPushController = UnifiedPushController(
         context = context,
         gateway = AndroidUnifiedPushGateway(),
-        // TODO(T-21): scope push controllers to explicit account instances.
-            storage = RoomUnifiedPushStorage({ database.pushRegistrationDao() }, LEGACY_ACCOUNT_ID),
+        // TODO(T-23): scope push controllers to explicit account instances.
+        storage = RoomUnifiedPushStorage({ database.pushRegistrationDao() }, LEGACY_ACCOUNT_ID),
         apiProvider = {
-            accountRepository.serverUrl.value?.let { baseUrl -> FilexPushSessionApi(filexClient(baseUrl)) }
+            // TODO(T-23): route push registrations by account instance; v0.2 uses the active account at this adapter edge.
+            accountRepository.activeAccountId.value?.let { accountId ->
+                accountRepository.serverUrl.value?.let { baseUrl -> FilexPushSessionApi(filexClient(accountId, baseUrl)) }
+            }
         },
         accountProvider = {
             when (val state = accountRepository.authState.value) {
@@ -214,11 +215,10 @@ class AppContainer(private val context: Context) {
         settingsStore = settingsStore,
         tokenStore = tokenStore,
         apiFactory = filexClientFactory,
-            tokenProvider = storedTokenProvider,
-            legacyAccountDaoProvider = { database.accountDao() },
-        onSignedIn = { api ->
+            accountDaoProvider = { database.accountDao() },
+        onSignedIn = { accountId, api ->
             try {
-                notificationRepository.setSignInBaseline(api)
+                notificationRepository.setSignInBaseline(accountId, api)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: IOException) {
@@ -230,12 +230,12 @@ class AppContainer(private val context: Context) {
         beforeSignOut = {
             unifiedPushController.unregisterForSignOut()
         },
-        cancelWork = {
+        cancelWork = { accountId ->
             withContext(Dispatchers.IO) {
-                workManager.cancelAllWork().result.get()
+                workManager.cancelAllWorkByTag("account:${accountId.value}").result.get()
             }
         },
-        wipeLocalData = { Wipe.wipeAll(context) },
+        wipeLocalData = { accountId -> AccountWipe(database, tokenStore, context.filesDir, context.cacheDir).wipeAccount(accountId) },
             scope = applicationScope,
         )
     }
@@ -244,26 +244,28 @@ class AppContainer(private val context: Context) {
 
     val browseRepository = BrowseRepository(
         remoteEntryDaoProvider = { database.remoteEntryDao() },
-        apiProvider = {
-            accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
+        apiProvider = { accountId ->
+            connectionProvider.connection(accountId)?.api
         },
     )
 
     val shareRepository = ShareRepository(
         shareDaoProvider = { database.shareDao() },
-        apiProvider = {
-            accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
+        apiProvider = { accountId ->
+            connectionProvider.connection(accountId)?.api
         },
     )
 
-    val connectionFactory: ServerConnectionFactory by lazy {
-        ServerConnectionFactory(
+    val connectionProvider: AccountConnectionProvider by lazy {
+        AccountConnectionProvider(
+            accountDaoProvider = { database.accountDao() },
+            tokenStore = tokenStore,
             settingsStore = settingsStore,
-            tokenProvider = storedTokenProvider,
             okHttp = okHttpClient,
             userAgent = "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
             debugBuild = BuildConfig.DEBUG,
-            logger = { message -> appLog.d("FilexClient", message) },
+            onUnauthorized = ::reportUnauthorized,
+            logger = { message: String -> appLog.d("FilexClient", message) },
         )
     }
 
@@ -289,12 +291,12 @@ class AppContainer(private val context: Context) {
     fun newTransferExecutor(): TransferExecutor = TransferExecutor(
         context = context,
         database = database,
-        connectionFactory = connectionFactory,
-        bookmarks = bookmarkStore,
+        connectionFactory = connectionProvider,
+        bookmarks = { accountId -> RoomUploadBookmarkStore(database.uploadBookmarkDao(), accountId) },
         notifier = transferNotifier,
         localNotifier = notifier,
         openFileBus = openFileBus,
-        onUnauthorized = accountRepository::onUnauthorizedResponse,
+        onUnauthorized = ::reportUnauthorized,
         enqueueCacheSweep = workManagerScheduler::enqueueCacheSweep,
         isForeground = isForeground,
     )
@@ -304,20 +306,20 @@ class AppContainer(private val context: Context) {
         context = context,
         database = database,
         notifier = notifier,
-        runnerFactory = { listener ->
-            connectionFactory.current()?.let { connection ->
+        runnerFactory = { accountId, listener ->
+            connectionProvider.connection(accountId)?.let { connection ->
                 SyncRunner(
                     filesDir = context.filesDir,
                     database = database,
                     api = connection.api,
                     uploader = connection.uploader,
-                    bookmarks = bookmarkStore,
+                    bookmarks = RoomUploadBookmarkStore(database.uploadBookmarkDao(), accountId),
                     settings = settingsStore,
                     listener = listener,
                 )
             }
         },
-        onUnauthorized = accountRepository::onUnauthorizedResponse,
+        onUnauthorized = ::reportUnauthorized,
         syncUpdateNotificationsEnabled = { settingsStore.syncUpdateNotifications.first() },
     )
 
@@ -343,24 +345,8 @@ class AppContainer(private val context: Context) {
         }
     }
 
-    init {
-        unauthorizedInterceptor.listener = { accountRepository.onUnauthorizedResponse() }
-    }
-
     private companion object {
         const val THUMBNAIL_DISK_CACHE_BYTES = 200L * 1024L * 1024L
     }
 }
 
-private class UnauthorizedInterceptor : Interceptor {
-    @Volatile
-    var listener: (() -> Unit)? = null
-
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val response = chain.proceed(chain.request())
-        if (response.code == 401) {
-            listener?.invoke()
-        }
-        return response
-    }
-}

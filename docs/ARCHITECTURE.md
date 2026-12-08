@@ -6,9 +6,12 @@ Decisions and their reasons are in `docs/adr/`.
 
 > **Planned v0.2 notice:** the final section of this file,
 > "Remaining planned multi-account contract deltas (ADR-0008)", contains target
-> contracts still waiting for T-21…T-27. T-20 account identity, schema v3,
-> credential scoping, migration and disk/cache ownership are implemented and are
-> described by the earlier current-tree sections.
+> contracts still waiting for T-22…T-27. T-20 account identity, schema v3,
+> credential scoping, migration and disk/cache ownership are implemented, and
+> T-21 implemented the account directory, account-keyed connection ownership,
+> explicit account parameters in repositories and account-attributed 401
+> handling. Those implemented contracts are described by the earlier
+> current-tree sections.
 
 ## Modules and packages
 
@@ -271,9 +274,12 @@ to `cacheDir/diag/`); `AppLog` (redacting logger backed by `log_events`);
 `ApiRemoteFs` (implements `RemoteFs` over `FilexClient` + `Uploader`), and
 `SyncRunner`.
 
-`TransferRepository` is the durable user-transfer facade: `enqueueDownload(entry, purpose, destinationUri?)`,
-`enqueueUpload(dir, uri, displayName, decision, replacedSignature?)`, `cancel(id)`,
-`retry(id)`, `observeQueue()` and `clearFinished()`. Rows are enqueued before
+`TransferRepository` is the durable user-transfer facade. Mutations take an
+explicit `AccountId`: `enqueueDownload(accountId, entry, purpose, destinationUri?)`,
+`enqueueUpload(accountId, dir, uri, displayName, decision, replacedSignature?)`,
+`cancel(accountId, id)`, `retry(accountId, id)` and `clearFinished(accountId)`.
+`observeQueue()` is an intentional device-wide read-only aggregate for the
+transfers screen. Rows are enqueued before
 WorkManager starts; upload collision choices are collected by the caller and
 stored as `expect` (`none` for keep-both, the listed `remote_sig` for replace).
 
@@ -402,38 +408,42 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 
 ## Remaining planned multi-account contract deltas (ADR-0008)
 
-Everything in this section is **planned, not yet implemented**. It is the
-binding target for the remaining T-21…T-27 work. T-20 implemented the account
-identity model, schema v3, migration, scoped credentials and scoped disk/cache
-layout described above; this section keeps only the contracts that remain
-planned. ADR-0008 is the rationale and migration authority.
+This section is the binding target for the remaining T-22…T-27 work. T-20
+implemented the account identity model, schema v3, migration, scoped
+credentials and scoped disk/cache layout described above. T-21 implemented the
+account directory, explicit account-keyed repository/DAO operations,
+account-owned `ServerConnection` cache, and per-account unauthorized
+attribution. The T-21 contracts repeated here are implemented context for
+those later tasks; worker identity, UnifiedPush routing, DocumentsProvider ids
+and account UI remain planned. ADR-0008 is the rationale and migration authority.
 
 ### Connection ownership
 
-The single-current `ServerConnectionProvider.current()` contract is replaced
-by:
+The single-current connection contract is replaced by the implemented
+account-explicit provider:
 
 ```kotlin
-interface AccountConnectionProvider {
+interface ServerConnectionProvider {
     suspend fun connection(accountId: AccountId): ServerConnection?
-    suspend fun evict(accountId: AccountId)
 }
 ```
 
-Implementations cache by `(accountId, normalizedServerUrl, diagnosticsLogging)`.
-A connection captures the token provider for exactly one account at client
-construction. `FilexClient.Config` gains a per-client unauthorized hook (or an
-equivalent explicitly account-tagged interceptor) so a 401 can mutate only the
-owning account's auth state.
+`AccountConnectionProvider` implements it and caches by
+`(accountId, normalizedServerUrl, diagnosticsLogging)`. A connection captures
+the token provider for exactly one account at client construction.
+`FilexClient.Config` carries a per-client unauthorized hook so a 401 can
+mutate only the owning account's auth state. An explicit `evict(accountId)`
+operation remains a later lifecycle addition if account removal requires it.
 
 ### SettingsStore and AccountRepository deltas
 
-Account-scoped `TokenStore` is implemented as described above. Legacy unscoped
-compatibility methods are temporary T-21 shims only.
+Account-scoped `TokenStore` is implemented as described above. No unscoped
+credential accessor remains; only internal legacy-ciphertext migration helpers
+exist until startup migration cleanup completes.
 
 `SettingsStore` remains app-global for sync interval/network/charging,
 transfer parallelism, browse sort, cache limit, notification category toggles,
-theme, diagnostics logging and onboarding state. It gains:
+theme, diagnostics logging and onboarding state. It also exposes:
 
 ```kotlin
 val activeAccountId: Flow<AccountId?>
@@ -442,13 +452,13 @@ suspend fun setActiveAccount(accountId: AccountId?)
 suspend fun setLastShareAccount(accountId: AccountId?)
 ```
 
-`PendingAuth` gains `accountId: AccountId?`; null means add-account, non-null
-means re-authenticate that account. Server URL, wire profile, capabilities and
+`PendingAuth.accountId` is null for add-account and non-null when
+re-authenticating that account. Server URL, wire profile, capabilities and
 push registration are per-account Room state, not settings. Legacy settings
 keys exist only as migration inputs until `AccountMigrationManager` completes.
 
-`AccountRepository` becomes the account directory/auth facade. Minimum target
-operations:
+`AccountRepository` is the account directory/auth facade. Its implemented
+minimum operations are:
 
 ```kotlin
 fun observeAccounts(): Flow<List<ServerAccount>>
@@ -468,7 +478,7 @@ the account parameter or collapse state back to one global account.
 ### Repository and sync-store target signatures
 
 Repository methods that perform server calls or mutate account-owned state
-include the account explicitly. Planned minimum deltas:
+include the account explicitly. The implemented minimum signatures are:
 
 ```kotlin
 class BrowseRepository {

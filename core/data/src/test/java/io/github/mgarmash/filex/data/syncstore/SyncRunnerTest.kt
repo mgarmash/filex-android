@@ -15,6 +15,7 @@ import io.github.mgarmash.filex.data.db.testPin
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.sync.RunStatus
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.File
 import java.time.Clock
 import java.time.Instant
@@ -66,11 +67,11 @@ class SyncRunnerTest {
         val filesDir = temp.newFolder("files")
         val runner = newRunner(filesDir, this)
 
-        val result = runner.run(pinId, RunMode.MANUAL)
+        val result = runner.run(LEGACY_ACCOUNT_ID, pinId, RunMode.MANUAL)
 
-        assertEquals("issues=${result.issues} pin=${db.pinDao().get(pinId)}", RunStatus.SUCCESS, result.status)
+        assertEquals("issues=${result.issues} pin=${db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)}", RunStatus.SUCCESS, result.status)
         assertEquals("alpha", File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/pin/a.txt").readText())
-        val pin = db.pinDao().get(pinId)!!
+        val pin = db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)!!
         assertEquals(PinStatus.IDLE, pin.status)
         assertNull(pin.statusDetail)
         assertEquals(1_700_000_000_000L, pin.lastSuccessAt)
@@ -88,18 +89,18 @@ class SyncRunnerTest {
         mirror.mkdirs()
         File(mirror, "kept.txt").writeText("kept")
         val pinId = db.pinDao().insert(testPin("Files://missing"))
-        db.pinDao().setHasBaseline(pinId, true)
-        db.baselineDao().replaceAll(
+        db.pinDao().setHasBaseline(LEGACY_ACCOUNT_ID, pinId, true)
+        db.baselineDao().replaceAll(LEGACY_ACCOUNT_ID, 
             pinId,
-            listOf(io.github.mgarmash.filex.data.db.BaselineRow(pinId = pinId, rel = "kept.txt", localSig = "4:1", remoteSig = "4:1", isDir = false)),
+            listOf(io.github.mgarmash.filex.data.db.BaselineRow(accountId = LEGACY_ACCOUNT_ID, pinId = pinId, rel = "kept.txt", localSig = "4:1", remoteSig = "4:1", isDir = false)),
         )
         val runner = newRunner(filesDir, this)
 
-        val result = runner.run(pinId, RunMode.MANUAL)
+        val result = runner.run(LEGACY_ACCOUNT_ID, pinId, RunMode.MANUAL)
 
         assertEquals(RunStatus.REMOTE_MISSING, result.status)
-        assertEquals(PinStatus.REMOTE_MISSING, db.pinDao().get(pinId)!!.status)
-        assertNotNull(db.pinDao().get(pinId)!!.statusDetail)
+        assertEquals(PinStatus.REMOTE_MISSING, db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)!!.status)
+        assertNotNull(db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)!!.statusDetail)
         assertEquals("kept", File(mirror, "kept.txt").readText())
     }
 
@@ -109,9 +110,9 @@ class SyncRunnerTest {
         val pinId = db.pinDao().insert(testPin("Files://pin/single.txt", kind = PinKind.FILE))
         val filesDir = temp.newFolder("files")
 
-        val result = newRunner(filesDir, this).run(pinId, RunMode.MANUAL)
+        val result = newRunner(filesDir, this).run(LEGACY_ACCOUNT_ID, pinId, RunMode.MANUAL)
 
-        assertEquals("issues=${result.issues} pin=${db.pinDao().get(pinId)}", RunStatus.SUCCESS, result.status)
+        assertEquals("issues=${result.issues} pin=${db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)}", RunStatus.SUCCESS, result.status)
         assertEquals("single", File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/pin/single.txt").readText())
     }
 

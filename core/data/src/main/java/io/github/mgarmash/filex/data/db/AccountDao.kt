@@ -14,6 +14,9 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE id = :accountId")
     suspend fun get(accountId: AccountId): AccountRow?
 
+    @Query("SELECT * FROM accounts WHERE server_url = :serverUrl AND user_id = :userId")
+    suspend fun getByServerAndUser(serverUrl: String, userId: Long): AccountRow?
+
     @Query("SELECT * FROM accounts ORDER BY last_used_at DESC, created_at ASC")
     fun observeAll(): Flow<List<AccountRow>>
 

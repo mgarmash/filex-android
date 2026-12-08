@@ -3,7 +3,9 @@ package io.github.mgarmash.filex.data.repo
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import io.github.mgarmash.filex.data.db.AccountRow
 import io.github.mgarmash.filex.data.db.FilexDatabase
+import io.github.mgarmash.filex.data.db.encodeServerInfoJson
 import io.github.mgarmash.filex.data.db.LogEventRow
 import io.github.mgarmash.filex.data.db.LogLevel
 import io.github.mgarmash.filex.data.db.PinRow
@@ -54,14 +56,24 @@ class DiagnosticsRepositoryTest {
     fun reportHasExpectedSectionsAndNoSecrets() = runTest {
         val store = newStore(backgroundScope)
         val secretToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        store.setServerUrl("https://files.example.com")
-        store.setAccount(Account(1L, "max@example.com", "max", "en"))
-        store.setServerInfo(
-            ServerInfo("v0.62.1", "0.62.1", 8L, 9L, null, true),
-            fetchedAt = 123L,
+        db.accountDao().upsert(
+            AccountRow(
+                id = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
+                serverUrl = "https://files.example.com",
+                userId = 1L,
+                email = "max@example.com",
+                username = "max",
+                locale = "en",
+                displayName = null,
+                serverInfoJson = encodeServerInfoJson(ServerInfo("v0.62.1", "0.62.1", 8L, 9L, null, true)),
+                serverInfoFetchedAt = 123L,
+                createdAt = 1L,
+                lastUsedAt = 1L,
+            ),
         )
         db.pinDao().insert(
             PinRow(
+                accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
                 remotePath = "personal://docs",
                 kind = PinKind.DIR,
                 createdAt = 1L,
@@ -74,6 +86,7 @@ class DiagnosticsRepositoryTest {
         )
         db.transferDao().insert(
             TransferRow(
+                accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
                 direction = TransferDirection.DOWN,
                 remotePath = "personal://secret-file",
                 localUri = "content://secret-local-uri",

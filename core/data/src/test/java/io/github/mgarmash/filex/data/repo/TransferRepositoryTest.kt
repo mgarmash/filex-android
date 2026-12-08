@@ -8,10 +8,12 @@ import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
 import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.db.newTestDatabase
+import io.github.mgarmash.filex.data.db.testAccountRow
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,9 +50,9 @@ class TransferRepositoryTest {
     fun enqueueDownloadCreatesViewCacheRowAndSchedulesWork() = runTest {
         val entry = entry(size = 42, modified = 77)
 
-        val id = repository.enqueueDownload(entry, TransferPurpose.OPEN)
+        val id = repository.enqueueDownload(LEGACY_ACCOUNT_ID, entry, TransferPurpose.OPEN)
 
-        val row = db.transferDao().get(id)!!
+        val row = db.transferDao().get(LEGACY_ACCOUNT_ID, id)!!
         assertEquals(TransferDirection.DOWN, row.direction)
         assertEquals(TransferPurpose.OPEN, row.purpose)
         assertEquals(42L, row.size)
@@ -63,12 +65,30 @@ class TransferRepositoryTest {
 
     @Test
     fun enqueueShareDownloadUsesManagedViewCache() = runTest {
-        val id = repository.enqueueDownload(entry(size = 42, modified = 77), TransferPurpose.SHARE)
+        val id = repository.enqueueDownload(LEGACY_ACCOUNT_ID, entry(size = 42, modified = 77), TransferPurpose.SHARE)
 
-        val row = db.transferDao().get(id)!!
+        val row = db.transferDao().get(LEGACY_ACCOUNT_ID, id)!!
         assertEquals(TransferPurpose.SHARE, row.purpose)
         assertTrue(row.localUri.contains("/open/"))
         assertEquals(listOf(id), scheduler.enqueued.map { it.first })
+    }
+
+    @Test
+    fun identicalDownloadsUseSeparateAccountRowsCachePathsAndWork() = runTest {
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        db.accountDao().upsert(testAccountRow(otherAccount))
+
+        val firstId = repository.enqueueDownload(LEGACY_ACCOUNT_ID, entry(size = 42, modified = 77), TransferPurpose.OPEN)
+        val secondId = repository.enqueueDownload(otherAccount, entry(size = 42, modified = 77), TransferPurpose.OPEN)
+        val first = db.transferDao().get(LEGACY_ACCOUNT_ID, firstId)!!
+        val second = db.transferDao().get(otherAccount, secondId)!!
+
+        assertEquals(LEGACY_ACCOUNT_ID, first.accountId)
+        assertEquals(otherAccount, second.accountId)
+        assertTrue(first.localUri.contains("/open/${LEGACY_ACCOUNT_ID.value}/"))
+        assertTrue(second.localUri.contains("/open/${otherAccount.value}/"))
+        assertTrue(first.localUri != second.localUri)
+        assertEquals(listOf(LEGACY_ACCOUNT_ID, otherAccount), scheduler.enqueuedAccounts)
     }
 
     @Test
@@ -92,18 +112,18 @@ class TransferRepositoryTest {
     fun cancelKeepsUploadBookmarkAndRetryRequeues() = runTest {
         val dao = db.transferDao()
         val id = dao.insert(row(1, TransferState.RUNNING))
-        val bookmarks = RoomUploadBookmarkStore(db.uploadBookmarkDao())
+        val bookmarks = RoomUploadBookmarkStore(db.uploadBookmarkDao(), LEGACY_ACCOUNT_ID)
         bookmarks.save(io.github.mgarmash.filex.api.upload.UploadBookmark("k", "u", "r", "l", 1, 2, 3, 0, "h"))
 
-        repository.cancel(id)
+        repository.cancel(LEGACY_ACCOUNT_ID, id)
 
-        assertEquals(TransferState.CANCELLED, dao.get(id)?.state)
+        assertEquals(TransferState.CANCELLED, dao.get(LEGACY_ACCOUNT_ID, id)?.state)
         assertNotNull(bookmarks.find("k"))
         assertEquals(listOf(id), scheduler.cancelled)
 
-        repository.retry(id)
-        assertEquals(TransferState.QUEUED, dao.get(id)?.state)
-        assertNull(dao.get(id)?.error)
+        repository.retry(LEGACY_ACCOUNT_ID, id)
+        assertEquals(TransferState.QUEUED, dao.get(LEGACY_ACCOUNT_ID, id)?.state)
+        assertNull(dao.get(LEGACY_ACCOUNT_ID, id)?.error)
         assertEquals(listOf(id), scheduler.enqueued.map { it.first })
     }
 
@@ -114,11 +134,11 @@ class TransferRepositoryTest {
         val done = dao.insert(row(2, TransferState.DONE))
         val failed = dao.insert(row(3, TransferState.FAILED))
 
-        repository.clearFinished()
+        repository.clearFinished(LEGACY_ACCOUNT_ID)
 
-        assertNotNull(dao.get(active))
-        assertNull(dao.get(done))
-        assertNull(dao.get(failed))
+        assertNotNull(dao.get(LEGACY_ACCOUNT_ID, active))
+        assertNull(dao.get(LEGACY_ACCOUNT_ID, done))
+        assertNull(dao.get(LEGACY_ACCOUNT_ID, failed))
     }
 
     @Test
@@ -142,6 +162,7 @@ class TransferRepositoryTest {
     )
 
     private fun row(id: Long, state: TransferState, updatedAt: Long = id): TransferRow = TransferRow(
+        accountId = LEGACY_ACCOUNT_ID,
         id = 0,
         direction = TransferDirection.DOWN,
         remotePath = "Files://docs/$id.bin",
@@ -159,13 +180,15 @@ class TransferRepositoryTest {
 
     private class RecordingScheduler : TransferScheduler {
         val enqueued = mutableListOf<Pair<Long, Boolean>>()
+        val enqueuedAccounts = mutableListOf<io.github.mgarmash.filex.model.AccountId>()
         val cancelled = mutableListOf<Long>()
         var cacheSweeps = 0
-        override fun enqueueTransfer(id: Long, wifiOnly: Boolean): String {
+        override fun enqueueTransfer(accountId: io.github.mgarmash.filex.model.AccountId, id: Long, wifiOnly: Boolean): String {
             enqueued += id to wifiOnly
+            enqueuedAccounts += accountId
             return "work-$id"
         }
-        override fun cancelTransfer(id: Long) {
+        override fun cancelTransfer(accountId: io.github.mgarmash.filex.model.AccountId, id: Long) {
             cancelled += id
         }
         override fun enqueueCacheSweep() {

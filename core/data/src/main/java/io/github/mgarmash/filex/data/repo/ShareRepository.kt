@@ -9,7 +9,7 @@ import io.github.mgarmash.filex.api.UnauthorizedException
 import io.github.mgarmash.filex.data.db.ShareCacheRow
 import io.github.mgarmash.filex.data.db.ShareCacheState
 import io.github.mgarmash.filex.data.db.ShareDao
-import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.RemotePath
 import java.io.IOException
 import java.time.Instant
@@ -58,19 +58,16 @@ sealed interface ShareOperationResult {
 
 class ShareRepository(
     private val shareDaoProvider: () -> ShareDao,
-    private val apiProvider: suspend () -> FilexApi?,
+    private val apiProvider: suspend (AccountId) -> FilexApi?,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val workDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    // TODO(T-21): replace this single-account shim with an explicit account on every share operation.
-    private val accountId = LEGACY_ACCOUNT_ID
-
-    suspend fun create(path: RemotePath, options: ShareLinkOptions): ShareCreateResult {
+    suspend fun create(accountId: AccountId, path: RemotePath, options: ShareLinkOptions): ShareCreateResult {
         require(options.maxDownloads == null || options.maxDownloads in 1..MAX_DOWNLOADS) {
             "maxDownloads must be empty or in 1..$MAX_DOWNLOADS"
         }
         return withContext(workDispatcher) {
-            val api = apiProvider() ?: return@withContext ShareCreateResult.Failure(ShareError.OFFLINE)
+            val api = apiProvider(accountId) ?: return@withContext ShareCreateResult.Failure(ShareError.OFFLINE)
             try {
                 ShareCreateResult.Success(
                     api.createShare(
@@ -88,8 +85,8 @@ class ShareRepository(
         }
     }
 
-    suspend fun refreshMine(): ShareOperationResult = withContext(workDispatcher) {
-        val api = apiProvider() ?: return@withContext ShareOperationResult.Failure(ShareError.OFFLINE)
+    suspend fun refreshMine(accountId: AccountId): ShareOperationResult = withContext(workDispatcher) {
+        val api = apiProvider(accountId) ?: return@withContext ShareOperationResult.Failure(ShareError.OFFLINE)
         try {
             val shares = mutableListOf<MyShare>()
             var offset = 0
@@ -99,7 +96,7 @@ class ShareRepository(
                 offset += page.items.size
                 if (page.items.isEmpty() || offset >= page.total || page.items.size < PAGE_SIZE) break
             }
-            shareDaoProvider().replaceAll(accountId, shares.map(::toRow))
+            shareDaoProvider().replaceAll(accountId, shares.map { share -> toRow(accountId, share) })
             ShareOperationResult.Success
         } catch (error: CancellationException) {
             throw error
@@ -108,11 +105,11 @@ class ShareRepository(
         }
     }
 
-    fun observeMine(): Flow<List<ShareLink>> =
+    fun observeMine(accountId: AccountId): Flow<List<ShareLink>> =
         shareDaoProvider().observeMine(accountId).map { rows -> rows.map(::toShareLink) }
 
-    suspend fun revoke(id: Long): ShareOperationResult = withContext(workDispatcher) {
-        val api = apiProvider() ?: return@withContext ShareOperationResult.Failure(ShareError.OFFLINE)
+    suspend fun revoke(accountId: AccountId, id: Long): ShareOperationResult = withContext(workDispatcher) {
+        val api = apiProvider(accountId) ?: return@withContext ShareOperationResult.Failure(ShareError.OFFLINE)
         try {
             api.revokeShare(id)
             shareDaoProvider().delete(accountId, id)
@@ -124,7 +121,7 @@ class ShareRepository(
         }
     }
 
-    private fun toRow(share: MyShare): ShareCacheRow = ShareCacheRow(
+    private fun toRow(accountId: AccountId, share: MyShare): ShareCacheRow = ShareCacheRow(
         accountId = accountId,
         id = share.id,
         token = share.token,

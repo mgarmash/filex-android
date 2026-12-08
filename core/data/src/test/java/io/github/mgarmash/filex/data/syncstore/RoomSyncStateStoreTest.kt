@@ -8,6 +8,7 @@ import io.github.mgarmash.filex.sync.PinSyncState
 import io.github.mgarmash.filex.sync.SyncIssue
 import io.github.mgarmash.filex.sync.SyncIssueKind
 import io.github.mgarmash.filex.sync.plan.BaselineEntry
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -29,7 +30,7 @@ class RoomSyncStateStoreTest {
     @Before
     fun setUp() {
         db = newTestDatabase(RuntimeEnvironment.getApplication())
-        store = RoomSyncStateStore(db)
+        store = RoomSyncStateStore(db, LEGACY_ACCOUNT_ID)
     }
 
     @After
@@ -57,16 +58,16 @@ class RoomSyncStateStoreTest {
         assertEquals(20_000, loaded!!.size)
         assertEquals(BaselineEntry("local-1", "remote-1", isDir = false), loaded["dir/file-1.txt"])
         assertEquals(BaselineEntry("local-20000", "remote-20000", isDir = false), loaded["dir/file-20000.txt"])
-        assertTrue(db.pinDao().get(pinId)!!.hasBaseline)
+        assertTrue(db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)!!.hasBaseline)
         assertTrue("20,000-row baseline round trip took ${elapsedMillis}ms to save", elapsedMillis < 3_000)
     }
 
     @Test
     fun loadBaselineReturnsNullUntilFirstSaveEvenWhenRowsExist() = runTest {
         val pinId = db.pinDao().insert(testPin("Files://docs"))
-        db.baselineDao().replaceAll(
+        db.baselineDao().replaceAll(LEGACY_ACCOUNT_ID, 
             pinId,
-            listOf(BaselineRow(pinId = pinId, rel = "orphaned", localSig = "l", remoteSig = "r", isDir = false)),
+            listOf(BaselineRow(accountId = LEGACY_ACCOUNT_ID, pinId = pinId, rel = "orphaned", localSig = "l", remoteSig = "r", isDir = false)),
         )
 
         assertNull(store.loadBaseline(pinId))
@@ -76,7 +77,7 @@ class RoomSyncStateStoreTest {
         val loaded = store.loadBaseline(pinId)
         assertNotNull(loaded)
         assertTrue(loaded!!.isEmpty())
-        assertEquals(0L, db.baselineDao().count(pinId))
+        assertEquals(0L, db.baselineDao().count(LEGACY_ACCOUNT_ID, pinId))
     }
 
     @Test
@@ -122,12 +123,12 @@ class RoomSyncStateStoreTest {
             listOf(SyncIssue("c", SyncIssueKind.NAME_TOO_LONG, "long c", createdAt = 4)),
         )
 
-        val rows = db.syncIssueDao().loadForPin(pinId)
+        val rows = db.syncIssueDao().loadForPin(LEGACY_ACCOUNT_ID, pinId)
         assertEquals(1, rows.size)
         assertEquals("c", rows.single().rel)
         assertEquals(SyncIssueKind.NAME_TOO_LONG, rows.single().kind)
         assertEquals("long c", rows.single().detail)
         assertEquals(4L, rows.single().createdAt)
-        assertEquals(1L, db.syncIssueDao().count(otherPinId))
+        assertEquals(1L, db.syncIssueDao().count(LEGACY_ACCOUNT_ID, otherPinId))
     }
 }

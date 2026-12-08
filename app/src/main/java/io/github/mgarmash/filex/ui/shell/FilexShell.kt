@@ -90,6 +90,7 @@ import io.github.mgarmash.filex.ui.share.SharesRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationSettingsRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationsRoute
 import io.github.mgarmash.filex.ui.transfers.TransfersScreen
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @Composable
@@ -149,7 +150,11 @@ private fun SignedInNavHost(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
-    val unreadCount by container.notificationRepository.unreadCount.collectAsStateWithLifecycle()
+    val activeAccountId by container.accountRepository.activeAccountId.collectAsStateWithLifecycle()
+    val unreadCountFlow = remember(container, activeAccountId) {
+        activeAccountId?.let(container.notificationRepository::unreadCount) ?: flowOf(null)
+    }
+    val unreadCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = null)
     val moreServerUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
     val moreServerInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
     val deepLinkRouter = remember(container) {
@@ -176,7 +181,7 @@ private fun SignedInNavHost(
         performDeepLink(deepLinkRouter.actionFor(target))
         if (notifId > 0) {
             scope.launch {
-                runCatching { container.notificationRepository.markRead(notifId) }
+                runCatching { activeAccountId?.let { container.notificationRepository.markRead(it, notifId) } }
             }
         }
     }
@@ -200,8 +205,8 @@ private fun SignedInNavHost(
         }
     }
 
-    LaunchedEffect(container.notificationRepository) {
-        container.notificationRepository.refreshUnreadCount()
+    LaunchedEffect(container.notificationRepository, activeAccountId) {
+        activeAccountId?.let { container.notificationRepository.refreshUnreadCount(it) }
     }
     val onBottomLevel = destination?.hasRoute<Storages>() == true ||
         destination?.hasRoute<Offline>() == true ||
@@ -275,6 +280,7 @@ private fun SignedInNavHost(
                 composable<Transfers> {
                     TransfersScreen(
                         repository = container.transferRepository,
+                        activeAccountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value,
                         openFileBus = container.openFileBus,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -555,6 +561,11 @@ private fun AccountScreen(
         is AuthState.Reauthenticate -> authState.account
         AuthState.SignedOut -> null
     }
+    val authAccountId = when (authState) {
+        is AuthState.SignedIn -> authState.accountId
+        is AuthState.Reauthenticate -> authState.accountId
+        AuthState.SignedOut -> null
+    }
 
     Column(
         modifier = Modifier
@@ -628,7 +639,7 @@ private fun AccountScreen(
                     onClick = {
                         signingOut = true
                         scope.launch {
-                            repository.signOut()
+                            authAccountId?.let { repository.signOut(it) }
                         }
                     },
                     enabled = !signingOut,

@@ -3,6 +3,7 @@ package io.github.mgarmash.filex.data.repo
 import android.content.Context
 import android.os.Build
 import io.github.mgarmash.filex.data.db.FilexDatabase
+import io.github.mgarmash.filex.data.db.toServerAccount
 import io.github.mgarmash.filex.data.diagnostics.Redactor
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import java.io.File
@@ -77,12 +78,15 @@ class DiagnosticsRepository(
         lines += "device_manufacturer=${Build.MANUFACTURER}"
         lines += ""
         lines += "[Account]"
-        val serverUrl = settingsStore.serverUrl.first()
-        lines += "server_host=${serverUrl?.let(::hostOnly) ?: "none"}"
-        val serverInfo = settingsStore.serverInfo.first()?.serverInfo
-        lines += "server_release=${serverInfo?.release ?: "unknown"}"
-        lines += "server_version=${serverInfo?.version ?: "unknown"}"
-        lines += "account_email=${settingsStore.account.first()?.email?.let(::maskEmail) ?: "none"}"
+        val accounts = db.accountDao().observeAll().first()
+            .filter { it.serverUrl.isNotBlank() }
+            .map { it.toServerAccount() }
+        val primaryAccount = accounts.maxByOrNull { it.lastUsedAt }
+        lines += "account_count=${accounts.size}"
+        lines += "server_host=${primaryAccount?.serverUrl?.let(::hostOnly) ?: "none"}"
+        lines += "server_release=${primaryAccount?.serverInfo?.release ?: "unknown"}"
+        lines += "server_version=${primaryAccount?.serverInfo?.version ?: "unknown"}"
+        lines += "account_email=${primaryAccount?.email?.let(::maskEmail) ?: "none"}"
         lines += ""
         lines += "[Settings]"
         lines += "sync_interval=${settingsStore.syncInterval.first()}"
@@ -92,7 +96,7 @@ class DiagnosticsRepository(
         lines += "view_cache_limit_bytes=${settingsStore.viewCacheLimitBytes.first()}"
         lines += "theme=${settingsStore.theme.first()}"
         lines += "notification_categories=${settingsStore.notificationCategories.first().map { it.id }.sorted().joinToString(",")}"
-        lines += "unified_push_enabled=${settingsStore.unifiedPushEnabled.first()}"
+        lines += "unified_push_enabled=${accounts.any { account -> db.pushRegistrationDao().get(account.id)?.enabled == true }}"
         lines += "diagnostics_http_logging=${settingsStore.diagnosticsHttpLogging.first()}"
         lines += ""
         lines += "[WorkManager]"

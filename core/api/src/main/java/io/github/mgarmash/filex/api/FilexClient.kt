@@ -87,6 +87,7 @@ class FilexClient(config: Config) : FilexApi {
         val okHttp: OkHttpClient,
         val debugLogging: Boolean = false,
         val logger: (String) -> Unit = {},
+        val onUnauthorized: () -> Unit = {},
     ) {
         init {
             require(userAgent.isNotBlank()) { "userAgent must not be blank" }
@@ -95,6 +96,7 @@ class FilexClient(config: Config) : FilexApi {
     }
 
     private val baseUrl = normalizeBaseUrl(config.baseUrl)
+    private val onUnauthorized = config.onUnauthorized
     private val http: OkHttpClient = config.okHttp.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -563,7 +565,9 @@ class FilexClient(config: Config) : FilexApi {
             if (cause is kotlinx.coroutines.CancellationException) call.cancel()
         }
         try {
-            call.execute()
+            call.execute().also { response ->
+                if (response.code == 401) onUnauthorized()
+            }
         } finally {
             completion.dispose()
         }

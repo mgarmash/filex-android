@@ -33,24 +33,24 @@ class SyncIssueDaoTest {
     fun insertLoadObserveReplaceCountAndDeleteIssues() = runTest {
         val pinId = pins.insert(testPin("a://docs"))
         val otherPinId = pins.insert(testPin("a://other"))
-        val first = SyncIssueRow(id = 0, pinId = pinId, rel = "b.txt", kind = SyncIssueKind.FAILED, detail = "write failed", createdAt = 2L)
-        val second = SyncIssueRow(id = 0, pinId = pinId, rel = "a.txt", kind = SyncIssueKind.CONFLICT_COPY, detail = "copy created", createdAt = 1L)
+        val first = SyncIssueRow(accountId = TEST_ACCOUNT_ID, id = 0, pinId = pinId, rel = "b.txt", kind = SyncIssueKind.FAILED, detail = "write failed", createdAt = 2L)
+        val second = SyncIssueRow(accountId = TEST_ACCOUNT_ID, id = 0, pinId = pinId, rel = "a.txt", kind = SyncIssueKind.CONFLICT_COPY, detail = "copy created", createdAt = 1L)
         dao.insert(first)
-        dao.insertAll(listOf(second, SyncIssueRow(id = 0, pinId = otherPinId, rel = "other", kind = SyncIssueKind.MIXED, detail = "mixed", createdAt = 3L)))
+        dao.insertAll(listOf(second, SyncIssueRow(accountId = TEST_ACCOUNT_ID, id = 0, pinId = otherPinId, rel = "other", kind = SyncIssueKind.MIXED, detail = "mixed", createdAt = 3L)))
 
-        assertEquals(2L, dao.count(pinId))
-        assertEquals(listOf("a.txt", "b.txt"), dao.loadForPin(pinId).map { it.rel })
-        dao.observeForPin(pinId).test {
+        assertEquals(2L, dao.count(TEST_ACCOUNT_ID, pinId))
+        assertEquals(listOf("a.txt", "b.txt"), dao.loadForPin(TEST_ACCOUNT_ID, pinId).map { it.rel })
+        dao.observeForPin(TEST_ACCOUNT_ID, pinId).test {
             assertEquals(listOf("a.txt", "b.txt"), awaitItem().map { it.rel })
             cancelAndIgnoreRemainingEvents()
         }
 
-        dao.replaceForPin(pinId, listOf(SyncIssueRow(id = 0, pinId = 999L, rel = "new.txt", kind = SyncIssueKind.NAME_TOO_LONG, detail = "too long", createdAt = 4L)))
-        assertEquals(listOf("new.txt"), dao.loadForPin(pinId).map { it.rel })
-        assertEquals(pinId, dao.loadForPin(pinId).single().pinId)
-        assertEquals(1L, dao.count(otherPinId))
+        dao.replaceForPin(TEST_ACCOUNT_ID, pinId, listOf(SyncIssueRow(accountId = TEST_ACCOUNT_ID, id = 0, pinId = 999L, rel = "new.txt", kind = SyncIssueKind.NAME_TOO_LONG, detail = "too long", createdAt = 4L)))
+        assertEquals(listOf("new.txt"), dao.loadForPin(TEST_ACCOUNT_ID, pinId).map { it.rel })
+        assertEquals(pinId, dao.loadForPin(TEST_ACCOUNT_ID, pinId).single().pinId)
+        assertEquals(1L, dao.count(TEST_ACCOUNT_ID, otherPinId))
 
-        dao.deleteForPin(pinId)
-        assertEquals(0L, dao.count(pinId))
+        dao.deleteForPin(TEST_ACCOUNT_ID, pinId)
+        assertEquals(0L, dao.count(TEST_ACCOUNT_ID, pinId))
     }
 }

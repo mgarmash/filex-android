@@ -9,8 +9,7 @@ import io.github.mgarmash.filex.model.AccountId
 /** Room-backed durable store for staged upload resume bookmarks, scoped to one account. */
 class RoomUploadBookmarkStore(
     private val dao: UploadBookmarkDao,
-    // TODO(T-22): remove the default once all stores are constructed for explicit accounts.
-    private val accountId: AccountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
+    private val accountId: AccountId,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : UploadBookmarkStore {
     override suspend fun find(key: String): UploadBookmark? = dao.find(accountId, key)?.toApiBookmark()
