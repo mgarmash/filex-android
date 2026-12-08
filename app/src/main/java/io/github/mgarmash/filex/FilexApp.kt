@@ -1,13 +1,57 @@
 package io.github.mgarmash.filex
 
 import android.app.Application
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import io.github.mgarmash.filex.work.NotificationPollWorker
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class FilexApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    private var foregroundNotificationPollJob: Job? = null
+
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.notifier.ensureChannels()
+        NotificationPollWorker.enqueuePeriodic(container.workManager)
+        NotificationPollWorker.enqueueNow(container.workManager)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                if (foregroundNotificationPollJob?.isActive == true) return
+                foregroundNotificationPollJob = container.applicationScope.launch {
+                    while (true) {
+                        pollNotificationsOnce()
+                        delay(FOREGROUND_POLL_INTERVAL_MS)
+                    }
+                }
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                foregroundNotificationPollJob?.cancel()
+            }
+        })
+    }
+
+    private suspend fun pollNotificationsOnce() {
+        try {
+            val rows = container.notificationRepository.poll()
+            if (rows.isNotEmpty()) container.notifier.notifyBell(rows)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: IOException) {
+            // The worker retries network failures; the next foreground tick is the fallback.
+        }
+    }
+
+    private companion object {
+        const val FOREGROUND_POLL_INTERVAL_MS = 30_000L
     }
 }

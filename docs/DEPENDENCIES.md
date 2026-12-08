@@ -17,7 +17,7 @@ dependency is used now, or which later task is expected to add the usage.
 | Compose Material 3 | BOM-managed (1.4.0) | Apache-2.0 | `:app` | Material 3 theme and components |
 | Compose Material Icons Extended | BOM-managed (1.7.8) | Apache-2.0 | `:app` | Bottom-navigation and form icons |
 | Activity Compose | 1.13.0 | Apache-2.0 | `:app` | `ComponentActivity`, `setContent`, edge-to-edge |
-| Lifecycle Runtime/ViewModel Compose | 2.11.1 | Apache-2.0 | `:app` | Lifecycle-aware Compose state and manually-created ViewModels |
+| Lifecycle Runtime/ViewModel Compose + Lifecycle Process | 2.11.1 | Apache-2.0 | `:app` | Lifecycle-aware Compose state, manually-created ViewModels and foreground detection for notification polling |
 | Navigation Compose | 2.10.2 | Apache-2.0 | `:app` | Type-safe navigation |
 | Room runtime/ktx/compiler | 2.8.5 | Apache-2.0 | `:core:data` | Offline-first database and exported schemas |
 | WorkManager runtime/testing | 2.12.0 | Apache-2.0 | `:app` (runtime; workers in T-09/T-11/T-13) | Reliable background transfers, sync and polling; sign-out cancellation |
