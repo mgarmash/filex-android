@@ -102,6 +102,7 @@ class UploaderTest {
 
         assertEquals(listOf(0L to 3L, 4L to 7L, 8L to 9L), fake.putRanges())
         assertEquals(10L, fake.wireBytes())
+        assertTrue("the retry loop must ask the resume oracle", fake.statusCalls() > 0)
         assertTrue(store.isEmpty())
     }
 
