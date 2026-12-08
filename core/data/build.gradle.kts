@@ -66,7 +66,7 @@ afterEvaluate {
     tasks.register<Test>("integrationTest") {
         description = "Runs sync end-to-end tests against a disposable filex server."
         group = "verification"
-        dependsOn("compileDebugUnitTestKotlin", "compileDebugUnitTestJava")
+        dependsOn("compileDebugUnitTestKotlin")
         testClassesDirs = debugUnitTest.testClassesDirs
         classpath = debugUnitTest.classpath
         filter {
