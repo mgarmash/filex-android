@@ -76,8 +76,8 @@ not disable TLS verification or use HTTP except for a local test server on
 Polling works on every server and needs no push service:
 
 - while filex is open, the server bell is checked about every 30 seconds;
-- in the background, Android runs the polling worker at most about every 15
-  minutes;
+- in the background, Android cannot run the polling worker more often than
+  about every 15 minutes and may delay it longer;
 - battery saver, Doze and manufacturer battery managers can delay polling
   further;
 - a force-stopped app delivers nothing until it is opened again.
