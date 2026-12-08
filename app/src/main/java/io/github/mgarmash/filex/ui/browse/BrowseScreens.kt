@@ -1,0 +1,1070 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package io.github.mgarmash.filex.ui.browse
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.text.format.DateUtils
+import android.text.format.Formatter
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import io.github.mgarmash.filex.AppContainer
+import io.github.mgarmash.filex.R
+import io.github.mgarmash.filex.data.repo.RefreshError
+import io.github.mgarmash.filex.data.settings.BrowseSort
+import io.github.mgarmash.filex.data.settings.BrowseSortDirection
+import io.github.mgarmash.filex.data.settings.BrowseSortField
+import io.github.mgarmash.filex.model.EntryType
+import io.github.mgarmash.filex.model.RemoteEntry
+import io.github.mgarmash.filex.model.RemotePath
+import java.text.DateFormat
+import java.text.NumberFormat
+import java.util.Date
+import kotlin.math.abs
+
+@Composable
+fun StoragesRoute(
+    container: AppContainer,
+    onOpenStorage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val viewModel: BrowseViewModel = viewModel(
+        factory = BrowseViewModel.Factory(
+            path = io.github.mgarmash.filex.data.repo.BrowseRepository.STORAGES_PARENT,
+            repository = container.browseRepository,
+            settingsStore = container.settingsStore,
+        ),
+    )
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    StoragesContent(
+        state = state,
+        onRefresh = viewModel::refresh,
+        onOpenStorage = onOpenStorage,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun FolderRoute(
+    container: AppContainer,
+    path: String,
+    onOpenFolder: (String) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val viewModel: BrowseViewModel = viewModel(
+        factory = BrowseViewModel.Factory(
+            path = path,
+            repository = container.browseRepository,
+            settingsStore = container.settingsStore,
+        ),
+    )
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val serverBaseUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var detailsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
+    var deleteCandidate by remember { mutableStateOf<RemoteEntry?>(null) }
+    var newFolderVisible by remember { mutableStateOf(false) }
+
+    val folderCreatedMessage = stringResource(R.string.folder_created)
+    val deletedMessage = stringResource(R.string.deleted_to_trash)
+    val actionFailedMessage = stringResource(R.string.action_failed)
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            val message = when (event) {
+                BrowseEvent.FolderCreated -> folderCreatedMessage
+                BrowseEvent.EntryDeleted -> deletedMessage
+                is BrowseEvent.ActionFailed -> actionFailedMessage
+            }
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            FolderTopBar(
+                path = path,
+                sort = state.sort,
+                onSortChange = viewModel::setSort,
+                onOpenFolder = onOpenFolder,
+                onBack = onBack,
+            )
+        },
+        floatingActionButton = {
+            if (state.hasCache && !state.readOnly) {
+                NewFolderFab(onCreateFolder = { newFolderVisible = true })
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
+        FolderBrowseContent(
+            state = state,
+            serverBaseUrl = serverBaseUrl,
+            imageLoader = container.imageLoader,
+            onRefresh = viewModel::refresh,
+            onOpenFolder = onOpenFolder,
+            onShowDetails = { detailsEntry = it },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        )
+    }
+
+    detailsEntry?.let { entry ->
+        ModalBottomSheet(onDismissRequest = { detailsEntry = null }) {
+            FileDetailsContent(
+                entry = entry,
+                readOnly = state.readOnly,
+                onDelete = {
+                    deleteCandidate = entry
+                },
+            )
+        }
+    }
+
+    deleteCandidate?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { if (!state.actionInProgress) deleteCandidate = null },
+            title = { Text(stringResource(R.string.delete_confirm_title, entry.path.name)) },
+            text = { Text(stringResource(R.string.delete_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteCandidate = null
+                        detailsEntry = null
+                        viewModel.delete(entry)
+                    },
+                    enabled = !state.actionInProgress,
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { deleteCandidate = null },
+                    enabled = !state.actionInProgress,
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (newFolderVisible) {
+        NewFolderDialog(
+            busy = state.actionInProgress,
+            onDismiss = { newFolderVisible = false },
+            onCreate = { name ->
+                newFolderVisible = false
+                viewModel.createFolder(name)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StoragesContent(
+    state: BrowseUiState,
+    onRefresh: () -> Unit,
+    onOpenStorage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Text(
+            text = stringResource(R.string.nav_files),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+        )
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            when {
+                isInitialLoading(state) -> LoadingState()
+                state.entries.isEmpty() && state.refreshError != null && !state.hasCache -> {
+                    BrowseErrorState(error = state.refreshError, onRetry = onRefresh)
+                }
+                state.entries.isEmpty() -> EmptyBrowseState(
+                    title = stringResource(R.string.storages_empty_title),
+                    body = stringResource(R.string.storages_empty_body),
+                    error = state.refreshError,
+                    fetchedAt = state.fetchedAt,
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    state.refreshError?.let { error ->
+                        item(key = "refresh-warning") {
+                            RefreshWarningBanner(error = error, fetchedAt = state.fetchedAt)
+                        }
+                    }
+                    items(
+                        items = state.entries,
+                        key = { entry -> entry.path.toString() },
+                    ) { entry ->
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = entry.path.storage,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.MiddleEllipsis,
+                                )
+                            },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.Folder,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            modifier = Modifier
+                                .clickable { onOpenStorage(entry.path.toString()) }
+                                .testTag("storage-row-${entry.path.storage}"),
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FolderBrowseContent(
+    state: BrowseUiState,
+    serverBaseUrl: String?,
+    imageLoader: ImageLoader,
+    onRefresh: () -> Unit,
+    onOpenFolder: (String) -> Unit,
+    onShowDetails: (RemoteEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sortedEntries = remember(state.entries, state.sort) {
+        sortBrowseEntries(state.entries, state.sort)
+    }
+
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        when {
+            isInitialLoading(state) -> LoadingState()
+            sortedEntries.isEmpty() && state.refreshError != null && !state.hasCache -> {
+                BrowseErrorState(error = state.refreshError, onRetry = onRefresh)
+            }
+            sortedEntries.isEmpty() -> EmptyBrowseState(
+                title = stringResource(R.string.folder_empty_title),
+                body = stringResource(R.string.folder_empty_body),
+                error = state.refreshError,
+                fetchedAt = state.fetchedAt,
+            )
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 96.dp),
+            ) {
+                state.refreshError?.let { error ->
+                    item(key = "refresh-warning") {
+                        RefreshWarningBanner(error = error, fetchedAt = state.fetchedAt)
+                    }
+                }
+                items(
+                    items = sortedEntries,
+                    key = { entry -> entry.path.toString() },
+                ) { entry ->
+                    BrowseEntryRow(
+                        entry = entry,
+                        serverBaseUrl = serverBaseUrl,
+                        imageLoader = imageLoader,
+                        onClick = {
+                            when (entry.type) {
+                                EntryType.DIR -> onOpenFolder(entry.path.toString())
+                                EntryType.FILE -> onShowDetails(entry)
+                            }
+                        },
+                    )
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseEntryRow(
+    entry: RemoteEntry,
+    serverBaseUrl: String?,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val sizeText = when (entry.type) {
+        EntryType.DIR -> "—"
+        EntryType.FILE -> Formatter.formatShortFileSize(context, entry.size)
+    }
+    val modifiedText = formatListTime(context, entry.lastModified)
+    val supporting = listOf(sizeText, modifiedText)
+        .filter { it.isNotEmpty() }
+        .joinToString(" • ")
+
+    ListItem(
+        headlineContent = {
+            Text(
+                text = entry.path.name,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+        },
+        supportingContent = {
+            if (supporting.isNotEmpty()) {
+                Text(text = supporting, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        leadingContent = {
+            EntryThumbnail(
+                entry = entry,
+                serverBaseUrl = serverBaseUrl,
+                imageLoader = imageLoader,
+            )
+        },
+        trailingContent = { StatusBadgeSlot() },
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .testTag("browse-row-${entry.path}"),
+    )
+}
+
+@Composable
+private fun EntryThumbnail(
+    entry: RemoteEntry,
+    serverBaseUrl: String?,
+    imageLoader: ImageLoader,
+) {
+    val icon = browseEntryIcon(entry)
+    val model = thumbnailUrl(serverBaseUrl, entry.thumbUrl)
+    if (entry.type == EntryType.FILE && model != null) {
+        val placeholder = rememberVectorPainter(icon)
+        AsyncImage(
+            model = model,
+            imageLoader = imageLoader,
+            contentDescription = null,
+            placeholder = placeholder,
+            fallback = placeholder,
+            error = placeholder,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(8.dp)),
+        )
+    } else {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (entry.type == EntryType.DIR) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(32.dp),
+        )
+    }
+}
+
+@Composable
+private fun StatusBadgeSlot() {
+    Box(modifier = Modifier.size(24.dp))
+}
+
+@Composable
+private fun RefreshWarningBanner(error: RefreshError, fetchedAt: Long?) {
+    val context = LocalContext.current
+    val updated = fetchedAt?.let { formatListTime(context, it) }
+        ?.takeUnless { it.isEmpty() }
+        ?: stringResource(R.string.unknown_time)
+    val text = when (error) {
+        RefreshError.OFFLINE -> stringResource(R.string.offline_banner, updated)
+        else -> stringResource(R.string.refresh_error_banner, updated)
+    }
+    Surface(
+        color = if (error == RefreshError.OFFLINE) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.errorContainer
+        },
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                imageVector = if (error == RefreshError.OFFLINE) Icons.Default.CloudOff else Icons.Default.ErrorOutline,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoadingState() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun BrowseErrorState(error: RefreshError?, onRetry: () -> Unit) {
+    val title = when (error) {
+        RefreshError.OFFLINE -> stringResource(R.string.error_offline_title)
+        RefreshError.NOT_FOUND -> stringResource(R.string.error_not_found_title)
+        RefreshError.FORBIDDEN -> stringResource(R.string.error_forbidden_title)
+        RefreshError.SERVER, null -> stringResource(R.string.error_server_title)
+    }
+    val body = when (error) {
+        RefreshError.OFFLINE -> stringResource(R.string.error_offline_body)
+        RefreshError.NOT_FOUND -> stringResource(R.string.error_not_found_body)
+        RefreshError.FORBIDDEN -> stringResource(R.string.error_forbidden_body)
+        RefreshError.SERVER, null -> stringResource(R.string.error_server_body)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = if (error == RefreshError.OFFLINE) Icons.Default.CloudOff else Icons.Default.ErrorOutline,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(40.dp),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Button(
+            onClick = onRetry,
+            modifier = Modifier
+                .padding(top = 20.dp)
+                .testTag("browse-retry-button"),
+        ) {
+            Text(stringResource(R.string.retry))
+        }
+    }
+}
+
+@Composable
+private fun EmptyBrowseState(
+    title: String,
+    body: String,
+    error: RefreshError?,
+    fetchedAt: Long?,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        error?.let {
+            RefreshWarningBanner(error = it, fetchedAt = fetchedAt)
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FolderTopBar(
+    path: String,
+    sort: BrowseSort,
+    onSortChange: (BrowseSort) -> Unit,
+    onOpenFolder: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    TopAppBar(
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.back),
+                )
+            }
+        },
+        title = {
+            BreadcrumbRow(path = path, onOpenFolder = onOpenFolder)
+        },
+        actions = {
+            SortMenu(sort = sort, onSortChange = onSortChange)
+        },
+    )
+}
+
+@Composable
+private fun BreadcrumbRow(path: String, onOpenFolder: (String) -> Unit) {
+    val crumbs = remember(path) { browseCrumbs(path) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+    ) {
+        crumbs.forEachIndexed { index, crumb ->
+            if (index > 0) {
+                Text(
+                    text = "/",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+            }
+            val selected = index == crumbs.lastIndex
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+                modifier = Modifier.heightIn(min = 40.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clickable { onOpenFolder(crumb.path) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = crumb.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.widthIn(max = 160.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class BrowseCrumb(val label: String, val path: String)
+
+private fun browseCrumbs(path: String): List<BrowseCrumb> {
+    val remote = runCatching { RemotePath.parse(path) }.getOrNull()
+        ?: return listOf(BrowseCrumb(path, path))
+    val crumbs = mutableListOf(BrowseCrumb(remote.storage, RemotePath(remote.storage, "").toString()))
+    var rel = ""
+    if (remote.rel.isNotEmpty()) {
+        for (segment in remote.rel.split('/')) {
+            rel = if (rel.isEmpty()) segment else "$rel/$segment"
+            crumbs += BrowseCrumb(segment, RemotePath(remote.storage, rel).toString())
+        }
+    }
+    return crumbs
+}
+
+@Composable
+private fun SortMenu(sort: BrowseSort, onSortChange: (BrowseSort) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.testTag("sort-button"),
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.Sort,
+                contentDescription = stringResource(R.string.sort),
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            SortMenuItem(
+                label = stringResource(R.string.sort_name_ascending),
+                selected = sort == BrowseSort(BrowseSortField.NAME, BrowseSortDirection.ASCENDING),
+                testTag = "sort-name-ascending",
+                onClick = {
+                    onSortChange(BrowseSort(BrowseSortField.NAME, BrowseSortDirection.ASCENDING))
+                    expanded = false
+                },
+            )
+            SortMenuItem(
+                label = stringResource(R.string.sort_name_descending),
+                selected = sort == BrowseSort(BrowseSortField.NAME, BrowseSortDirection.DESCENDING),
+                testTag = "sort-name-descending",
+                onClick = {
+                    onSortChange(BrowseSort(BrowseSortField.NAME, BrowseSortDirection.DESCENDING))
+                    expanded = false
+                },
+            )
+            SortMenuItem(
+                label = stringResource(R.string.sort_modified_newest),
+                selected = sort == BrowseSort(BrowseSortField.MODIFIED, BrowseSortDirection.DESCENDING),
+                testTag = "sort-modified-descending",
+                onClick = {
+                    onSortChange(BrowseSort(BrowseSortField.MODIFIED, BrowseSortDirection.DESCENDING))
+                    expanded = false
+                },
+            )
+            SortMenuItem(
+                label = stringResource(R.string.sort_modified_oldest),
+                selected = sort == BrowseSort(BrowseSortField.MODIFIED, BrowseSortDirection.ASCENDING),
+                testTag = "sort-modified-ascending",
+                onClick = {
+                    onSortChange(BrowseSort(BrowseSortField.MODIFIED, BrowseSortDirection.ASCENDING))
+                    expanded = false
+                },
+            )
+            SortMenuItem(
+                label = stringResource(R.string.sort_size_largest),
+                selected = sort == BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING),
+                testTag = "sort-size-descending",
+                onClick = {
+                    onSortChange(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING))
+                    expanded = false
+                },
+            )
+            SortMenuItem(
+                label = stringResource(R.string.sort_size_smallest),
+                selected = sort == BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.ASCENDING),
+                testTag = "sort-size-ascending",
+                onClick = {
+                    onSortChange(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.ASCENDING))
+                    expanded = false
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SortMenuItem(
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        trailingIcon = {
+            if (selected) {
+                Icon(Icons.Default.Check, contentDescription = null)
+            }
+        },
+        onClick = onClick,
+        modifier = Modifier.testTag(testTag),
+    )
+}
+
+@Composable
+private fun NewFolderFab(onCreateFolder: () -> Unit) {
+    var menuVisible by remember { mutableStateOf(false) }
+    Box {
+        FloatingActionButton(
+            onClick = { menuVisible = true },
+            modifier = Modifier.testTag("new-folder-fab"),
+        ) {
+            Icon(
+                Icons.Default.Add,
+                contentDescription = stringResource(R.string.new_folder),
+            )
+        }
+        DropdownMenu(
+            expanded = menuVisible,
+            onDismissRequest = { menuVisible = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.new_folder)) },
+                onClick = {
+                    menuVisible = false
+                    onCreateFolder()
+                },
+                modifier = Modifier.testTag("new-folder-menu-item"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NewFolderDialog(
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(R.string.new_folder)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        invalid = false
+                    },
+                    label = { Text(stringResource(R.string.folder_name_label)) },
+                    singleLine = true,
+                    isError = invalid,
+                    enabled = !busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("new-folder-name-field"),
+                )
+                if (invalid) {
+                    Text(
+                        text = stringResource(R.string.invalid_folder_name),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (io.github.mgarmash.filex.data.repo.BrowseRepository.isValidNewFolderName(name)) {
+                        onCreate(name)
+                    } else {
+                        invalid = true
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.testTag("create-folder-button"),
+            ) {
+                Text(stringResource(R.string.create))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !busy,
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun FileDetailsContent(
+    entry: RemoteEntry,
+    readOnly: Boolean,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 32.dp),
+    ) {
+        Text(
+            text = entry.path.name,
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(bottom = 16.dp),
+        )
+        DetailRow(
+            label = stringResource(R.string.full_path_label),
+            value = entry.path.toString(),
+            copyable = true,
+        )
+        DetailRow(
+            label = stringResource(R.string.size_label),
+            value = stringResource(
+                R.string.size_exact_format,
+                NumberFormat.getInstance().format(entry.size),
+                Formatter.formatShortFileSize(context, entry.size),
+            ),
+        )
+        DetailRow(
+            label = stringResource(R.string.modified_label),
+            value = formatDetailTime(entry.lastModified).ifEmpty {
+                stringResource(R.string.unknown)
+            },
+        )
+        DetailRow(
+            label = stringResource(R.string.type_label),
+            value = entry.mimeType ?: stringResource(
+                if (entry.type == EntryType.DIR) R.string.folder_type else R.string.file_type,
+            ),
+        )
+        DetailRow(
+            label = stringResource(R.string.node_id_label),
+            value = if (entry.nodeId == 0L) "—" else entry.nodeId.toString(),
+        )
+
+        Text(
+            text = stringResource(R.string.actions_label),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
+        )
+        ActionButtonRow(
+            firstLabel = stringResource(R.string.open),
+            secondLabel = stringResource(R.string.save_to_device),
+        )
+        ActionButtonRow(
+            firstLabel = stringResource(R.string.pin),
+            secondLabel = stringResource(R.string.share_link),
+        )
+        if (!readOnly) {
+            Button(
+                onClick = onDelete,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .testTag("details-delete-button"),
+            ) {
+                Text(stringResource(R.string.delete))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionButtonRow(firstLabel: String, secondLabel: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        OutlinedButton(
+            onClick = {},
+            enabled = false,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(firstLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        OutlinedButton(
+            onClick = {},
+            enabled = false,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(secondLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String, copyable: Boolean = false) {
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (copyable) {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            } else {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        if (copyable) {
+            IconButton(
+                onClick = {
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText(label, value))
+                    copied = true
+                },
+                modifier = Modifier.testTag("copy-path-button"),
+            ) {
+                Icon(
+                    Icons.Default.ContentCopy,
+                    contentDescription = stringResource(
+                        if (copied) R.string.path_copied else R.string.copy_path,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+private fun isInitialLoading(state: BrowseUiState): Boolean =
+    !state.loaded || (state.entries.isEmpty() && !state.hasCache && state.refreshError == null)
+
+private fun browseEntryIcon(entry: RemoteEntry): ImageVector {
+    if (entry.type == EntryType.DIR) return Icons.Default.Folder
+    val mime = entry.mimeType.orEmpty().lowercase()
+    val extension = entry.path.name.substringAfterLast('.', "").lowercase()
+    return when {
+        mime.startsWith("image/") -> Icons.Default.Image
+        mime.startsWith("video/") -> Icons.Default.Movie
+        mime.startsWith("audio/") -> Icons.Default.MusicNote
+        mime == "application/pdf" || extension == "pdf" -> Icons.Default.PictureAsPdf
+        extension in ARCHIVE_EXTENSIONS -> Icons.Default.Archive
+        mime.startsWith("text/") || extension in TEXT_EXTENSIONS -> Icons.Default.Description
+        else -> Icons.AutoMirrored.Filled.InsertDriveFile
+    }
+}
+
+private val ARCHIVE_EXTENSIONS = setOf("zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar")
+private val TEXT_EXTENSIONS = setOf("txt", "md", "log", "json", "xml", "csv", "yaml", "yml")
+
+private fun formatDetailTime(timestamp: Long): String {
+    if (timestamp <= 0L) return ""
+    return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(timestamp))
+}
+
+internal fun formatListTime(context: Context, timestamp: Long): String {
+    if (timestamp <= 0L) return ""
+    val now = System.currentTimeMillis()
+    return if (abs(now - timestamp) < DateUtils.WEEK_IN_MILLIS) {
+        DateUtils.getRelativeTimeSpanString(
+            timestamp,
+            now,
+            DateUtils.MINUTE_IN_MILLIS,
+        ).toString()
+    } else {
+        DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(timestamp))
+    }
+}

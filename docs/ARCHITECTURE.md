@@ -238,6 +238,40 @@ writes `last_run_json` with the pass counters (`planned`, `applied`,
 `uploaded`, `downloaded`, `removedHere`, `removedServer`, `conflicts`,
 `identical`, `held`, `failed`, `durationMs`, `status`).
 
+`BrowseRepository` is the offline-first browsing contract. The storage list is
+cached in the pseudo-parent `""` (`BrowseRepository.STORAGES_PARENT`); real
+folders use their canonical `storage://rel` string. Room rows are mapped to
+`:core:model` entries off the main thread. Refresh errors never clear cached
+rows and are exposed both as the refresh result and in the observed state.
+
+```kotlin
+enum class RefreshError { OFFLINE, NOT_FOUND, FORBIDDEN, SERVER }
+sealed interface RefreshResult {
+    data object Success : RefreshResult
+    data class Failure(val error: RefreshError) : RefreshResult
+}
+data class FolderState(
+    val entries: List<RemoteEntry>,
+    val fetchedAt: Long?,
+    val readOnly: Boolean,
+    val refreshError: RefreshError?,
+)
+
+class BrowseRepository {
+    fun observeFolder(path: String): Flow<FolderState>
+    suspend fun refresh(path: String): RefreshResult
+    suspend fun createFolder(parentPath: String, name: String): RefreshResult
+    suspend fun delete(path: String): RefreshResult
+}
+
+enum class BrowseSortField { NAME, MODIFIED, SIZE }
+enum class BrowseSortDirection { ASCENDING, DESCENDING }
+data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirection)
+```
+
+`SettingsStore.browseSort` persists one app-wide `BrowseSort` through
+`setBrowseSort`.
+
 ## :app
 
 - `FilexApp : Application` builds `AppContainer` (OkHttpClient, FilexClient

@@ -22,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -33,7 +32,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,11 +56,14 @@ import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.repo.AuthState
 import io.github.mgarmash.filex.nav.Account
+import io.github.mgarmash.filex.nav.Folder
 import io.github.mgarmash.filex.nav.More
 import io.github.mgarmash.filex.nav.Offline
 import io.github.mgarmash.filex.nav.Onboarding
 import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
+import io.github.mgarmash.filex.ui.browse.FolderRoute
+import io.github.mgarmash.filex.ui.browse.StoragesRoute
 import io.github.mgarmash.filex.ui.onboarding.OnboardingScreen
 import kotlinx.coroutines.launch
 
@@ -145,7 +146,19 @@ private fun SignedInNavHost(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 composable<Storages> {
-                    FilesEmptyScreen(onRefresh = container.accountRepository::refreshAccount)
+                    StoragesRoute(
+                        container = container,
+                        onOpenStorage = { path -> navController.navigate(Folder(path)) },
+                    )
+                }
+                composable<Folder> { entry ->
+                    val route = entry.toRoute<Folder>()
+                    FolderRoute(
+                        container = container,
+                        path = route.path,
+                        onOpenFolder = { path -> navController.navigate(Folder(path)) },
+                        onBack = { navController.popBackStack() },
+                    )
                 }
                 composable<Offline> {
                     ComingSoonScreen(stringResource(R.string.nav_offline))
@@ -229,48 +242,6 @@ private fun ReauthBanner(onSignInAgain: () -> Unit) {
             )
             TextButton(onClick = onSignInAgain) {
                 Text(stringResource(R.string.sign_in_again))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FilesEmptyScreen(onRefresh: suspend () -> Unit) {
-    var refreshing by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            if (!refreshing) {
-                scope.launch {
-                    refreshing = true
-                    try {
-                        onRefresh()
-                    } finally {
-                        refreshing = false
-                    }
-                }
-            }
-        },
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.files_empty_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    text = stringResource(R.string.files_empty_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
             }
         }
     }

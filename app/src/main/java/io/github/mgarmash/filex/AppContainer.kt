@@ -4,10 +4,14 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import androidx.work.WorkManager
+import coil3.ImageLoader
+import coil3.disk.DiskCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.data.Wipe
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.repo.AccountRepository
+import io.github.mgarmash.filex.data.repo.BrowseRepository
 import io.github.mgarmash.filex.data.repo.FilexApiFactory
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.SettingsStore
@@ -19,6 +23,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import okio.Path.Companion.toOkioPath
 
 class AppContainer(private val context: Context) {
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -37,6 +42,34 @@ class AppContainer(private val context: Context) {
 
     private val storedTokenProvider: () -> String? = {
         runBlocking { tokenStore.read() }
+    }
+
+    private val thumbnailOkHttpClient: OkHttpClient = okHttpClient.newBuilder()
+        .addInterceptor { chain ->
+            val original = chain.request()
+            val builder = original.newBuilder()
+                .header("User-Agent", "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})")
+            if (original.header("Authorization") == null) {
+                storedTokenProvider()?.takeUnless { it.isEmpty() }?.let { token ->
+                    builder.header("Authorization", "Bearer $token")
+                }
+            }
+            chain.proceed(builder.build())
+        }
+        .build()
+
+    val imageLoader: ImageLoader by lazy {
+        ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { thumbnailOkHttpClient }))
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve("thumbs").toOkioPath())
+                    .maxSizeBytes(THUMBNAIL_DISK_CACHE_BYTES)
+                    .build()
+            }
+            .build()
     }
 
     val filexClientFactory: FilexApiFactory = { baseUrl, tokenProvider ->
@@ -70,8 +103,19 @@ class AppContainer(private val context: Context) {
         scope = applicationScope,
     )
 
+    val browseRepository = BrowseRepository(
+        remoteEntryDaoProvider = { database.remoteEntryDao() },
+        apiProvider = {
+            accountRepository.serverUrl.value?.let { baseUrl -> filexClient(baseUrl) }
+        },
+    )
+
     init {
         unauthorizedInterceptor.listener = { accountRepository.onUnauthorizedResponse() }
+    }
+
+    private companion object {
+        const val THUMBNAIL_DISK_CACHE_BYTES = 200L * 1024L * 1024L
     }
 }
 

@@ -6,6 +6,15 @@ enum class SyncInterval { M15, M30, H1, H6, MANUAL }
 
 enum class Theme { SYSTEM, LIGHT, DARK }
 
+enum class BrowseSortField { NAME, MODIFIED, SIZE }
+
+enum class BrowseSortDirection { ASCENDING, DESCENDING }
+
+data class BrowseSort(
+    val field: BrowseSortField = BrowseSortField.NAME,
+    val direction: BrowseSortDirection = BrowseSortDirection.ASCENDING,
+)
+
 enum class NotificationCategory(val id: String) {
     INCOMING_FILES("incoming"),
     COMMENTS("comments"),

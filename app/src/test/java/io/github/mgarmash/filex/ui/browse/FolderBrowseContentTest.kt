@@ -1,0 +1,96 @@
+package io.github.mgarmash.filex.ui.browse
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import coil3.ImageLoader
+import io.github.mgarmash.filex.data.settings.BrowseSort
+import io.github.mgarmash.filex.model.EntryType
+import io.github.mgarmash.filex.model.RemoteEntry
+import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.ui.theme.FilexTheme
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+class FolderBrowseContentTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun listRendersRowsAndSortChangeReordersThem() {
+        val entries = listOf(
+            entry("zeta.txt", size = 10L, modified = 300L),
+            entry("alpha.txt", size = 20L, modified = 100L),
+            entry("middle.txt", size = 30L, modified = 200L),
+        )
+
+        composeRule.setContent {
+            FilexTheme {
+                var sort by remember { mutableStateOf(BrowseSort()) }
+                Column {
+                    FolderTopBar(
+                        path = "Files://docs",
+                        sort = sort,
+                        onSortChange = { sort = it },
+                        onOpenFolder = {},
+                        onBack = {},
+                    )
+                    FolderBrowseContent(
+                        state = BrowseUiState(
+                            entries = entries,
+                            fetchedAt = 1_000L,
+                            sort = sort,
+                            loaded = true,
+                        ),
+                        serverBaseUrl = null,
+                        imageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
+                        onRefresh = {},
+                        onOpenFolder = {},
+                        onShowDetails = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("alpha.txt").assertIsDisplayed()
+        composeRule.onNodeWithText("middle.txt").assertIsDisplayed()
+        composeRule.onNodeWithText("zeta.txt").assertIsDisplayed()
+        val alphaBefore = topOf("Files://docs/alpha.txt")
+        val zetaBefore = topOf("Files://docs/zeta.txt")
+        assertTrue(alphaBefore < zetaBefore)
+
+        composeRule.onNodeWithTag("sort-button").performClick()
+        composeRule.onNodeWithTag("sort-modified-descending").performClick()
+        composeRule.waitForIdle()
+
+        val alphaAfter = topOf("Files://docs/alpha.txt")
+        val zetaAfter = topOf("Files://docs/zeta.txt")
+        assertTrue(zetaAfter < alphaAfter)
+    }
+
+    private fun entry(name: String, size: Long, modified: Long): RemoteEntry = RemoteEntry(
+        path = RemotePath.parse("Files://docs/$name"),
+        type = EntryType.FILE,
+        size = size,
+        lastModified = modified,
+        nodeId = 0L,
+        mimeType = "text/plain",
+        thumbUrl = null,
+    )
+
+    private fun topOf(path: String): Float =
+        composeRule.onNodeWithTag("browse-row-$path").getBoundsInRoot().top.value
+}
