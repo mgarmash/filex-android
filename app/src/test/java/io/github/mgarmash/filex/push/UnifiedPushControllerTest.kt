@@ -8,6 +8,7 @@ import io.github.mgarmash.filex.api.PushStatus
 import io.github.mgarmash.filex.api.TotpRequiredException
 import io.github.mgarmash.filex.data.settings.UnifiedPushRegistration
 import io.github.mgarmash.filex.model.Account
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -118,6 +119,30 @@ class UnifiedPushControllerTest {
         assertEquals(UnifiedPushPhase.IDLE, harness.controller.state.value.phase)
         assertEquals("session-token", harness.api.subscribeCalls.single().session)
         assertEquals("filex Android · test device", harness.api.subscribeCalls.single().label)
+        harness.close()
+    }
+
+    @Test
+    fun cancelWhileSubscribeIsInFlightDoesNotStoreRegistration() = runTest {
+        val harness = Harness(testScheduler)
+        val gate = CompletableDeferred<Unit>()
+        harness.api.subscribeGate = gate
+        harness.controller.enable(activity)
+        advanceUntilIdle()
+        harness.controller.submitCredentials("password", null)
+        advanceUntilIdle()
+
+        harness.controller.onNewEndpoint(endpoint())
+        advanceUntilIdle()
+        assertEquals(UnifiedPushPhase.SUBSCRIBING, harness.controller.state.value.phase)
+        assertEquals(1, harness.api.subscribeCalls.size)
+
+        harness.controller.cancelEnable()
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(harness.storage.registrationFlow.value.enabled)
+        assertEquals(UnifiedPushPhase.IDLE, harness.controller.state.value.phase)
         harness.close()
     }
 
@@ -272,6 +297,7 @@ class UnifiedPushControllerTest {
 
         var loginException: Exception? = null
         var subscribeException: Exception? = null
+        var subscribeGate: CompletableDeferred<Unit>? = null
         val subscribeCalls = mutableListOf<SubscribeCall>()
 
         override suspend fun passwordLogin(login: String, password: String, totp: String?): String {
@@ -295,6 +321,7 @@ class UnifiedPushControllerTest {
         ): Long {
             subscribeCalls += SubscribeCall(session, endpoint, p256dh, auth, label)
             subscribeException?.let { throw it }
+            subscribeGate?.await()
             return 42L
         }
 

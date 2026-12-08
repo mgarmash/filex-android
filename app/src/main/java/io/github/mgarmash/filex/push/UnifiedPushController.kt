@@ -170,10 +170,10 @@ class UnifiedPushController(
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val endpointMutex = Mutex()
+    private val attemptLock = Any()
+    private var registrationGeneration = 0L
     private var enableJob: Job? = null
     private var credentialsJob: Job? = null
-
-    @Volatile
     private var pendingSession: String? = null
 
     private val _state = MutableStateFlow(UnifiedPushControllerState())
@@ -203,7 +203,7 @@ class UnifiedPushController(
     }
 
     fun cancelEnable() {
-        pendingSession = null
+        invalidateRegistrationAttempt()
         enableJob?.cancel()
         credentialsJob?.cancel()
         _state.update {
@@ -241,7 +241,7 @@ class UnifiedPushController(
     }
 
     private suspend fun enableInternal(activity: Activity) {
-        pendingSession = null
+        invalidateRegistrationAttempt()
         credentialsJob?.cancel()
         _state.update {
             it.copy(
@@ -337,7 +337,9 @@ class UnifiedPushController(
                 return
             }
 
-            pendingSession = session
+            synchronized(attemptLock) {
+                pendingSession = session
+            }
             _state.update { it.copy(phase = UnifiedPushPhase.CHECKING_SERVER, error = null) }
             val status = api.pushStatus(session)
             if (!status.available) {
@@ -365,7 +367,9 @@ class UnifiedPushController(
     internal suspend fun handleNewEndpoint(endpoint: UnifiedPushEndpointData) {
         endpointMutex.withLock {
             val endpointHash = sha256Hex(endpoint.url)
-            val session = pendingSession
+            val (session, generation) = synchronized(attemptLock) {
+                pendingSession to registrationGeneration
+            }
             if (session == null) {
                 val registration = storage.registration.first()
                 if (registration.enabled && !registration.reauthRequired && registration.endpointHash != endpointHash) {
@@ -396,13 +400,28 @@ class UnifiedPushController(
                     label = deviceLabel(),
                 )
                 val distributor = gateway.acknowledgedDistributor(context) ?: gateway.savedDistributor(context)
+                val attemptValidBeforeSave = synchronized(attemptLock) {
+                    pendingSession == session && registrationGeneration == generation
+                }
+                if (!attemptValidBeforeSave) return
                 storage.saveRegistration(
                     distributor = distributor,
                     endpointHash = endpointHash,
                     deviceId = deviceId,
                     registeredAt = nowMillis(),
                 )
-                pendingSession = null
+                val completed = synchronized(attemptLock) {
+                    if (pendingSession == session && registrationGeneration == generation) {
+                        pendingSession = null
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!completed) {
+                    storage.clearRegistration()
+                    return
+                }
                 _state.update {
                     it.copy(
                         phase = UnifiedPushPhase.IDLE,
@@ -426,7 +445,8 @@ class UnifiedPushController(
     }
 
     internal fun handleRegistrationFailed(reason: PushRegistrationFailureReason) {
-        val busy = pendingSession != null || _state.value.phase in setOf(
+        val hasPendingSession = synchronized(attemptLock) { pendingSession != null }
+        val busy = hasPendingSession || _state.value.phase in setOf(
             UnifiedPushPhase.CHECKING_SERVER,
             UnifiedPushPhase.WAITING_FOR_ENDPOINT,
             UnifiedPushPhase.SUBSCRIBING,
@@ -436,7 +456,7 @@ class UnifiedPushController(
     }
 
     internal suspend fun handleUnregistered() {
-        pendingSession = null
+        invalidateRegistrationAttempt()
         storage.clearRegistration()
         _state.update {
             it.copy(
@@ -449,7 +469,7 @@ class UnifiedPushController(
     }
 
     internal suspend fun disableInternal() {
-        pendingSession = null
+        invalidateRegistrationAttempt()
         enableJob?.cancel()
         credentialsJob?.cancel()
         runCatching { gateway.unregister(context) }
@@ -465,12 +485,19 @@ class UnifiedPushController(
     }
 
     private fun fail(error: UnifiedPushError) {
-        pendingSession = null
+        invalidateRegistrationAttempt()
         _state.update {
             it.copy(
                 phase = UnifiedPushPhase.ERROR,
                 error = error,
             )
+        }
+    }
+
+    private fun invalidateRegistrationAttempt() {
+        synchronized(attemptLock) {
+            registrationGeneration++
+            pendingSession = null
         }
     }
 
