@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.mgarmash.filex.data.repo.AuthState
 import io.github.mgarmash.filex.data.repo.TransferRepository
@@ -225,7 +228,12 @@ private fun SharePickerScreen(
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { stack = stack + row.path }
+                                .heightIn(min = 48.dp)
+                                .semantics(mergeDescendants = true) {}
+                                .clickable(
+                                    onClickLabel = stringResource(R.string.open_folder),
+                                    role = Role.Button,
+                                ) { stack = stack + row.path }
                                 .padding(vertical = 14.dp),
                         )
                     }
@@ -314,5 +322,5 @@ private fun android.content.Context.displayNameFor(uri: Uri): String {
     }.getOrNull()
     return queried?.substringAfterLast('/')?.takeIf { it.isNotBlank() && it != "." && it != ".." && !it.contains('/') }
         ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() && !it.contains('/') }
-        ?: "shared-file"
+        ?: getString(R.string.default_shared_file_name)
 }

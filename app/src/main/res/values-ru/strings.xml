@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">filex</string>
-    <string name="version_format">Версия %1$s</string>
+    <string name="version_format">Версия %1$s (%2$s)</string>
 
     <string name="continue_button">Продолжить</string>
     <string name="onboarding_server_title">Подключение к серверу</string>
@@ -90,7 +90,12 @@
     <string name="action_failed">Действие не выполнено. Попробуйте ещё раз.</string>
     <string name="full_path_label">Полный путь</string>
     <string name="size_label">Размер</string>
-    <string name="size_exact_format">%1$s байт (%2$s)</string>
+    <plurals name="size_exact_format">
+        <item quantity="one">%1$s байт (%2$s)</item>
+        <item quantity="few">%1$s байта (%2$s)</item>
+        <item quantity="many">%1$s байтов (%2$s)</item>
+        <item quantity="other">%1$s байтов (%2$s)</item>
+    </plurals>
     <string name="modified_label">Изменён</string>
     <string name="type_label">Тип</string>
     <string name="node_id_label">ID узла на сервере</string>
@@ -130,7 +135,12 @@
     <string name="android_channel_settings">Настройки каналов Android</string>
     <string name="android_channel_settings_body">Управление звуком, важностью и значками каждого канала.</string>
     <string name="notification_delivery_limits">Пока приложение открыто, сервер проверяется каждые 30 секунд. В фоне Android проверяет его примерно раз в 15 минут; экономия заряда и Doze могут задержать проверку, а после принудительной остановки уведомления не приходят до следующего запуска приложения.</string>
-    <string name="notifications_unread_format">Непрочитанных: %1$d</string>
+    <plurals name="notifications_unread_format">
+        <item quantity="one">%1$d непрочитанное уведомление</item>
+        <item quantity="few">%1$d непрочитанных уведомления</item>
+        <item quantity="many">%1$d непрочитанных уведомлений</item>
+        <item quantity="other">%1$d непрочитанных уведомлений</item>
+    </plurals>
     <string name="open_in_browser">Открыть в браузере</string>
     <string name="trash_item_message">Этот элемент находится в серверной корзине.</string>
 
@@ -206,7 +216,12 @@
     <string name="share_expiry_seven_days">7 дней</string>
     <string name="share_expiry_custom">Выбрать дату</string>
     <string name="share_select_date">Выберите дату</string>
-    <string name="share_max_days_format">Сервер разрешает не более %1$d дней.</string>
+    <plurals name="share_max_days_format">
+        <item quantity="one">Сервер разрешает не более %1$d дня.</item>
+        <item quantity="few">Сервер разрешает не более %1$d дней.</item>
+        <item quantity="many">Сервер разрешает не более %1$d дней.</item>
+        <item quantity="other">Сервер разрешает не более %1$d дней.</item>
+    </plurals>
     <string name="share_max_downloads_label">Максимум скачиваний</string>
     <string name="share_max_downloads_help">Пусто — без ограничений; иначе 1–9999.</string>
     <string name="share_max_downloads_invalid">Введите число от 1 до 9999 или оставьте пустым.</string>
@@ -227,7 +242,12 @@
     <string name="share_created_format">Создана: %1$s</string>
     <string name="share_expiry_format">Срок действия: %1$s</string>
     <string name="share_no_expiry">нет</string>
-    <string name="share_downloads_format">Скачивания: %1$d/%2$s</string>
+    <plurals name="share_downloads_format">
+        <item quantity="one">Использовано %1$d скачивание; лимит: %2$s</item>
+        <item quantity="few">Использовано %1$d скачивания; лимит: %2$s</item>
+        <item quantity="many">Использовано %1$d скачиваний; лимит: %2$s</item>
+        <item quantity="other">Использовано %1$d скачиваний; лимит: %2$s</item>
+    </plurals>
     <string name="share_unlimited">без ограничений</string>
     <string name="share_pin_protected">Защищена PIN-кодом</string>
     <string name="share_state_active">Активна</string>
@@ -339,7 +359,19 @@
     <string name="pin_error">Не удалось обновить офлайн-копию</string>
     <string name="offline_copy_removed">Офлайн-копия удалена</string>
     <string name="unpin_changes_title">Удалить офлайн-копию?</string>
-    <string name="unpin_changes_body">%1$d локальных элементов ждут отправки, а %2$d удалений ещё не синхронизированы. Сначала синхронизируйте или отмените эти локальные изменения.</string>
+    <plurals name="unpin_pending_uploads">
+        <item quantity="one">%1$d локальный элемент</item>
+        <item quantity="few">%1$d локальных элемента</item>
+        <item quantity="many">%1$d локальных элементов</item>
+        <item quantity="other">%1$d локальных элементов</item>
+    </plurals>
+    <plurals name="unpin_pending_deletions">
+        <item quantity="one">%1$d удаление</item>
+        <item quantity="few">%1$d удаления</item>
+        <item quantity="many">%1$d удалений</item>
+        <item quantity="other">%1$d удалений</item>
+    </plurals>
+    <string name="unpin_changes_body">Ожидают локальные изменения — отправка: %1$s; удаление: %2$s. Сначала синхронизируйте или сбросьте эти локальные изменения.</string>
     <string name="sync_now">Синхронизировать</string>
     <string name="discard_local_changes">Отменить изменения</string>
     <string name="open_for_editing">Открыть для редактирования</string>
@@ -364,7 +396,12 @@
     <string name="pin_status_error">Ошибка</string>
     <string name="pin_status_missing_server">Отсутствует на сервере</string>
     <string name="pin_status_missing_local">Локальная копия отсутствует</string>
-    <string name="pin_status_holding">Удерживается: %1$d</string>
+    <plurals name="pin_status_holding">
+        <item quantity="one">Удержание: %1$d элемент</item>
+        <item quantity="few">Удержание: %1$d элемента</item>
+        <item quantity="many">Удержание: %1$d элементов</item>
+        <item quantity="other">Удержание: %1$d элементов</item>
+    </plurals>
     <string name="pin_status_auth">Требуется вход</string>
     <string name="last_success_format">Последняя синхронизация: %1$s</string>
     <string name="never_synced">Ещё не синхронизировалось</string>
@@ -376,7 +413,12 @@
     <string name="last_run_summary_format">Запланировано %1$d · применено %2$d · отправлено %3$d · скачано %4$d · удалено здесь %5$d · удалено на сервере %6$d · конфликтов %7$d · одинаковых %8$d · удержано %9$d · ошибок %10$d · %11$s мс</string>
     <string name="issues_title">Проблемы</string>
     <string name="no_issues">Нет проблем синхронизации</string>
-    <string name="hold_card_body">%1$d локальных элементов ожидают. Они не были отправлены автоматически, потому что первая синхронизация нашла много новых локальных элементов.</string>
+    <plurals name="hold_card_body">
+        <item quantity="one">%1$d локальный элемент ожидает. Он не был отправлен автоматически, потому что первая синхронизация нашла много новых локальных элементов.</item>
+        <item quantity="few">%1$d локальных элемента ожидают. Они не были отправлены автоматически, потому что первая синхронизация нашла много новых локальных элементов.</item>
+        <item quantity="many">%1$d локальных элементов ожидают. Они не были отправлены автоматически, потому что первая синхронизация нашла много новых локальных элементов.</item>
+        <item quantity="other">%1$d локальных элементов ожидают. Они не были отправлены автоматически, потому что первая синхронизация нашла много новых локальных элементов.</item>
+    </plurals>
     <string name="upload_them">Отправить их</string>
     <string name="missing_server_body">Этот закреплённый путь отсутствует на сервере. Ничего не удалено локально и ничего не будет отправлено.</string>
     <string name="open_parent_folder">Открыть родительскую папку</string>
@@ -387,5 +429,18 @@
     <string name="syncing_progress_short">%1$d/%2$d · %3$s из %4$s</string>
     <string name="settings_sync_update_notifications">Уведомлять об обновлении файлов синхронизацией</string>
     <string name="settings_sync_update_notifications_summary">По умолчанию выключено. Конфликты и ошибки показываются всегда.</string>
+
+    <!-- Accessibility and externalized URLs -->
+    <string name="switch_state_on">Включено</string>
+    <string name="switch_state_off">Выключено</string>
+    <string name="notification_unread">Непрочитано</string>
+    <string name="notification_read">Прочитано</string>
+    <string name="details_for_format">Сведения о %1$s</string>
+    <string name="folder_actions">Действия с папкой</string>
+    <string name="about_source_url">https://github.com/mgarmash/filex-android</string>
+    <string name="default_shared_file_name">отправленный-файл</string>
+    <string name="license_entry_format">%1$s · %2$s</string>
+    <string name="share_text_with_pin_format">%1$s
+PIN-код: %2$s</string>
 
 </resources>

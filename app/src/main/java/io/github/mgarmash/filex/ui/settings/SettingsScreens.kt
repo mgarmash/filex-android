@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -55,6 +58,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -378,7 +385,7 @@ fun AboutRoute(
             SettingsSection(stringResource(R.string.about_title)) {
                 InfoRow(
                     stringResource(R.string.about_app_version),
-                    "${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})",
+                    stringResource(R.string.version_format, BuildConfig.VERSION_NAME, BuildConfig.BUILD_TYPE),
                 )
                 HorizontalDivider()
                 InfoRow(
@@ -390,13 +397,18 @@ fun AboutRoute(
                 HorizontalDivider()
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.about_source)) },
-                    supportingContent = { Text("https://github.com/mgarmash/filex-android") },
+                    supportingContent = { Text(stringResource(R.string.about_source_url)) },
                     trailingContent = {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                     },
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri("https://github.com/mgarmash/filex-android")
-                    },
+                    modifier = Modifier
+                        .semantics(mergeDescendants = true) {}
+                        .clickable(
+                            onClickLabel = stringResource(R.string.open_in_browser),
+                            role = Role.Button,
+                        ) {
+                            uriHandler.openUri("https://github.com/mgarmash/filex-android")
+                        },
                 )
                 HorizontalDivider()
                 NavigationRow(
@@ -450,7 +462,11 @@ fun LicensesRoute(
                     ListItem(
                         headlineContent = {
                             Text(
-                                "${entry.name} · ${entry.license}",
+                                stringResource(
+                                    R.string.license_entry_format,
+                                    entry.name,
+                                    entry.license ?: stringResource(R.string.unknown),
+                                ),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -458,9 +474,15 @@ fun LicensesRoute(
                         supportingContent = {
                             Text(entry.url ?: entry.coordinates)
                         },
-                        modifier = Modifier.clickable(enabled = entry.url != null) {
-                            entry.url?.let(uriHandler::openUri)
-                        },
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) {}
+                            .clickable(
+                                enabled = entry.url != null,
+                                onClickLabel = stringResource(R.string.open_in_browser),
+                                role = Role.Button,
+                            ) {
+                                entry.url?.let(uriHandler::openUri)
+                            },
                     )
                     HorizontalDivider()
                 }
@@ -514,7 +536,13 @@ private fun ChoiceRow(title: String, value: String, onClick: () -> Unit) {
         trailingContent = {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .semantics(mergeDescendants = true) {}
+            .clickable(
+                onClickLabel = title,
+                role = Role.Button,
+                onClick = onClick,
+            ),
     )
 }
 
@@ -526,7 +554,13 @@ private fun NavigationRow(title: String, summary: String, onClick: () -> Unit) {
         trailingContent = {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .semantics(mergeDescendants = true) {}
+            .clickable(
+                onClickLabel = title,
+                role = Role.Button,
+                onClick = onClick,
+            ),
     )
 }
 
@@ -538,17 +572,27 @@ private fun SwitchRow(
     testTag: String,
     summary: String? = null,
 ) {
+    val stateText = stringResource(if (checked) R.string.switch_state_on else R.string.switch_state_off)
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = summary?.let { { Text(it) } },
         trailingContent = {
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
-                modifier = Modifier.testTag(testTag),
+                onCheckedChange = null,
+                modifier = Modifier.clearAndSetSemantics {},
             )
         },
-        modifier = Modifier.clickable { onCheckedChange(!checked) },
+        modifier = Modifier
+            .semantics(mergeDescendants = true) {
+                stateDescription = stateText
+            }
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .testTag(testTag),
     )
 }
 
@@ -571,13 +615,22 @@ private fun <T> ChoiceDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .heightIn(min = 48.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .selectable(
+                                selected = option == selected,
+                                role = Role.RadioButton,
+                            ) {
                                 onSelect(option)
                                 onDismiss()
                             }
                             .padding(vertical = 6.dp),
                     ) {
-                        RadioButton(selected = option == selected, onClick = null)
+                        RadioButton(
+                            selected = option == selected,
+                            onClick = null,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
                         Text(
                             text = optionLabel(option),
                             modifier = Modifier.padding(start = 8.dp),

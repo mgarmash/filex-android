@@ -45,7 +45,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -371,6 +375,11 @@ private fun FilexBottomBar(navController: NavHostController, unreadCount: Int) {
             selected = destination?.hasRoute<More>() == true,
             onClick = { navController.navigate(More) { launchSingleTop = true } },
             icon = {
+                val badgeDescription = pluralStringResource(
+                    R.plurals.notifications_unread_format,
+                    unreadCount.coerceAtLeast(1),
+                    unreadCount,
+                )
                 BadgedBox(
                     badge = {
                         if (unreadCount > 0) {
@@ -378,6 +387,13 @@ private fun FilexBottomBar(navController: NavHostController, unreadCount: Int) {
                                 Text(if (unreadCount > 99) "99+" else unreadCount.toString())
                             }
                         }
+                    },
+                    modifier = if (unreadCount > 0) {
+                        Modifier.semantics {
+                            contentDescription = badgeDescription
+                        }
+                    } else {
+                        Modifier
                     },
                 ) {
                     Icon(Icons.Default.MoreHoriz, contentDescription = null)
@@ -470,7 +486,7 @@ private fun MoreScreen(
         MoreRowCard(
             title = stringResource(R.string.notifications_title),
             supporting = if (unreadCount > 0) {
-                stringResource(R.string.notifications_unread_format, unreadCount)
+                pluralStringResource(R.plurals.notifications_unread_format, unreadCount, unreadCount)
             } else {
                 null
             },
@@ -500,7 +516,12 @@ private fun MoreRowCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
-            .clickable(onClick = onClick),
+            .semantics(mergeDescendants = true) {}
+            .clickable(
+                onClickLabel = title,
+                role = Role.Button,
+                onClick = onClick,
+            ),
     ) {
         ListItem(
             headlineContent = { Text(title) },

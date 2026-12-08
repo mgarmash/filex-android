@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">filex</string>
-    <string name="version_format">Version %1$s</string>
+    <string name="version_format">Version %1$s (%2$s)</string>
 
     <string name="continue_button">Continue</string>
     <string name="onboarding_server_title">Connect to your server</string>
@@ -90,7 +90,10 @@
     <string name="action_failed">The action failed. Try again.</string>
     <string name="full_path_label">Full path</string>
     <string name="size_label">Size</string>
-    <string name="size_exact_format">%1$s bytes (%2$s)</string>
+    <plurals name="size_exact_format">
+        <item quantity="one">%1$s byte (%2$s)</item>
+        <item quantity="other">%1$s bytes (%2$s)</item>
+    </plurals>
     <string name="modified_label">Modified</string>
     <string name="type_label">Type</string>
     <string name="node_id_label">Server node id</string>
@@ -130,7 +133,10 @@
     <string name="android_channel_settings">Android channel settings</string>
     <string name="android_channel_settings_body">Manage sound, importance and badges for each channel.</string>
     <string name="notification_delivery_limits">While the app is open, the bell is checked every 30 seconds. In the background Android checks it at most about every 15 minutes; battery saver and Doze can delay this further, and a force-stopped app delivers nothing until it is opened again.</string>
-    <string name="notifications_unread_format">%1$d unread</string>
+    <plurals name="notifications_unread_format">
+        <item quantity="one">%1$d unread notification</item>
+        <item quantity="other">%1$d unread notifications</item>
+    </plurals>
     <string name="open_in_browser">Open in browser</string>
     <string name="trash_item_message">This item is in the server trash.</string>
 
@@ -204,7 +210,10 @@
     <string name="share_expiry_seven_days">7 days</string>
     <string name="share_expiry_custom">Custom date</string>
     <string name="share_select_date">Select date</string>
-    <string name="share_max_days_format">The server allows at most %1$d days.</string>
+    <plurals name="share_max_days_format">
+        <item quantity="one">The server allows at most %1$d day.</item>
+        <item quantity="other">The server allows at most %1$d days.</item>
+    </plurals>
     <string name="share_max_downloads_label">Max downloads</string>
     <string name="share_max_downloads_help">Empty means unlimited; 1–9999 otherwise.</string>
     <string name="share_max_downloads_invalid">Enter a number from 1 to 9999 or leave empty.</string>
@@ -225,7 +234,10 @@
     <string name="share_created_format">Created: %1$s</string>
     <string name="share_expiry_format">Expiry: %1$s</string>
     <string name="share_no_expiry">none</string>
-    <string name="share_downloads_format">Downloads: %1$d/%2$s</string>
+    <plurals name="share_downloads_format">
+        <item quantity="one">%1$d download used; limit: %2$s</item>
+        <item quantity="other">%1$d downloads used; limit: %2$s</item>
+    </plurals>
     <string name="share_unlimited">unlimited</string>
     <string name="share_pin_protected">PIN protected</string>
     <string name="share_state_active">Active</string>
@@ -335,7 +347,15 @@
     <string name="pin_error">Could not update the offline copy</string>
     <string name="offline_copy_removed">Offline copy removed</string>
     <string name="unpin_changes_title">Remove offline copy?</string>
-    <string name="unpin_changes_body">%1$d local items are waiting to upload and %2$d deletions are not synced yet. Sync first, or discard those local changes.</string>
+    <plurals name="unpin_pending_uploads">
+        <item quantity="one">%1$d local item</item>
+        <item quantity="other">%1$d local items</item>
+    </plurals>
+    <plurals name="unpin_pending_deletions">
+        <item quantity="one">%1$d deletion</item>
+        <item quantity="other">%1$d deletions</item>
+    </plurals>
+    <string name="unpin_changes_body">Local changes are waiting — upload: %1$s; delete: %2$s. Sync first, or discard those local changes.</string>
     <string name="sync_now">Sync now</string>
     <string name="discard_local_changes">Discard</string>
     <string name="open_for_editing">Open for editing</string>
@@ -360,7 +380,10 @@
     <string name="pin_status_error">Error</string>
     <string name="pin_status_missing_server">Missing on server</string>
     <string name="pin_status_missing_local">Local copy missing</string>
-    <string name="pin_status_holding">Holding %1$d</string>
+    <plurals name="pin_status_holding">
+        <item quantity="one">Holding: %1$d item</item>
+        <item quantity="other">Holding: %1$d items</item>
+    </plurals>
     <string name="pin_status_auth">Sign-in required</string>
     <string name="last_success_format">Last sync: %1$s</string>
     <string name="never_synced">Never synced</string>
@@ -372,7 +395,10 @@
     <string name="last_run_summary_format">Planned %1$d · applied %2$d · uploaded %3$d · downloaded %4$d · removed here %5$d · removed on server %6$d · conflicts %7$d · identical %8$d · held %9$d · failed %10$d · %11$s ms</string>
     <string name="issues_title">Issues</string>
     <string name="no_issues">No sync issues</string>
-    <string name="hold_card_body">%1$d local items are waiting. They were not uploaded automatically because the first sync found many new local items.</string>
+    <plurals name="hold_card_body">
+        <item quantity="one">%1$d local item is waiting. It was not uploaded automatically because the first sync found many new local items.</item>
+        <item quantity="other">%1$d local items are waiting. They were not uploaded automatically because the first sync found many new local items.</item>
+    </plurals>
     <string name="upload_them">Upload them</string>
     <string name="missing_server_body">This pinned path is missing on the server. Nothing was deleted locally and nothing will be uploaded.</string>
     <string name="open_parent_folder">Open parent folder</string>
@@ -383,5 +409,18 @@
     <string name="syncing_progress_short">%1$d/%2$d · %3$s of %4$s</string>
     <string name="settings_sync_update_notifications">Notify when sync updates files</string>
     <string name="settings_sync_update_notifications_summary">Off by default. Conflicts and errors are always shown.</string>
+
+    <!-- Accessibility and externalized URLs -->
+    <string name="switch_state_on">On</string>
+    <string name="switch_state_off">Off</string>
+    <string name="notification_unread">Unread</string>
+    <string name="notification_read">Read</string>
+    <string name="details_for_format">Details for %1$s</string>
+    <string name="folder_actions">Folder actions</string>
+    <string name="about_source_url">https://github.com/mgarmash/filex-android</string>
+    <string name="default_shared_file_name">shared-file</string>
+    <string name="license_entry_format">%1$s · %2$s</string>
+    <string name="share_text_with_pin_format">%1$s
+PIN: %2$s</string>
 
 </resources>

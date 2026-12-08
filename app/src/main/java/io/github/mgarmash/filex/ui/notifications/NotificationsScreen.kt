@@ -39,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -200,6 +203,9 @@ fun NotificationsContent(
 @Composable
 private fun NotificationRow(item: BellNotification, onClick: () -> Unit) {
     val context = LocalContext.current
+    val stateText = stringResource(
+        if (item.readAt == null) R.string.notification_unread else R.string.notification_read,
+    )
     ListItem(
         headlineContent = {
             Text(
@@ -238,7 +244,14 @@ private fun NotificationRow(item: BellNotification, onClick: () -> Unit) {
             }
         },
         modifier = Modifier
-            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                stateDescription = stateText
+            }
+            .clickable(
+                onClickLabel = stringResource(R.string.open),
+                role = Role.Button,
+                onClick = onClick,
+            )
             .testTag("notification-row-${item.id}"),
     )
 }
