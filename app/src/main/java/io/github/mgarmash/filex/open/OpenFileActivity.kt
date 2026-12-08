@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.open
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -45,14 +46,24 @@ class OpenFileActivity : ComponentActivity() {
         val resolved = OpenFileMimeTypes.resolve(request.mimeType, request.file.name)
         val open = try {
             OpenFileIntents.viewIntent(this, request.file, resolved.value, request.edit)
-        } catch (error: IllegalArgumentException) {
+        } catch (_: IllegalArgumentException) {
             finish()
             return
         }
+        val hasHandler = packageManager.queryIntentActivities(open, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
+        val launch = if (hasHandler) {
+            Intent.createChooser(open, null).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (request.edit) addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                clipData = open.clipData
+            }
+        } else {
+            open
+        }
         try {
-            startActivity(open)
+            startActivity(launch)
             finish()
-        } catch (error: ActivityNotFoundException) {
+        } catch (_: ActivityNotFoundException) {
             val reason = if (resolved.source == MimeTypeSource.FALLBACK) {
                 OpenFailureReason.UNKNOWN_TYPE
             } else {
@@ -88,7 +99,7 @@ class OpenFileActivity : ComponentActivity() {
         try {
             startActivity(chooser)
             finish()
-        } catch (error: ActivityNotFoundException) {
+        } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.action_failed, Toast.LENGTH_LONG).show()
         }
     }
