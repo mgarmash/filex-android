@@ -2,15 +2,14 @@ package io.github.mgarmash.filex.push
 
 import io.github.mgarmash.filex.FilexApp
 import org.unifiedpush.android.connector.FailedReason
-import org.unifiedpush.android.connector.INSTANCE_DEFAULT
 import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
 
 class FilexPushService : PushService() {
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
-        if (instance != INSTANCE_DEFAULT) return
-        controller().onNewEndpoint(
+        router().onNewEndpoint(
+            instance,
             UnifiedPushEndpointData(
                 url = endpoint.url,
                 p256dh = endpoint.pubKeySet?.pubKey,
@@ -21,13 +20,12 @@ class FilexPushService : PushService() {
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
-        if (instance != INSTANCE_DEFAULT) return
-        controller().onMessage()
+        router().onMessage(instance)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {
-        if (instance != INSTANCE_DEFAULT) return
-        controller().onRegistrationFailed(
+        router().onRegistrationFailed(
+            instance,
             when (reason) {
                 FailedReason.INTERNAL_ERROR -> PushRegistrationFailureReason.INTERNAL_ERROR
                 FailedReason.NETWORK -> PushRegistrationFailureReason.NETWORK
@@ -38,9 +36,13 @@ class FilexPushService : PushService() {
     }
 
     override fun onUnregistered(instance: String) {
-        if (instance != INSTANCE_DEFAULT) return
-        controller().onUnregistered()
+        router().onUnregistered(instance)
     }
 
-    private fun controller(): UnifiedPushController = (application as FilexApp).container.unifiedPushController
+    private fun router(): UnifiedPushControllerRegistry =
+        eventRouterOverride ?: (application as FilexApp).container.unifiedPushControllerRegistry
+
+    companion object {
+        internal var eventRouterOverride: UnifiedPushControllerRegistry? = null
+    }
 }
