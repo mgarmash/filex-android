@@ -17,3 +17,18 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockwebserver)
 }
+
+val integrationTestSourceSet = sourceSets.create("integrationTest") {
+    java.srcDir("src/integrationTest/java")
+    resources.srcDir("src/integrationTest/resources")
+    compileClasspath += sourceSets.getByName("main").output + configurations.getByName("testCompileClasspath")
+    runtimeClasspath += output + compileClasspath + configurations.getByName("testRuntimeClasspath")
+}
+
+tasks.register<Test>("integrationTest") {
+    description = "Runs API contract tests against a disposable filex server."
+    group = "verification"
+    testClassesDirs = integrationTestSourceSet.output.classesDirs
+    classpath = integrationTestSourceSet.runtimeClasspath
+    shouldRunAfter(tasks.named("test"))
+}

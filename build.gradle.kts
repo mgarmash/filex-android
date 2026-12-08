@@ -7,3 +7,9 @@ plugins {
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.licensee) apply false
 }
+
+tasks.register("integrationTest") {
+    description = "Runs all integration tests against a disposable filex server."
+    group = "verification"
+    dependsOn(":core:api:integrationTest", ":core:data:integrationTest")
+}

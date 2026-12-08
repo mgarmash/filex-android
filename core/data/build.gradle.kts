@@ -52,3 +52,26 @@ dependencies {
     testImplementation(libs.okhttp)
     testImplementation(libs.mockwebserver)
 }
+
+tasks.withType<Test>().configureEach {
+    if (name == "testDebugUnitTest") {
+        filter {
+            excludeTestsMatching("io.github.mgarmash.filex.data.integration.*")
+        }
+    }
+}
+
+afterEvaluate {
+    val debugUnitTest = tasks.getByName<Test>("testDebugUnitTest")
+    tasks.register<Test>("integrationTest") {
+        description = "Runs sync end-to-end tests against a disposable filex server."
+        group = "verification"
+        dependsOn("compileDebugUnitTestKotlin")
+        testClassesDirs = debugUnitTest.testClassesDirs
+        classpath = debugUnitTest.classpath
+        filter {
+            includeTestsMatching("io.github.mgarmash.filex.data.integration.*")
+        }
+        shouldRunAfter(debugUnitTest)
+    }
+}
