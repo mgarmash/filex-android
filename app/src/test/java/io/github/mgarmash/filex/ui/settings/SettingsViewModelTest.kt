@@ -11,7 +11,7 @@ import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.repo.DiagnosticsRepository
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.settings.SyncInterval
-import io.github.mgarmash.filex.work.SyncAllWorker
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.work.SyncScheduler
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +66,11 @@ class SettingsViewModelTest {
             )
             val viewModel = SettingsViewModel(
                 settingsStore = settingsStore,
-                syncScheduler = SyncScheduler(workManager, ioDispatcher = Dispatchers.Unconfined),
+                syncScheduler = SyncScheduler(
+                    workManager,
+                    accountIdsProvider = { listOf(LEGACY_ACCOUNT_ID) },
+                    ioDispatcher = Dispatchers.Unconfined,
+                ),
                 diagnosticsRepository = diagnostics,
                 pinsDirectory = File(context.filesDir, "test-pins"),
                 viewCacheDirectory = File(context.cacheDir, "test-open"),
@@ -78,7 +82,7 @@ class SettingsViewModelTest {
             viewModel.applySyncInterval(SyncInterval.M15)
 
             assertEquals(SyncInterval.M15, settingsStore.syncInterval.first())
-            val intervalTags = workManager.getWorkInfosForUniqueWork(SyncAllWorker.UNIQUE_WORK_NAME).get()
+            val intervalTags = workManager.getWorkInfosForUniqueWork(SyncScheduler.accountWorkName(LEGACY_ACCOUNT_ID)).get()
                 .single().tags
             assertTrue(intervalTags.contains(SyncScheduler.TAG_INTERVAL_PREFIX + SyncInterval.M15.name))
 
@@ -87,7 +91,7 @@ class SettingsViewModelTest {
 
             assertEquals(true, settingsStore.wifiOnly.first())
             assertEquals(true, settingsStore.chargingOnly.first())
-            val constraintTags = workManager.getWorkInfosForUniqueWork(SyncAllWorker.UNIQUE_WORK_NAME).get()
+            val constraintTags = workManager.getWorkInfosForUniqueWork(SyncScheduler.accountWorkName(LEGACY_ACCOUNT_ID)).get()
                 .single().tags
             assertTrue(constraintTags.contains(SyncScheduler.TAG_NETWORK_PREFIX + "UNMETERED"))
             assertTrue(constraintTags.contains(SyncScheduler.TAG_CHARGING_PREFIX + true))

@@ -6,12 +6,13 @@ Decisions and their reasons are in `docs/adr/`.
 
 > **Planned v0.2 notice:** the final section of this file,
 > "Remaining planned multi-account contract deltas (ADR-0008)", contains target
-> contracts still waiting for T-22…T-27. T-20 account identity, schema v3,
-> credential scoping, migration and disk/cache ownership are implemented, and
+> contracts still waiting for T-23…T-27. T-20 account identity, schema v3,
+> credential scoping, migration and disk/cache ownership are implemented;
 > T-21 implemented the account directory, account-keyed connection ownership,
 > explicit account parameters in repositories and account-attributed 401
-> handling. Those implemented contracts are described by the earlier
-> current-tree sections.
+> handling; and T-22 implemented account-scoped sync/transfer worker identity,
+> scheduling, validation and legacy-work migration. Those implemented contracts
+> are described by the earlier current-tree sections.
 
 ## Modules and packages
 
@@ -359,12 +360,15 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`,
   `nav_open_notification_settings` (instant-push re-authentication), `nav_pin_id`
   (sync notifications open pin details).
-- Workers (`.work`): `SyncAllWorker` (periodic fan-out), `SyncPinWorker` (unique
-  `sync-<pinId>`, one pin per run, `KEEP` unless replacing an idle stale request;
-  retry on I/O/remote failures and failure plus re-auth state on auth failures),
-  `TransferWorker` (unique `transfer-<id>`),
+- Workers (`.work`): `SyncAccountWorker` (periodic per-account fan-out, unique
+  `sync-account-<accountId>`), `SyncPinWorker` (unique
+  `sync-<accountId>-<pinId>`, one pin per run, `KEEP` unless replacing an idle
+  stale request; retry on I/O/remote failures and failure plus re-auth state on
+  auth failures), `TransferWorker` (unique `transfer-<accountId>-<id>`, `KEEP`),
   `NotificationPollWorker` (periodic + one-time `notif-now`),
-  `CacheSweepWorker` (daily).
+  `CacheSweepWorker` (daily and global over both legacy and account-scoped
+  view-cache layouts). Manual "sync all" fans out to every account but has no
+  durable global WorkManager identity.
 - Foreground notifications: channel `progress` (low importance),
   `foregroundServiceType="dataSync"` declared on WorkManager's
   `SystemForegroundService` in the manifest with
@@ -408,14 +412,15 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 
 ## Remaining planned multi-account contract deltas (ADR-0008)
 
-This section is the binding target for the remaining T-22…T-27 work. T-20
+This section is the binding target for the remaining T-23…T-27 work. T-20
 implemented the account identity model, schema v3, migration, scoped
 credentials and scoped disk/cache layout described above. T-21 implemented the
 account directory, explicit account-keyed repository/DAO operations,
 account-owned `ServerConnection` cache, and per-account unauthorized
-attribution. The T-21 contracts repeated here are implemented context for
-those later tasks; worker identity, UnifiedPush routing, DocumentsProvider ids
-and account UI remain planned. ADR-0008 is the rationale and migration authority.
+attribution. T-22 implemented account-scoped sync/transfer worker identity,
+manual fan-out, row validation, selective account cancellation and legacy
+sync/transfer work migration. UnifiedPush routing, DocumentsProvider ids and
+account UI remain planned. ADR-0008 is the rationale and migration authority.
 
 ### Connection ownership
 
@@ -518,22 +523,30 @@ safety contract, not an efficiency mistake.
 
 ### Worker identity deltas
 
-Planned unique names and tags:
+Implemented sync and transfer unique names and tags:
 
 | Work | Unique name | Tags |
 | --- | --- | --- |
 | periodic account sync fan-out | `sync-account-<accountId>` | `account:<accountId>`, `sync-account` |
 | one pin | `sync-<accountId>-<pinId>` | `account:<accountId>`, `sync-pin` |
 | one transfer | `transfer-<accountId>-<transferId>` | `account:<accountId>`, `transfers` |
-| notification periodic | `notif-poll-<accountId>` | `account:<accountId>`, `notif-poll` |
-| notification immediate | `notif-now-<accountId>` | `account:<accountId>`, `notif-poll` |
 | cache sweep | unchanged global name | no account |
 
-Workers receive account id in input data and verify it against the durable row
-before executing. Legacy v0.1 names (`sync-all`, `sync-<pinId>`,
-`transfer-<id>`, `notif-poll`, `notif-now`) are migration inputs only: cancel
-and requeue unfinished work once, idempotently. Selective sign-out cancels by
-tag `account:<accountId>` and never calls `cancelAllWork()`.
+Planned notification worker names and tags:
+
+| Work | Unique name | Tags |
+| --- | --- | --- |
+| notification periodic | `notif-poll-<accountId>` | `account:<accountId>`, `notif-poll` |
+| notification immediate | `notif-now-<accountId>` | `account:<accountId>`, `notif-poll` |
+
+Sync and transfer workers receive account id in input data and verify it against
+the durable row before executing. A missing row or account mismatch is a
+successful no-op; workers never fall back to the active account. Legacy v0.1
+sync/transfer names (`sync-all`, `sync-<pinId>`, `transfer-<id>`) are migration
+inputs only: cancel and requeue unfinished work once, idempotently, without
+duplicating already migrated scoped work. Legacy notification names remain
+migration inputs for the notification task. Selective sign-out cancels by tag
+`account:<accountId>` and never calls `cancelAllWork()`.
 
 ### Notification and UnifiedPush deltas
 

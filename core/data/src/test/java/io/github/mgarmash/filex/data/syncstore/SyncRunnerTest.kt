@@ -11,10 +11,12 @@ import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.db.newTestDatabase
+import io.github.mgarmash.filex.data.db.testAccountRow
 import io.github.mgarmash.filex.data.db.testPin
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.sync.RunStatus
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.File
 import java.time.Clock
@@ -28,6 +30,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -114,6 +117,39 @@ class SyncRunnerTest {
 
         assertEquals("issues=${result.issues} pin=${db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)}", RunStatus.SUCCESS, result.status)
         assertEquals("single", File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/pin/single.txt").readText())
+    }
+
+
+    @Test
+    fun identicalRemotePathsInDifferentAccountsUseIsolatedMirrorRoots() = runBlocking {
+        tiny.putFile("Files://shared/same.txt", "alpha", 3_000)
+        val otherAccount = AccountId("00000000-0000-4000-8000-000000000002")
+        db.accountDao().upsert(testAccountRow(otherAccount, tiny.url()))
+        val legacyPinId = db.pinDao().insert(testPin("Files://shared"))
+        val otherPinId = db.pinDao().insert(testPin("Files://shared").copy(accountId = otherAccount))
+        val filesDir = temp.newFolder("files")
+        val runner = newRunner(filesDir, this)
+
+        val legacyResult = runner.run(LEGACY_ACCOUNT_ID, legacyPinId, RunMode.MANUAL)
+        val otherResult = runner.run(otherAccount, otherPinId, RunMode.MANUAL)
+
+        assertEquals(RunStatus.SUCCESS, legacyResult.status)
+        assertEquals(RunStatus.SUCCESS, otherResult.status)
+        val legacyMirror = File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/shared/same.txt")
+        val otherMirror = File(filesDir, "pins/${otherAccount.value}/Files/shared/same.txt")
+        assertNotEquals(legacyMirror.absolutePath, otherMirror.absolutePath)
+        assertEquals("alpha", legacyMirror.readText())
+        assertEquals("alpha", otherMirror.readText())
+
+        val otherBaselineBefore = db.baselineDao().load(otherAccount, otherPinId)
+        legacyMirror.writeText("legacy edit")
+        val uploadResult = runner.run(LEGACY_ACCOUNT_ID, legacyPinId, RunMode.MANUAL)
+
+        assertEquals("issues=${uploadResult.issues}", RunStatus.SUCCESS, uploadResult.status)
+        assertEquals("legacy edit", tiny.fileBytes("Files://shared/same.txt")?.toString(Charsets.UTF_8))
+        assertEquals("alpha", otherMirror.readText())
+        assertEquals(otherBaselineBefore, db.baselineDao().load(otherAccount, otherPinId))
+        assertNotEquals(otherBaselineBefore, db.baselineDao().load(LEGACY_ACCOUNT_ID, legacyPinId))
     }
 
     private fun newRunner(filesDir: File, scope: CoroutineScope): SyncRunner {
