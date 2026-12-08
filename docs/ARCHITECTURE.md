@@ -4,6 +4,12 @@ The binding contracts between modules. Task specs (`docs/tasks/`) refer to the
 names here; change a contract only in a PR that updates this file too.
 Decisions and their reasons are in `docs/adr/`.
 
+> **Planned v0.2 notice:** the final section of this file,
+> "Planned multi-account contract deltas (ADR-0008 — not yet implemented)",
+> contains target contracts for T-20…T-27. Until each task implements and
+> unmarks its part, the earlier single-account sections remain the description
+> of the current tree.
+
 ## Modules and packages
 
 ```
@@ -373,3 +379,284 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   notification that opens notification settings. Turning the feature off and
   signing out call connector `unregister`; the server-side device is not deleted
   because no session is retained.
+
+## Planned multi-account contract deltas (ADR-0008 — not yet implemented)
+
+Everything in this section is **planned, not yet implemented**. It is the
+binding target for T-20…T-27. The earlier sections still describe the current
+single-account implementation. When a task implements one of these contracts,
+it updates the corresponding earlier section and removes the relevant planned
+marking in the same PR. ADR-0008 is the rationale and migration authority.
+
+### Account identity and connection ownership
+
+`:core:model` gains:
+
+```kotlin
+@JvmInline
+value class AccountId(val value: String) {
+    init {
+        require(value.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")))
+    }
+}
+
+val LEGACY_ACCOUNT_ID = AccountId("00000000-0000-4000-8000-000000000001")
+
+data class ServerAccount(
+    val id: AccountId,
+    val serverUrl: String,
+    val userId: Long,
+    val email: String,
+    val username: String,
+    val locale: String?,
+    val displayName: String?,
+    val serverInfo: ServerInfo?,
+    val serverInfoFetchedAt: Long?,
+    val createdAt: Long,
+    val lastUsedAt: Long,
+)
+```
+
+`serverUrl` is always `FilexClient.normalizeBaseUrl` output. The database
+uniqueness rule is `(server_url, user_id)`. `AccountId` is the only durable
+identity passed across module boundaries; UI-active state is never a substitute.
+
+The single-current `ServerConnectionProvider.current()` contract is replaced
+by:
+
+```kotlin
+interface AccountConnectionProvider {
+    suspend fun connection(accountId: AccountId): ServerConnection?
+    suspend fun evict(accountId: AccountId)
+}
+```
+
+Implementations cache by `(accountId, normalizedServerUrl, diagnosticsLogging)`.
+A connection captures the token provider for exactly one account at client
+construction. `FilexClient.Config` gains a per-client unauthorized hook (or an
+equivalent explicitly account-tagged interceptor) so a 401 can mutate only the
+owning account's auth state.
+
+### Planned Room schema v3
+
+| Table | Planned columns/keys | Migration rule |
+| --- | --- | --- |
+| `accounts` | `id` TEXT PK, `server_url`, `user_id`, `email`, `username`, `locale`, `display_name`, `server_info_json`, `server_info_fetched_at`, `created_at`, `last_used_at`; `UNIQUE(server_url, user_id)` | insert `LEGACY_ACCOUNT_ID` placeholder, then fill from legacy DataStore |
+| `push_registrations` | `account_id` PK/FK, `enabled`, `distributor`, `endpoint_hash`, `device_id`, `registered_at`, `reauth_required`, `up_instance` | copy legacy UnifiedPush DataStore metadata for the legacy account |
+| `remote_entries` | `(account_id, path)` PK, existing columns; index `(account_id, parent)` | copy with legacy account id |
+| `folder_fetches` | `(account_id, parent)` PK, existing columns | copy with legacy account id |
+| `pins` | `id` PK auto (preserved), `account_id` FK, existing columns; `UNIQUE(account_id, remote_path)`; `UNIQUE(account_id, id)` | copy with ids and legacy account id |
+| `baseline` | `(account_id, pin_id, rel)` PK, existing signatures; composite FK `(account_id, pin_id)` → `pins(account_id, id)` | copy with legacy account id |
+| `sync_issues` | `id` PK auto (preserved), composite FK `(account_id, pin_id)` → `pins(account_id, id)`, existing columns | copy with legacy account id |
+| `transfers` | `id` PK auto (preserved), `account_id` FK, existing columns; index `(account_id, state)` | copy with ids and legacy account id |
+| `upload_bookmarks` | `(account_id, key)` PK, existing columns | copy unchanged keys with legacy account id |
+| `shares_cache` | `(account_id, id)` PK, existing columns | copy with legacy account id |
+| `notif_state` | `account_id` PK/FK, `last_seen_id`, `last_poll_at` | copy singleton row |
+| `shown_notifications` | `(account_id, id)` PK, `shown_at` | copy rows |
+| `log_events` | unchanged | unchanged, global redacted diagnostics |
+
+Every account-owned row has `account_id REFERENCES accounts(id) ON DELETE
+CASCADE`. `pins.id` and `transfers.id` remain globally unique in the one
+database, but public ids and worker names still include the account. DAOs that
+read or write scoped rows require `AccountId`; only explicitly aggregate UI
+queries may omit it, and they must be read-only.
+
+Migration is `MIGRATION_2_3` plus startup `AccountMigrationManager` as fixed
+by ADR-0008. Upload bookmark digest input remains
+`sha256(baseUrl|remote|localId)` so legacy staged uploads remain resumable.
+
+### TokenStore and SettingsStore deltas
+
+`TokenStore` target contract:
+
+```kotlin
+class TokenStore {
+    suspend fun save(accountId: AccountId, token: String)
+    suspend fun read(accountId: AccountId): String?
+    suspend fun clear(accountId: AccountId)
+}
+```
+
+Each account uses AndroidKeyStore alias `filex_token_<accountId>` and separate
+ciphertext/IV entries. There is no unscoped token API after T-21.
+
+`SettingsStore` remains app-global for sync interval/network/charging,
+transfer parallelism, browse sort, cache limit, notification category toggles,
+theme, diagnostics logging and onboarding state. It gains:
+
+```kotlin
+val activeAccountId: Flow<AccountId?>
+val lastShareAccountId: Flow<AccountId?>
+suspend fun setActiveAccount(accountId: AccountId?)
+suspend fun setLastShareAccount(accountId: AccountId?)
+```
+
+`PendingAuth` gains `accountId: AccountId?`; null means add-account, non-null
+means re-authenticate that account. Server URL, wire profile, capabilities and
+push registration are per-account Room state, not settings. Legacy settings
+keys exist only as migration inputs until `AccountMigrationManager` completes.
+
+`AccountRepository` becomes the account directory/auth facade. Minimum target
+operations:
+
+```kotlin
+fun observeAccounts(): Flow<List<ServerAccount>>
+fun observeActiveAccount(): Flow<ServerAccount?>
+fun observeAuthState(accountId: AccountId): Flow<AuthState>
+suspend fun selectActive(accountId: AccountId)
+suspend fun beginAddAccount(serverUrl: String): PendingAuth
+suspend fun beginReauthenticate(accountId: AccountId): PendingAuth
+suspend fun rename(accountId: AccountId, displayName: String?)
+suspend fun markUnauthorized(accountId: AccountId)
+suspend fun signOut(accountId: AccountId)
+```
+
+Exact implementation may add return types/error results, but may not remove
+the account parameter or collapse state back to one global account.
+
+### Repository and sync-store target signatures
+
+Repository methods that perform server calls or mutate account-owned state
+include the account explicitly. Planned minimum deltas:
+
+```kotlin
+class BrowseRepository {
+    fun observeFolder(accountId: AccountId, path: String): Flow<FolderState>
+    suspend fun refresh(accountId: AccountId, path: String): RefreshResult
+    suspend fun createFolder(accountId: AccountId, parentPath: String, name: String): RefreshResult
+    suspend fun delete(accountId: AccountId, path: String): RefreshResult
+}
+
+class PinRepository {
+    suspend fun pin(accountId: AccountId, entry: RemoteEntry): PinResult
+    suspend fun unpin(accountId: AccountId, pinId: Long, discardLocalChanges: Boolean): UnpinResult
+    fun observePins(accountId: AccountId): Flow<List<PinRow>>
+    fun observeAllPins(): Flow<List<PinRow>>                 // aggregate read-only UI
+    fun observePin(accountId: AccountId, pinId: Long): Flow<PinRow?>
+    suspend fun exactPin(accountId: AccountId, path: String): PinRow?
+    suspend fun coveringPin(accountId: AccountId, path: String): PinRow?
+    fun availability(accountId: AccountId, path: String): Flow<Availability>
+    suspend fun localFile(accountId: AccountId, path: String): File?
+    suspend fun localChildren(accountId: AccountId, path: String): List<RemoteEntry>?
+}
+
+class TransferRepository {
+    suspend fun enqueueDownload(accountId: AccountId, entry: RemoteEntry, purpose: TransferPurpose, destinationUri: String? = null): Long
+    suspend fun enqueueUpload(accountId: AccountId, dir: RemotePath, uri: Uri, displayName: String, decision: UploadCollisionDecision, replacedSignature: String? = null): Long?
+    suspend fun cancel(accountId: AccountId, id: Long)
+    suspend fun retry(accountId: AccountId, id: Long)
+    fun observeQueue(): Flow<List<TransferRow>>              // aggregate read-only UI
+}
+```
+
+Share and notification repositories follow the same rule for refresh,
+creation/revocation and mark-read. `PinSpec` gains `accountId`; the shared
+`SyncStateStore` baseline/state/issue methods gain `accountId` alongside
+`pinId` even though pin ids remain globally unique. This redundancy is a
+safety contract, not an efficiency mistake.
+
+### Disk-layout and cache deltas
+
+Pinned mirror root:
+
+```
+filesDir/pins/<accountId>/<storage>/<path…>
+```
+
+File-pin behavior is unchanged except for the account component: the parent
+directory is the sync-engine root. View cache root:
+
+```
+cacheDir/open/<accountId>/<sha1(remotePath)>/<originalName>
+```
+
+The v0.1 unscoped view cache is evictable legacy data. Migration rewrites
+unfinished managed-cache download rows to the scoped location and may restart
+their partial bytes. Thumbnail cache keys include `accountId` even when the
+thumbnail URL is absolute.
+
+### Worker identity deltas
+
+Planned unique names and tags:
+
+| Work | Unique name | Tags |
+| --- | --- | --- |
+| periodic account sync fan-out | `sync-account-<accountId>` | `account:<accountId>`, `sync-account` |
+| one pin | `sync-<accountId>-<pinId>` | `account:<accountId>`, `sync-pin` |
+| one transfer | `transfer-<accountId>-<transferId>` | `account:<accountId>`, `transfers` |
+| notification periodic | `notif-poll-<accountId>` | `account:<accountId>`, `notif-poll` |
+| notification immediate | `notif-now-<accountId>` | `account:<accountId>`, `notif-poll` |
+| cache sweep | unchanged global name | no account |
+
+Workers receive account id in input data and verify it against the durable row
+before executing. Legacy v0.1 names (`sync-all`, `sync-<pinId>`,
+`transfer-<id>`, `notif-poll`, `notif-now`) are migration inputs only: cancel
+and requeue unfinished work once, idempotently. Selective sign-out cancels by
+tag `account:<accountId>` and never calls `cancelAllWork()`.
+
+### Notification and UnifiedPush deltas
+
+`push_registrations.up_instance` is `INSTANCE_DEFAULT` for the migrated legacy
+account and `acct-<accountId>` for accounts registered later.
+`FilexPushService` routes endpoint/message/unregistered events by instance to
+the account row. Push remains a wake-up only; it schedules
+`notif-now-<accountId>` and never displays payload content.
+
+Android notification tags and pending-intent identity include the account id.
+Deep links gain `nav_account_id`. Legacy links without it may route to the
+migrated legacy account only under the fallback rule in ADR-0008.
+
+### DocumentsProvider and external-surface deltas
+
+Provider authority remains `${applicationId}.documents`. Planned ids:
+
+```text
+root/document id for account:      account:<accountId>
+canonical pin document id:         pin:<accountId>:<pinId>:<rel>
+legacy compatibility input only:   pin:<pinId>:<rel>
+```
+
+New listings never emit legacy ids. Legacy input resolves only when the
+preserved pin id is globally unambiguous. Root title is
+`filex – <display name or host>`; summary is server URL plus user/email. The
+relative-path grammar, traversal rejection and immutable pin-root rule are
+unchanged.
+
+`ShareTargetActivity` chooses an account before choosing a folder. It uses
+`lastShareAccountId` only as a picker default, not as hidden execution state.
+
+### Navigation deltas
+
+Planned type-safe routes:
+
+```kotlin
+@Serializable data object Servers
+@Serializable data class Storages(val accountId: String)
+@Serializable data class Folder(
+    val accountId: String,
+    val path: String,
+    val selectedPath: String? = null,
+    val trashPath: String? = null,
+)
+@Serializable data class PinDetail(val accountId: String, val pinId: Long)
+@Serializable data class Shares(val accountId: String)
+@Serializable data class Notifications(val accountId: String)
+@Serializable data object AccountList
+@Serializable data class AccountDetail(val accountId: String)
+@Serializable data object AddAccount
+```
+
+`Offline` and `Transfers` remain aggregate bottom-level screens. The Files tab
+hierarchy is always `Servers → Storages(accountId) → Folder(accountId,path)`.
+The account switcher replaces the current server-scoped subtree with the
+target account's remembered location or storage list. It never reuses a remote
+path across accounts and never schedules/cancels background work.
+
+### Selective sign-out contract
+
+`signOut(accountId)` performs only the account-scoped sequence in ADR-0008:
+block new enqueueing, cancel `account:<accountId>` work, unregister that UP
+instance, clear that token/alias, delete only
+`filesDir/pins/<accountId>` and `cacheDir/open/<accountId>`, delete the account
+row (cascading owned rows), then clear active/share defaults if needed.
+`Wipe.wipeAll` must not be used for ordinary sign-out.
