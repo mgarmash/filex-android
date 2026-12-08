@@ -65,6 +65,39 @@ class ServerConnectionFactoryTest {
         check(second.api.health())
         assertEquals("Bearer token-a", server.takeRequest().getHeader("Authorization"))
         assertEquals("Bearer token-b", server.takeRequest().getHeader("Authorization"))
+
+        settings.setActiveAccount(other)
+        assertSame(first, provider.connection(LEGACY_ACCOUNT_ID)!!)
+        assertSame(second, provider.connection(other)!!)
+        db.close()
+    }
+
+    @Test
+    fun unauthorizedResponsesAreAttributedToTheOwningConnectionAccount() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val db = testDb(context)
+        val other = AccountId("22222222-2222-4222-8222-222222222222")
+        db.accountDao().upsert(accountRow(LEGACY_ACCOUNT_ID, server.url("/").toString()))
+        db.accountDao().upsert(accountRow(other, server.url("/").toString(), userId = 2L))
+        val tokens = tokenStore(context)
+        tokens.save(LEGACY_ACCOUNT_ID, "token-a")
+        tokens.save(other, "token-b")
+        val unauthorized = mutableListOf<AccountId>()
+        val provider = AccountConnectionProvider(
+            accountDaoProvider = { db.accountDao() },
+            tokenStore = tokens,
+            settingsStore = SettingsStore(context),
+            okHttp = OkHttpClient(),
+            userAgent = "filex-android/test",
+            debugBuild = false,
+            onUnauthorized = { unauthorized += it },
+        )
+
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"unauthorized"}""")) }
+        runCatching { provider.connection(LEGACY_ACCOUNT_ID)!!.api.health() }
+        runCatching { provider.connection(other)!!.api.health() }
+
+        assertEquals(listOf(LEGACY_ACCOUNT_ID, other), unauthorized)
         db.close()
     }
 

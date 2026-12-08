@@ -28,7 +28,7 @@ fun sortBrowseEntries(entries: List<RemoteEntry>, sort: BrowseSort): List<Remote
 fun thumbnailUrl(serverBaseUrl: String?, thumbUrl: String?, accountId: AccountId): String? {
     val base = serverBaseUrl?.trimEnd('/')?.takeUnless { it.isEmpty() } ?: return null
     val suffix = thumbUrl?.takeIf { it.startsWith("/") } ?: return null
-    return base + suffix + "#account=" + android.net.Uri.encode(accountId.value)
+    return base + suffix + "#account=" + accountId.value
 }
 
 private fun typeRank(entry: RemoteEntry): Int = when (entry.type) {

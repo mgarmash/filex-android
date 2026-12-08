@@ -122,7 +122,7 @@ class AppContainer(private val context: Context) {
             var request = builder.build()
             if (request.header("Authorization") == null) {
                 request.url.fragment?.substringAfter("account=", "")?.takeUnless { it.isEmpty() }?.let { encoded ->
-                    val accountId = AccountId(android.net.Uri.decode(encoded))
+                    val accountId = AccountId(encoded)
                     tokenProvider(accountId)()?.takeUnless { it.isEmpty() }?.let { token ->
                         request = request.newBuilder().header("Authorization", "Bearer $token").build()
                     }

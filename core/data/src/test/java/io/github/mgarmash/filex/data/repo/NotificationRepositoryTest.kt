@@ -7,6 +7,7 @@ import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.NotifStateRow
 import io.github.mgarmash.filex.data.db.newTestDatabase
+import io.github.mgarmash.filex.data.db.testAccountRow
 import io.github.mgarmash.filex.data.settings.NotificationCategory
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
@@ -184,6 +185,26 @@ class NotificationRepositoryTest {
         repository.markAllRead(LEGACY_ACCOUNT_ID)
         assertFalse(repository.observeBell(LEGACY_ACCOUNT_ID).first().items.any { it.readAt == null })
         assertEquals(0, repository.unreadCount(LEGACY_ACCOUNT_ID).first())
+    }
+
+    @Test
+    fun pollDedupeAndLastSeenAreIndependentForIdenticalServerNotificationIds() = runTest {
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        database.accountDao().upsert(testAccountRow(otherAccount, server.url("/").toString()))
+        newRepository(backgroundScope)
+        database.notifStateDao().save(NotifStateRow(accountId = LEGACY_ACCOUNT_ID, lastSeenId = 0L, lastPollAt = 0L))
+        database.notifStateDao().save(NotifStateRow(accountId = otherAccount, lastSeenId = 0L, lastPollAt = 0L))
+        server.enqueue(json(page(notification(id = 1, event = "drop.received"))))
+        val first = repository.poll(LEGACY_ACCOUNT_ID)
+        server.enqueue(json(page(notification(id = 1, event = "drop.received"))))
+        val second = repository.poll(otherAccount)
+
+        assertEquals(listOf(1L), first.map { it.row.id })
+        assertEquals(listOf(1L), second.map { it.row.id })
+        assertEquals(1L, database.notifStateDao().get(LEGACY_ACCOUNT_ID)?.lastSeenId)
+        assertEquals(1L, database.notifStateDao().get(otherAccount)?.lastSeenId)
+        assertTrue(database.shownNotificationDao().exists(LEGACY_ACCOUNT_ID, 1L))
+        assertTrue(database.shownNotificationDao().exists(otherAccount, 1L))
     }
 
     @Test

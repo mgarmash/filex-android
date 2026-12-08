@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -97,6 +98,21 @@ class PinRepositoryTest {
         assertTrue(File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/docs").isDirectory)
         assertTrue(File(filesDir, "pins/${otherAccount.value}/Files/docs").isDirectory)
         assertTrue(first.pinId != second.pinId)
+    }
+
+    @Test
+    fun absorbingAChildPinDoesNotAbsorbTheSamePathInAnotherAccount() = runTest {
+        val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        db.accountDao().upsert(testAccountRow(otherAccount))
+        val legacyChild = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs/child", EntryType.DIR)) as PinResult.Pinned
+        val otherChild = repository.pin(otherAccount, entry("Files://docs/child", EntryType.DIR)) as PinResult.Pinned
+
+        val parent = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+
+        assertEquals(1, parent.absorbedPins)
+        assertNull(db.pinDao().get(LEGACY_ACCOUNT_ID, legacyChild.pinId))
+        assertNotNull(db.pinDao().get(otherAccount, otherChild.pinId))
+        assertEquals(listOf("Files://docs/child"), repository.observePins(otherAccount).first().map { it.remotePath })
     }
 
     @Test

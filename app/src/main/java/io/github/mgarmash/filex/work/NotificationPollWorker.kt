@@ -15,6 +15,7 @@ import io.github.mgarmash.filex.FilexApp
 import io.github.mgarmash.filex.api.UnauthorizedException
 import io.github.mgarmash.filex.data.repo.NotificationRepository
 import io.github.mgarmash.filex.notify.Notifier
+import io.github.mgarmash.filex.model.AccountId
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -43,16 +44,24 @@ class NotificationPollWorker(
         val notifier = notifierOverride ?: testNotifier ?: container?.notifier ?: return Result.success()
         return try {
             notifier.ensureChannels()
-            val rows = container?.accountRepository?.observeAccounts()?.first().orEmpty()
-                .flatMap { account -> repository.poll(account.id) }
+            val accounts = testAccountIds ?: container?.accountRepository?.observeAccounts()?.first().orEmpty().map { it.id }
+            val rows = mutableListOf<io.github.mgarmash.filex.data.repo.CategorizedNotification>()
+            var retryNeeded = false
+            for (accountId in accounts) {
+                try {
+                    rows += repository.poll(accountId)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: UnauthorizedException) {
+                    // The owning connection already attributed the 401; other accounts still poll.
+                } catch (error: IOException) {
+                    retryNeeded = true
+                }
+            }
             if (rows.isNotEmpty()) notifier.notifyBell(rows)
-            Result.success()
+            if (retryNeeded && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
         } catch (error: CancellationException) {
             throw error
-        } catch (error: UnauthorizedException) {
-            Result.success()
-        } catch (error: IOException) {
-            if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
         }
     }
 
@@ -63,6 +72,7 @@ class NotificationPollWorker(
 
         internal var testRepository: NotificationRepository? = null
         internal var testNotifier: Notifier? = null
+        internal var testAccountIds: List<AccountId>? = null
 
         fun enqueuePeriodic(workManager: WorkManager) {
             val request = PeriodicWorkRequestBuilder<NotificationPollWorker>(15, TimeUnit.MINUTES)

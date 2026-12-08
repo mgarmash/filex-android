@@ -39,6 +39,19 @@ class BrowseOrderingTest {
         assertEquals(listOf("Alpha", "beta", "zeta"), sorted.map { it.path.name })
     }
 
+    @Test
+    fun thumbnailUrlsAreNamespacedByAccount() {
+        val first = thumbnailUrl("https://server.example", "/thumb/1", io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID)
+        val other = thumbnailUrl(
+            "https://server.example",
+            "/thumb/1",
+            io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002"),
+        )
+
+        assertEquals("https://server.example/thumb/1#account=00000000-0000-4000-8000-000000000001", first)
+        assertEquals("https://server.example/thumb/1#account=00000000-0000-4000-8000-000000000002", other)
+    }
+
     private fun entry(
         name: String,
         type: EntryType,
