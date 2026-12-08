@@ -60,11 +60,13 @@ import io.github.mgarmash.filex.nav.Folder
 import io.github.mgarmash.filex.nav.More
 import io.github.mgarmash.filex.nav.Offline
 import io.github.mgarmash.filex.nav.Onboarding
+import io.github.mgarmash.filex.nav.Shares
 import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
 import io.github.mgarmash.filex.ui.browse.FolderRoute
 import io.github.mgarmash.filex.ui.browse.StoragesRoute
 import io.github.mgarmash.filex.ui.onboarding.OnboardingScreen
+import io.github.mgarmash.filex.ui.share.SharesRoute
 import kotlinx.coroutines.launch
 
 @Composable
@@ -170,6 +172,13 @@ private fun SignedInNavHost(
                     MoreScreen(
                         authState = authState,
                         onAccount = { navController.navigate(Account) },
+                        onShares = { navController.navigate(Shares) },
+                    )
+                }
+                composable<Shares> {
+                    SharesRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
                     )
                 }
                 composable<Account> {
@@ -265,6 +274,7 @@ private fun ComingSoonScreen(title: String) {
 private fun MoreScreen(
     authState: AuthState,
     onAccount: () -> Unit,
+    onShares: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -276,11 +286,6 @@ private fun MoreScreen(
             text = stringResource(R.string.nav_more),
             style = MaterialTheme.typography.headlineSmall,
         )
-        Text(
-            text = stringResource(R.string.coming_soon),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 8.dp),
-        )
         val email = when (authState) {
             is AuthState.SignedIn -> authState.account.email
             is AuthState.Reauthenticate -> authState.account.email
@@ -289,7 +294,24 @@ private fun MoreScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 24.dp)
+                .padding(top = 16.dp)
+                .clickable(onClick = onShares),
+        ) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.shares_title)) },
+                supportingContent = { Text(stringResource(R.string.shares_menu_summary)) },
+                trailingContent = {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                    )
+                },
+            )
+        }
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
                 .clickable(onClick = onAccount),
         ) {
             ListItem(
