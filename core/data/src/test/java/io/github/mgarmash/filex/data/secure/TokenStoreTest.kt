@@ -13,7 +13,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -60,8 +63,31 @@ class TokenStoreTest {
 
         assertNull(store.read())
         val preferences = dataStore.data.first()
+        assertNull(preferences[TokenStore.tokenCiphertextKey(LEGACY_ACCOUNT_ID)])
+        assertNull(preferences[TokenStore.tokenIvKey(LEGACY_ACCOUNT_ID)])
+    }
+
+
+    @Test
+    fun legacyTokenMigrationReencryptsScopedCopyAndDeactivatesOldCiphertext() = runTest {
+        val dataStore = testDataStore(File(temporaryFolder.root, "secure.preferences_pb"), backgroundScope)
+        val cipher = FakeSecretCipher()
+        val store = TokenStore(dataStore, cipher)
+        val encrypted = cipher.encrypt("legacy credential".toByteArray(Charsets.UTF_8))
+        dataStore.edit { preferences ->
+            preferences[TOKEN_CIPHERTEXT_KEY] = Base64.getEncoder().encodeToString(encrypted.ciphertext)
+            preferences[TOKEN_IV_KEY] = Base64.getEncoder().encodeToString(encrypted.iv)
+        }
+
+        assertTrue(store.migrateLegacyToken(LEGACY_ACCOUNT_ID))
+
+        assertEquals("legacy credential", store.read(LEGACY_ACCOUNT_ID))
+        assertFalse(store.hasLegacyToken())
+        val preferences = dataStore.data.first()
         assertNull(preferences[TOKEN_CIPHERTEXT_KEY])
         assertNull(preferences[TOKEN_IV_KEY])
+        assertNotNull(preferences[TokenStore.tokenCiphertextKey(LEGACY_ACCOUNT_ID)])
+        assertNotNull(preferences[TokenStore.tokenIvKey(LEGACY_ACCOUNT_ID)])
     }
 
     private fun testDataStore(file: File, scope: CoroutineScope): DataStore<Preferences> =

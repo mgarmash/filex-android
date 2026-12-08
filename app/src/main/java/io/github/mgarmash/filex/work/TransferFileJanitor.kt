@@ -19,12 +19,14 @@ class TransferFileJanitor(
         cacheDir.walkBottomUp().forEach { file ->
             if (!file.isFile || !file.name.startsWith(".filex-part-") || file.lastModified() >= cutoff) return@forEach
             val id = file.name.removePrefix(".filex-part-").toLongOrNull()
+            // TODO(T-22): carry account identity in transfer work instead of using the legacy shim.
             val row = id?.let { database.transferDao().get(LEGACY_ACCOUNT_ID, it) }
             val active = row?.state == TransferState.QUEUED || row?.state == TransferState.RUNNING
             if (!active && file.delete()) deleted++
         }
         File(cacheDir, "upload").listFiles()?.forEach { file ->
             if (!file.isFile || file.name.startsWith(".filex-part-")) return@forEach
+            // TODO(T-22): reconstruct the owning account explicitly instead of using the legacy shim.
             val row = file.name.toLongOrNull()?.let { database.transferDao().get(LEGACY_ACCOUNT_ID, it) }
             val retryable = row != null && row.state != TransferState.DONE
             if (!retryable && file.delete()) deleted++

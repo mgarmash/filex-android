@@ -40,6 +40,7 @@ class SyncPinExecutor(
         setForeground: suspend (ForegroundInfo) -> Unit,
         setProgress: (Data) -> Unit,
     ): Result {
+        // TODO(T-22): carry account identity in pin work instead of using the legacy shim.
         val pin = database.pinDao().get(LEGACY_ACCOUNT_ID, pinId) ?: return Result.success()
         val pinName = pin.remotePath.substringAfterLast('/').ifEmpty { pin.remotePath.substringBefore(':') }
         var foreground = false

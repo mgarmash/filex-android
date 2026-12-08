@@ -215,6 +215,7 @@ internal fun storageRows(storages: List<String>, fetchedAt: Long, accountId: io.
         )
     }
 
+// TODO(T-21): remove the default account once repository callers pass AccountId.
 internal fun entriesToRows(
     parent: String,
     entries: List<RemoteEntry>,

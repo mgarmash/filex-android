@@ -42,10 +42,12 @@ internal class ContainerPinsDocumentsBackend(context: Context) : PinsDocumentsBa
     }
 
     override fun getPin(pinId: Long): PinRow? = runBlocking {
+        // TODO(T-22): carry account identity in provider ids instead of using the legacy shim.
         container.database.pinDao().get(LEGACY_ACCOUNT_ID, pinId)
     }
 
     override fun loadBaseline(pinId: Long): List<BaselineRow> = runBlocking {
+        // TODO(T-22): resolve the owning account explicitly instead of using the legacy shim.
         container.database.baselineDao().load(LEGACY_ACCOUNT_ID, pinId)
     }
 

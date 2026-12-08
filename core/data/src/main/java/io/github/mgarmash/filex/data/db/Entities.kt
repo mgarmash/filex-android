@@ -10,6 +10,7 @@ import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.sync.SyncIssueKind
 
+// TODO(T-21/T-22): accountId constructor defaults are temporary migration shims; remove them with legacy callers.
 @Entity(
     tableName = "accounts",
     indices = [Index(value = ["server_url", "user_id"], unique = true)],

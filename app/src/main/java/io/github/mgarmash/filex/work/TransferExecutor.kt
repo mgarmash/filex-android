@@ -62,6 +62,7 @@ class TransferExecutor(
         transferId: Long,
         setWorkerForeground: suspend (ForegroundInfo) -> Unit,
     ): ListenableWorker.Result {
+        // TODO(T-22): carry account identity in transfer work instead of using the legacy shim.
         val row = dao.get(LEGACY_ACCOUNT_ID, transferId) ?: return ListenableWorker.Result.success()
         when (row.state) {
             TransferState.DONE -> return ListenableWorker.Result.success()

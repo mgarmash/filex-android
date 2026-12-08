@@ -92,7 +92,10 @@ class AppContainer(private val context: Context) {
 
     val transferNotifier: TransferNotifier by lazy { TransferNotifier(context) }
     val openFileBus: OpenFileBus by lazy { OpenFileBus() }
-    val bookmarkStore: RoomUploadBookmarkStore by lazy { RoomUploadBookmarkStore(database.uploadBookmarkDao(), LEGACY_ACCOUNT_ID) }
+    val bookmarkStore: RoomUploadBookmarkStore by lazy {
+        // TODO(T-22): construct bookmark stores for explicit accounts.
+        RoomUploadBookmarkStore(database.uploadBookmarkDao(), LEGACY_ACCOUNT_ID)
+    }
     val workManagerScheduler: WorkManagerTransferScheduler by lazy { WorkManagerTransferScheduler(context) }
 
     private val startedActivities = AtomicInteger(0)
@@ -112,7 +115,10 @@ class AppContainer(private val context: Context) {
     }
 
     private val storedTokenProvider: () -> String? = {
-        runBlocking { tokenStore.read(LEGACY_ACCOUNT_ID) }
+        runBlocking {
+            // TODO(T-21): resolve tokens for explicit account connections.
+            tokenStore.read(LEGACY_ACCOUNT_ID)
+        }
     }
 
     private val thumbnailOkHttpClient: OkHttpClient = okHttpClient.newBuilder()
@@ -179,7 +185,8 @@ class AppContainer(private val context: Context) {
     val unifiedPushController: UnifiedPushController = UnifiedPushController(
         context = context,
         gateway = AndroidUnifiedPushGateway(),
-        storage = RoomUnifiedPushStorage({ database.pushRegistrationDao() }, LEGACY_ACCOUNT_ID),
+        // TODO(T-21): scope push controllers to explicit account instances.
+            storage = RoomUnifiedPushStorage({ database.pushRegistrationDao() }, LEGACY_ACCOUNT_ID),
         apiProvider = {
             accountRepository.serverUrl.value?.let { baseUrl -> FilexPushSessionApi(filexClient(baseUrl)) }
         },

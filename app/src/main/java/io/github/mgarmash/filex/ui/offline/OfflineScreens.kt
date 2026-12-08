@@ -389,6 +389,7 @@ fun PinDetailRoute(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // TODO(T-21): pass the owning account through navigation instead of using the legacy shim.
     val pin by remember(container, pinId) { container.database.pinDao().observeById(LEGACY_ACCOUNT_ID, pinId) }
         .collectAsStateWithLifecycle(initialValue = null)
     val issues by remember(container, pinId) { container.database.syncIssueDao().observeForPin(LEGACY_ACCOUNT_ID, pinId) }

@@ -5,10 +5,10 @@ names here; change a contract only in a PR that updates this file too.
 Decisions and their reasons are in `docs/adr/`.
 
 > **Planned v0.2 notice:** the final section of this file,
-> "Planned multi-account contract deltas (ADR-0008 — not yet implemented)",
-> contains target contracts for T-20…T-27. Until each task implements and
-> unmarks its part, the earlier single-account sections remain the description
-> of the current tree.
+> "Remaining planned multi-account contract deltas (ADR-0008)", contains target
+> contracts still waiting for T-21…T-27. T-20 account identity, schema v3,
+> credential scoping, migration and disk/cache ownership are implemented and are
+> described by the earlier current-tree sections.
 
 ## Modules and packages
 
@@ -57,6 +57,16 @@ data class RemoteEntry(
 data class ServerInfo(val release: String, val version: String, val chunkSize: Long,
     val maxUploadSize: Long, val shareMaxTtlDays: Int?, val searchEnabled: Boolean)
 data class Account(val userId: Long, val email: String, val username: String, val locale: String?)
+
+@JvmInline
+value class AccountId(val value: String)  // lowercase UUID format, validated
+val LEGACY_ACCOUNT_ID = AccountId("00000000-0000-4000-8000-000000000001")
+data class ServerAccount(
+    val id: AccountId, val serverUrl: String, val userId: Long,
+    val email: String, val username: String, val locale: String?,
+    val displayName: String?, val serverInfo: ServerInfo?,
+    val serverInfoFetchedAt: Long?, val createdAt: Long, val lastUsedAt: Long,
+)
 ```
 
 ## :core:api — `FilexClient`
@@ -219,31 +229,41 @@ interface SyncListener {
 }
 ```
 
-## :core:data — Room schema v2 (`FilexDatabase`, migrated from v1)
+## :core:data — Room schema v3 (`FilexDatabase`, migrated from v1/v2)
 
 | Table | Columns (PK first) | Notes |
 | --- | --- | --- |
-| `remote_entries` | `path` TEXT PK (`storage://rel`), `parent` TEXT (indexed), `name`, `type`, `size`, `last_modified`, `node_id`, `mime`, `thumb_url`, `fetched_at` | folder cache, replaced per `parent` |
-| `folder_fetches` | `parent` PK, `fetched_at`, `read_only` | when a folder was last listed |
-| `pins` | `id` PK auto, `remote_path` UNIQUE, `kind` (FILE/DIR), `created_at`, `status`, `status_detail`, `last_success_at`, `last_run_json`, `cursor`, `last_full_walk_at`, `holding`, `held_count`, `local_bytes`, `has_baseline` (false until the first baseline save) | |
-| `baseline` | (`pin_id`, `rel`) PK, `local_sig`, `remote_sig`, `is_dir` | FK pins ON DELETE CASCADE |
-| `sync_issues` | `id` PK, `pin_id` FK, `rel`, `kind` (CONFLICT_COPY/MIXED/NAME_TOO_LONG/FAILED), `detail`, `created_at` | |
-| `transfers` | `id` PK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS/SHARE), `mime`, `remote_sig`, `expect` | user transfers only; sync has its own progress. `remote_sig` (`size:lastModified`) guards partial-download resume; `expect` is the conditional upload precondition |
-| `upload_bookmarks` | `key` PK, `upload_id`, `remote`, `local_path`, `size`, `mtime`, `chunk_size`, `offset`, `hash`, `created_at` | `UploadBookmarkStore` |
-| `shares_cache` | `id` PK, `token`, `url`, `remote_path`, `has_pin`, `expires_at`, `max_downloads`, `download_count`, `state`, `created_at` | refreshed from `/api/shares` |
-| `notif_state` | `id` PK = 1, `last_seen_id`, `last_poll_at` | |
-| `shown_notifications` | `id` PK (server row id), `shown_at` | dedupe, pruned after 7 days |
+| `accounts` | `id` TEXT PK, `server_url`, `user_id`, `email`, `username`, `locale`, `display_name`, `server_info_json`, `server_info_fetched_at`, `created_at`, `last_used_at` | `UNIQUE(server_url, user_id)`; normalized server URL and cached capabilities |
+| `push_registrations` | `account_id` PK/FK, `enabled`, `distributor`, `endpoint_hash`, `device_id`, `registered_at`, `reauth_required`, `up_instance` | per-account UnifiedPush metadata |
+| `remote_entries` | (`account_id`, `path`) PK (`storage://rel`), `parent`, `name`, `type`, `size`, `last_modified`, `node_id`, `mime`, `thumb_url`, `fetched_at` | folder cache, replaced per `(account_id, parent)`; index `(account_id, parent)` |
+| `folder_fetches` | (`account_id`, `parent`) PK, `fetched_at`, `read_only` | when an account folder was last listed |
+| `pins` | `id` PK auto, `account_id` FK, `remote_path`, `kind` (FILE/DIR), `created_at`, `status`, `status_detail`, `last_success_at`, `last_run_json`, `cursor`, `last_full_walk_at`, `holding`, `held_count`, `local_bytes`, `has_baseline` (false until the first baseline save) | `UNIQUE(account_id, remote_path)` and `UNIQUE(account_id, id)` |
+| `baseline` | (`account_id`, `pin_id`, `rel`) PK, `local_sig`, `remote_sig`, `is_dir` | composite FK `(account_id, pin_id)` → pins ON DELETE CASCADE |
+| `sync_issues` | `id` PK, `account_id`, `pin_id`, `rel`, `kind` (CONFLICT_COPY/MIXED/NAME_TOO_LONG/FAILED), `detail`, `created_at` | composite FK `(account_id, pin_id)` → pins ON DELETE CASCADE |
+| `transfers` | `id` PK, `account_id` FK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS/SHARE), `mime`, `remote_sig`, `expect` | user transfers only; sync has its own progress. Index `(account_id, state)`. `remote_sig` (`size:lastModified`) guards partial-download resume; `expect` is the conditional upload precondition |
+| `upload_bookmarks` | (`account_id`, `key`) PK, `upload_id`, `remote`, `local_path`, `size`, `mtime`, `chunk_size`, `offset`, `hash`, `created_at` | `UploadBookmarkStore`; digest input remains `sha256(baseUrl|remote|localId)` |
+| `shares_cache` | (`account_id`, `id`) PK, `token`, `url`, `remote_path`, `has_pin`, `expires_at`, `max_downloads`, `download_count`, `state`, `created_at` | refreshed from `/api/shares`; server-local ids are account-scoped |
+| `notif_state` | `account_id` PK/FK, `last_seen_id`, `last_poll_at` | one high-water mark per account |
+| `shown_notifications` | (`account_id`, `id`) PK (server row id), `shown_at` | dedupe, pruned after 7 days |
 | `log_events` | `id` PK, `at`, `level`, `tag`, `message` | ring buffer, last 2 000 rows, already redacted |
 
 Schemas exported to `core/data/schemas/`; every schema change ships a
-migration and a migration test.
+migration and a migration test. `MIGRATION_2_3` rebuilds v0.1 account-owned
+tables under `LEGACY_ACCOUNT_ID`, preserving pin/transfer ids, timestamps,
+cursors, baselines, bookmark keys and notification state. Startup
+`AccountMigrationManager` fills the legacy account from legacy DataStore inputs,
+re-encrypts the legacy token, migrates push metadata and pin mirrors, rewrites
+unfinished managed view-cache downloads to `cacheDir/open/<accountId>/<sha1(remotePath)>/<name>`,
+and journals completion/cleanup separately so reruns are idempotent.
 
-Other `:core:data` pieces: `TokenStore` (ADR-0002), `SettingsStore`
+Other `:core:data` pieces: account-scoped `TokenStore` (`save/read/clear` all
+take `AccountId`; AndroidKeyStore alias `filex_token_<accountId>`), `SettingsStore`
 (DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
-category toggles, UnifiedPush registration (`enabled`, distributor, endpoint hash,
-device id, registered-at, reauth-required), view-cache limit, theme,
-diagnostics HTTP logging (default off), sync-update completion notifications (default off), pending auth attempt, cached
-ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
+category toggles, view-cache limit, theme, diagnostics HTTP logging (default off),
+sync-update completion notifications (default off), pending auth attempt and the
+account-migration journal). Legacy server URL/profile/server-info/UnifiedPush
+settings keys are migration inputs only and are cleaned after startup migration;
+the durable copies live in `accounts` and `push_registrations`. Repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
 `NotificationRepository`, `DiagnosticsRepository` (writes redacted text reports
 to `cacheDir/diag/`); `AppLog` (redacting logger backed by `log_events`);
@@ -258,7 +278,7 @@ WorkManager starts; upload collision choices are collected by the caller and
 stored as `expect` (`none` for keep-both, the listed `remote_sig` for replace).
 
 `SyncRunner` runs one pin with its mirror under
-`filesDir/pins/<storage>/<path>` (for a file pin, the parent directory is the
+`filesDir/pins/<accountId>/<storage>/<path>` (for a file pin, the parent directory is the
 engine root), writes `SYNCING` before the pass and the terminal `RunStatus`
 afterwards (`SUCCESS`/`IN_STEP` become `IDLE`), stores the first failure detail
 in `status_detail`, preserves the previous `last_success_at` on failures, and
@@ -380,46 +400,15 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   signing out call connector `unregister`; the server-side device is not deleted
   because no session is retained.
 
-## Planned multi-account contract deltas (ADR-0008 — not yet implemented)
+## Remaining planned multi-account contract deltas (ADR-0008)
 
 Everything in this section is **planned, not yet implemented**. It is the
-binding target for T-20…T-27. The earlier sections still describe the current
-single-account implementation. When a task implements one of these contracts,
-it updates the corresponding earlier section and removes the relevant planned
-marking in the same PR. ADR-0008 is the rationale and migration authority.
+binding target for the remaining T-21…T-27 work. T-20 implemented the account
+identity model, schema v3, migration, scoped credentials and scoped disk/cache
+layout described above; this section keeps only the contracts that remain
+planned. ADR-0008 is the rationale and migration authority.
 
-### Account identity and connection ownership
-
-`:core:model` gains:
-
-```kotlin
-@JvmInline
-value class AccountId(val value: String) {
-    init {
-        require(value.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")))
-    }
-}
-
-val LEGACY_ACCOUNT_ID = AccountId("00000000-0000-4000-8000-000000000001")
-
-data class ServerAccount(
-    val id: AccountId,
-    val serverUrl: String,
-    val userId: Long,
-    val email: String,
-    val username: String,
-    val locale: String?,
-    val displayName: String?,
-    val serverInfo: ServerInfo?,
-    val serverInfoFetchedAt: Long?,
-    val createdAt: Long,
-    val lastUsedAt: Long,
-)
-```
-
-`serverUrl` is always `FilexClient.normalizeBaseUrl` output. The database
-uniqueness rule is `(server_url, user_id)`. `AccountId` is the only durable
-identity passed across module boundaries; UI-active state is never a substitute.
+### Connection ownership
 
 The single-current `ServerConnectionProvider.current()` contract is replaced
 by:
@@ -437,48 +426,10 @@ construction. `FilexClient.Config` gains a per-client unauthorized hook (or an
 equivalent explicitly account-tagged interceptor) so a 401 can mutate only the
 owning account's auth state.
 
-### Planned Room schema v3
+### SettingsStore and AccountRepository deltas
 
-| Table | Planned columns/keys | Migration rule |
-| --- | --- | --- |
-| `accounts` | `id` TEXT PK, `server_url`, `user_id`, `email`, `username`, `locale`, `display_name`, `server_info_json`, `server_info_fetched_at`, `created_at`, `last_used_at`; `UNIQUE(server_url, user_id)` | insert `LEGACY_ACCOUNT_ID` placeholder, then fill from legacy DataStore |
-| `push_registrations` | `account_id` PK/FK, `enabled`, `distributor`, `endpoint_hash`, `device_id`, `registered_at`, `reauth_required`, `up_instance` | copy legacy UnifiedPush DataStore metadata for the legacy account |
-| `remote_entries` | `(account_id, path)` PK, existing columns; index `(account_id, parent)` | copy with legacy account id |
-| `folder_fetches` | `(account_id, parent)` PK, existing columns | copy with legacy account id |
-| `pins` | `id` PK auto (preserved), `account_id` FK, existing columns; `UNIQUE(account_id, remote_path)`; `UNIQUE(account_id, id)` | copy with ids and legacy account id |
-| `baseline` | `(account_id, pin_id, rel)` PK, existing signatures; composite FK `(account_id, pin_id)` → `pins(account_id, id)` | copy with legacy account id |
-| `sync_issues` | `id` PK auto (preserved), composite FK `(account_id, pin_id)` → `pins(account_id, id)`, existing columns | copy with legacy account id |
-| `transfers` | `id` PK auto (preserved), `account_id` FK, existing columns; index `(account_id, state)` | copy with ids and legacy account id |
-| `upload_bookmarks` | `(account_id, key)` PK, existing columns | copy unchanged keys with legacy account id |
-| `shares_cache` | `(account_id, id)` PK, existing columns | copy with legacy account id |
-| `notif_state` | `account_id` PK/FK, `last_seen_id`, `last_poll_at` | copy singleton row |
-| `shown_notifications` | `(account_id, id)` PK, `shown_at` | copy rows |
-| `log_events` | unchanged | unchanged, global redacted diagnostics |
-
-Every account-owned row has `account_id REFERENCES accounts(id) ON DELETE
-CASCADE`. `pins.id` and `transfers.id` remain globally unique in the one
-database, but public ids and worker names still include the account. DAOs that
-read or write scoped rows require `AccountId`; only explicitly aggregate UI
-queries may omit it, and they must be read-only.
-
-Migration is `MIGRATION_2_3` plus startup `AccountMigrationManager` as fixed
-by ADR-0008. Upload bookmark digest input remains
-`sha256(baseUrl|remote|localId)` so legacy staged uploads remain resumable.
-
-### TokenStore and SettingsStore deltas
-
-`TokenStore` target contract:
-
-```kotlin
-class TokenStore {
-    suspend fun save(accountId: AccountId, token: String)
-    suspend fun read(accountId: AccountId): String?
-    suspend fun clear(accountId: AccountId)
-}
-```
-
-Each account uses AndroidKeyStore alias `filex_token_<accountId>` and separate
-ciphertext/IV entries. There is no unscoped token API after T-21.
+Account-scoped `TokenStore` is implemented as described above. Legacy unscoped
+compatibility methods are temporary T-21 shims only.
 
 `SettingsStore` remains app-global for sync interval/network/charging,
 transfer parallelism, browse sort, cache limit, notification category toggles,
@@ -554,26 +505,6 @@ creation/revocation and mark-read. `PinSpec` gains `accountId`; the shared
 `SyncStateStore` baseline/state/issue methods gain `accountId` alongside
 `pinId` even though pin ids remain globally unique. This redundancy is a
 safety contract, not an efficiency mistake.
-
-### Disk-layout and cache deltas
-
-Pinned mirror root:
-
-```
-filesDir/pins/<accountId>/<storage>/<path…>
-```
-
-File-pin behavior is unchanged except for the account component: the parent
-directory is the sync-engine root. View cache root:
-
-```
-cacheDir/open/<accountId>/<sha1(remotePath)>/<originalName>
-```
-
-The v0.1 unscoped view cache is evictable legacy data. Migration rewrites
-unfinished managed-cache download rows to the scoped location and may restart
-their partial bytes. Thumbnail cache keys include `accountId` even when the
-thumbnail URL is absolute.
 
 ### Worker identity deltas
 
