@@ -10,5 +10,6 @@ interface Notifier {
     fun notifyTransferFailed(transferId: Long, title: String, body: String, target: NotificationTarget?)
     fun notifySyncConflict(pinId: Long, title: String, body: String)
     fun notifySyncError(pinId: Long, title: String, body: String)
+    fun notifyInstantPushReauth()
     fun cancel(tag: String)
 }

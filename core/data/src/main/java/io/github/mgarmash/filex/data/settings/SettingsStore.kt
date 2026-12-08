@@ -67,6 +67,16 @@ class SettingsStore internal constructor(
         }
     }
     val unifiedPushEnabled: Flow<Boolean> = dataStore.data.map { it[UNIFIED_PUSH_ENABLED] ?: false }
+    val unifiedPushRegistration: Flow<UnifiedPushRegistration> = dataStore.data.map { preferences ->
+        UnifiedPushRegistration(
+            enabled = preferences[UNIFIED_PUSH_ENABLED] ?: false,
+            distributor = preferences[UNIFIED_PUSH_DISTRIBUTOR],
+            endpointHash = preferences[UNIFIED_PUSH_ENDPOINT_HASH],
+            deviceId = preferences[UNIFIED_PUSH_DEVICE_ID],
+            registeredAt = preferences[UNIFIED_PUSH_REGISTERED_AT],
+            reauthRequired = preferences[UNIFIED_PUSH_REAUTH_REQUIRED] ?: false,
+        )
+    }
     val onboardingDone: Flow<Boolean> = dataStore.data.map { it[ONBOARDING_DONE] ?: false }
     val theme: Flow<Theme> = dataStore.data.map { preferences ->
         preferences[THEME]?.let { value ->
@@ -130,6 +140,39 @@ class SettingsStore internal constructor(
 
     suspend fun setUnifiedPushEnabled(value: Boolean) = putOrRemove(UNIFIED_PUSH_ENABLED, value)
 
+    suspend fun saveUnifiedPushRegistration(
+        distributor: String?,
+        endpointHash: String,
+        deviceId: Long,
+        registeredAt: Long,
+    ) {
+        dataStore.edit { preferences ->
+            preferences[UNIFIED_PUSH_ENABLED] = true
+            if (distributor == null) {
+                preferences.remove(UNIFIED_PUSH_DISTRIBUTOR)
+            } else {
+                preferences[UNIFIED_PUSH_DISTRIBUTOR] = distributor
+            }
+            preferences[UNIFIED_PUSH_ENDPOINT_HASH] = endpointHash
+            preferences[UNIFIED_PUSH_DEVICE_ID] = deviceId
+            preferences[UNIFIED_PUSH_REGISTERED_AT] = registeredAt
+            preferences[UNIFIED_PUSH_REAUTH_REQUIRED] = false
+        }
+    }
+
+    suspend fun setUnifiedPushReauthRequired(value: Boolean) = putOrRemove(UNIFIED_PUSH_REAUTH_REQUIRED, value)
+
+    suspend fun clearUnifiedPushRegistration() {
+        dataStore.edit { preferences ->
+            preferences.remove(UNIFIED_PUSH_ENABLED)
+            preferences.remove(UNIFIED_PUSH_DISTRIBUTOR)
+            preferences.remove(UNIFIED_PUSH_ENDPOINT_HASH)
+            preferences.remove(UNIFIED_PUSH_DEVICE_ID)
+            preferences.remove(UNIFIED_PUSH_REGISTERED_AT)
+            preferences.remove(UNIFIED_PUSH_REAUTH_REQUIRED)
+        }
+    }
+
     suspend fun setOnboardingDone(value: Boolean) = putOrRemove(ONBOARDING_DONE, value)
 
     suspend fun setTheme(value: Theme) = putOrRemove(THEME, value.name)
@@ -170,6 +213,11 @@ class SettingsStore internal constructor(
         val PENDING_AUTH_SERVER_URL = stringPreferencesKey("pending_auth_server_url")
         val PENDING_AUTH_CREATED_AT = longPreferencesKey("pending_auth_created_at")
         val UNIFIED_PUSH_ENABLED = booleanPreferencesKey("unified_push_enabled")
+        val UNIFIED_PUSH_DISTRIBUTOR = stringPreferencesKey("unified_push_distributor")
+        val UNIFIED_PUSH_ENDPOINT_HASH = stringPreferencesKey("unified_push_endpoint_hash")
+        val UNIFIED_PUSH_DEVICE_ID = longPreferencesKey("unified_push_device_id")
+        val UNIFIED_PUSH_REGISTERED_AT = longPreferencesKey("unified_push_registered_at")
+        val UNIFIED_PUSH_REAUTH_REQUIRED = booleanPreferencesKey("unified_push_reauth_required")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val THEME = stringPreferencesKey("theme")
         val BROWSE_SORT_FIELD = stringPreferencesKey("browse_sort_field")

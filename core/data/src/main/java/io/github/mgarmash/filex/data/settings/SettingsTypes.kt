@@ -38,6 +38,15 @@ data class PendingAuth(
     val createdAt: Long,
 )
 
+data class UnifiedPushRegistration(
+    val enabled: Boolean = false,
+    val distributor: String? = null,
+    val endpointHash: String? = null,
+    val deviceId: Long? = null,
+    val registeredAt: Long? = null,
+    val reauthRequired: Boolean = false,
+)
+
 data class ServerInfoSnapshot(
     val serverInfo: ServerInfo,
     val fetchedAt: Long,

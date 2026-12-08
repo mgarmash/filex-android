@@ -17,6 +17,8 @@ kotlinxSerialization = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 coil = "3.6.3"
 androidxBrowser = "1.10.0"
+unifiedpushConnector = "3.3.6"
+tinkAndroid = "1.24.0"
 robolectric = "4.18.1"
 turbine = "1.2.1"
 junit = "4.13.2"
@@ -57,6 +59,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "androidxBrowser" }
+unifiedpush-connector = { module = "org.unifiedpush.android:connector", version.ref = "unifiedpushConnector" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 junit = { module = "junit:junit", version.ref = "junit" }

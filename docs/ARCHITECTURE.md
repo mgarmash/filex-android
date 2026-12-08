@@ -225,8 +225,9 @@ migration and a migration test.
 
 Other `:core:data` pieces: `TokenStore` (ADR-0002), `SettingsStore`
 (DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
-category toggles, view-cache limit, theme, pending auth attempt, cached
-ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
+category toggles, UnifiedPush registration (`enabled`, distributor, endpoint hash,
+device id, registered-at, reauth-required), view-cache limit, theme, pending auth
+attempt, cached ServerInfo/Account), repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
 `NotificationRepository`, `DiagnosticsRepository`; `RoomSyncStateStore`,
 `RoomUploadBookmarkStore` (implements `UploadBookmarkStore`),
@@ -295,7 +296,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   are used only by notification deep links. Bottom bar:
   Files · Offline · Transfers · More.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
-  `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`.
+  `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`, `notif_id`,
+  `nav_open_notification_settings` (instant-push re-authentication).
 - Workers (`.work`): `SyncAllWorker` (periodic), `SyncPinWorker` (unique
   `sync-<pinId>`), `TransferWorker` (unique `transfer-<id>`),
   `NotificationPollWorker` (periodic + one-time `notif-now`),
@@ -321,3 +323,12 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   multi-file `ACTION_OPEN_DOCUMENT` uploads with replace/keep-both/cancel
   collision prompts. `ShareTargetActivity` provides the share-sheet folder
   picker and enqueues into the chosen writable folder.
+- UnifiedPush (`.push`): `FilexPushService` is the non-exported connector
+  `PushService`. `UnifiedPushController` owns the optional registration state
+  machine; it keeps the password-login session only in memory, stores only the
+  registration metadata listed above, treats every push message as a wake-up for
+  the one-time `notif-now` worker, and never displays the raw push payload. An
+  endpoint rotation without an in-memory session posts the re-enable
+  notification that opens notification settings. Turning the feature off and
+  signing out call connector `unregister`; the server-side device is not deleted
+  because no session is retained.
