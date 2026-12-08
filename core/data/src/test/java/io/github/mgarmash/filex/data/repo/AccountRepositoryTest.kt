@@ -1,0 +1,330 @@
+package io.github.mgarmash.filex.data.repo
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import io.github.mgarmash.filex.api.FilexClient
+import io.github.mgarmash.filex.data.db.FilexDatabase
+import io.github.mgarmash.filex.data.db.PinKind
+import io.github.mgarmash.filex.data.db.PinRow
+import io.github.mgarmash.filex.data.secure.EncryptedSecret
+import io.github.mgarmash.filex.data.secure.SecretCipher
+import io.github.mgarmash.filex.data.secure.TokenStore
+import io.github.mgarmash.filex.data.settings.PendingAuth
+import io.github.mgarmash.filex.data.settings.SettingsStore
+import java.io.File
+import java.security.GeneralSecurityException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class AccountRepositoryTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    private lateinit var server: MockWebServer
+    private val validTokens = mutableSetOf("good-token", "browser-token", "new-token")
+    private var meUserId = 7L
+    private var lastExchangeBody: String? = null
+
+    @Before
+    fun startServer() {
+        validTokens.clear()
+        validTokens += setOf("good-token", "browser-token", "new-token")
+        meUserId = 7L
+        lastExchangeBody = null
+        server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val token = request.getHeader("Authorization")?.removePrefix("Bearer ")
+                if (token != null && token !in validTokens) return unauthorized()
+                return when (request.path?.substringBefore('?')) {
+                    "/healthz" -> json(200, """{"status":"ok"}""")
+                    "/api/capabilities" -> json(
+                        200,
+                        """{"release":"v0.62.1","version":"0.62.1","chunk_size":8388608,""" +
+                            """"max_upload_size":10737418240,"share_max_ttl_days":7,"search_enabled":true}""",
+                    )
+                    "/api/auth/me" -> when (token) {
+                        null -> unauthorized()
+                        else -> json(
+                            200,
+                            """{"user":{"id":$meUserId,"email":"user@example.com","username":"user","locale":"en"}}""",
+                        )
+                    }
+                    "/api/auth/desktop/exchange" -> {
+                        lastExchangeBody = request.body.readUtf8()
+                        json(200, """{"token":"browser-token","email":"user@example.com"}""")
+                    }
+                    else -> json(404, """{"error":"not found"}""")
+                }
+            }
+        }
+        server.start()
+    }
+
+    @After
+    fun stopServer() {
+        server.shutdown()
+    }
+
+    @Test
+    fun invalidServerUrlsAreRejectedBeforeNetworkUse() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+
+        val result = repository.checkServer("not a url")
+
+        val failure = (result as ServerCheckResult.Failure).failure
+        assertEquals(ServerCheckErrorKind.INVALID_URL, failure.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun capabilitiesAreParsedAndServerUrlIsNormalised() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+
+        val result = repository.checkServer(server.url("/").toString())
+
+        val success = result as ServerCheckResult.Success
+        assertEquals(server.url("/").toString().removeSuffix("/"), success.serverUrl)
+        assertEquals("v0.62.1", success.serverInfo.release)
+        assertEquals(8L * 1024 * 1024, success.serverInfo.chunkSize)
+        assertEquals(7, success.serverInfo.shareMaxTtlDays)
+        assertTrue(success.serverInfo.searchEnabled)
+        assertFalse(success.oldServerWarning)
+    }
+
+    @Test
+    fun malformedCapabilitiesMeanTheEndpointIsNotFilex() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/healthz" -> json(200, """{"status":"ok"}""")
+                "/api/capabilities" -> json(200, """{"unexpected":true""")
+                else -> json(404, """{"error":"not found"}""")
+            }
+        }
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+
+        val result = repository.checkServer(server.url("/").toString())
+
+        val failure = (result as ServerCheckResult.Failure).failure
+        assertEquals(ServerCheckErrorKind.NOT_FILEX, failure.kind)
+    }
+
+    @Test
+    fun browserExchangeSuccessSavesTokenAccountAndServerInfo() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+        val baseUrl = server.url("/").toString().removeSuffix("/")
+
+        repository.startBrowserSignIn(baseUrl)
+        val pending = settings.pendingAuth.first()!!
+        val result = repository.completeBrowserSignIn(pending.state, "manual-code")
+
+        assertEquals(AuthResult.Success, result)
+        val state = repository.authState.value as AuthState.SignedIn
+        assertEquals(7L, state.account.userId)
+        assertEquals("v0.62.1", state.serverInfo.release)
+        assertEquals("browser-token", tokens.read())
+        assertEquals(baseUrl, settings.serverUrl.first())
+        assertTrue(settings.onboardingDone.first())
+        assertNull(settings.pendingAuth.first())
+        assertTrue(lastExchangeBody.orEmpty().contains("\"state\":\"${pending.state}\""))
+        assertTrue(lastExchangeBody.orEmpty().contains("\"verifier\":\"${pending.verifier}\""))
+    }
+
+    @Test
+    fun callbackWithMismatchedStateIsIgnored() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+        repository.startBrowserSignIn(server.url("/").toString())
+        val pending = settings.pendingAuth.first()!!
+
+        val result = repository.completeBrowserSignIn("wrong-state", "manual-code")
+
+        assertEquals(AuthResult.StateMismatch, result)
+        assertEquals(pending, settings.pendingAuth.first())
+        assertEquals(AuthState.SignedOut, repository.authState.value)
+        assertNull(tokens.read())
+    }
+
+    @Test
+    fun expiredBrowserAttemptIsDiscarded() = runTest {
+        var now = 1_000L
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens, nowMillis = { now })
+        advanceUntilIdle()
+        repository.startBrowserSignIn(server.url("/").toString())
+        val pending = settings.pendingAuth.first()!!
+        now = pending.createdAt + AccountRepository.PENDING_AUTH_TTL_MILLIS
+
+        val result = repository.completeBrowserSignIn(pending.state, "manual-code")
+
+        assertEquals(AuthResult.AttemptExpired, result)
+        assertNull(settings.pendingAuth.first())
+        assertEquals(AuthState.SignedOut, repository.authState.value)
+        assertNull(tokens.read())
+    }
+
+    @Test
+    fun a401PutsASignedInAccountIntoReauthenticate() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+        val account = (repository.authState.value as AuthState.SignedIn).account
+
+        validTokens.remove("good-token")
+        repository.refreshAccount()
+
+        assertEquals(AuthState.Reauthenticate(account), repository.authState.value)
+    }
+
+    @Test
+    fun reauthenticationWithADifferentUserIsRefused() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+        validTokens.remove("good-token")
+        repository.refreshServerInfo()
+        assertTrue(repository.authState.value is AuthState.Reauthenticate)
+
+        meUserId = 8L
+        val result = repository.signInWithToken(server.url("/").toString(), "new-token")
+
+        assertEquals(AuthResult.DifferentUser, result)
+        assertEquals("good-token", tokens.read())
+        assertTrue(repository.authState.value is AuthState.Reauthenticate)
+    }
+
+    @Test
+    fun signOutCancelsWorkAndWipesDatabaseTokenAndSettings() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val database = FilexDatabase.get(context)
+        database.pinDao().insert(PinRow(remotePath = "Files://", kind = PinKind.DIR, createdAt = 1L))
+        val databaseFile = context.getDatabasePath(FilexDatabase.NAME)
+        val (settings, tokens) = newStores(backgroundScope)
+        var cancelled = false
+        val repository = newRepository(
+            backgroundScope,
+            settings,
+            tokens,
+            cancelWork = { cancelled = true },
+            wipeLocalData = {
+                FilexDatabase.closeInstance()
+                context.deleteDatabase(FilexDatabase.NAME)
+            },
+        )
+        advanceUntilIdle()
+        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+
+        repository.signOut()
+
+        assertTrue(cancelled)
+        assertEquals(AuthState.SignedOut, repository.authState.value)
+        assertNull(tokens.read())
+        assertFalse(databaseFile.exists())
+        val recreated = FilexDatabase.get(context)
+        assertTrue(recreated.pinDao().observeAll().first().isEmpty())
+    }
+
+    private fun newStores(scope: CoroutineScope): Pair<SettingsStore, TokenStore> {
+        val suffix = System.nanoTime()
+        val settings = SettingsStore(testDataStore(File(temporaryFolder.root, "settings-$suffix.preferences_pb"), scope))
+        val tokens = TokenStore(
+            testDataStore(File(temporaryFolder.root, "secure-$suffix.preferences_pb"), scope),
+            FakeSecretCipher(),
+        )
+        return settings to tokens
+    }
+
+    private fun newRepository(
+        scope: CoroutineScope,
+        settings: SettingsStore,
+        tokens: TokenStore,
+        cancelWork: suspend () -> Unit = {},
+        wipeLocalData: suspend () -> Unit = {},
+        nowMillis: () -> Long = System::currentTimeMillis,
+    ): AccountRepository = AccountRepository(
+        settingsStore = settings,
+        tokenStore = tokens,
+        apiFactory = { baseUrl, tokenProvider ->
+            FilexClient(
+                FilexClient.Config(
+                    baseUrl = baseUrl,
+                    tokenProvider = tokenProvider,
+                    userAgent = "filex-android-test",
+                    okHttp = OkHttpClient(),
+                ),
+            )
+        },
+        tokenProvider = { runBlocking { tokens.read() } },
+        cancelWork = cancelWork,
+        wipeLocalData = wipeLocalData,
+        nowMillis = nowMillis,
+        scope = scope,
+    )
+
+    private fun testDataStore(file: File, scope: CoroutineScope): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { file },
+        )
+
+    private fun json(status: Int, body: String): MockResponse = MockResponse()
+        .setResponseCode(status)
+        .addHeader("Content-Type", "application/json")
+        .setBody(body)
+
+    private fun unauthorized(): MockResponse = json(401, """{"error":"unauthorized"}""")
+
+    private class FakeSecretCipher : SecretCipher {
+        override fun encrypt(plaintext: ByteArray): EncryptedSecret =
+            EncryptedSecret(
+                ciphertext = plaintext.reversedArray() + INTEGRITY_BYTE,
+                iv = byteArrayOf(1, 2, 3),
+            )
+
+        override fun decrypt(ciphertext: ByteArray, iv: ByteArray): ByteArray {
+            if (!iv.contentEquals(byteArrayOf(1, 2, 3)) || ciphertext.lastOrNull() != INTEGRITY_BYTE) {
+                throw GeneralSecurityException("fake authentication failure")
+            }
+            return ciphertext.copyOfRange(0, ciphertext.size - 1).reversedArray()
+        }
+
+        private companion object {
+            const val INTEGRITY_BYTE: Byte = 0x55
+        }
+    }
+}
