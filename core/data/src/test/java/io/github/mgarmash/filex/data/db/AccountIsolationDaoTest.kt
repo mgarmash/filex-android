@@ -101,8 +101,8 @@ class AccountIsolationDaoTest {
     fun deletingOneAccountCascadesOnlyItsOwnedRows() = runTest {
         val legacyPinId = db.pinDao().insert(pinRow(LEGACY_ACCOUNT_ID, "Files://docs"))
         val otherPinId = db.pinDao().insert(pinRow(otherAccount, "Files://docs"))
-        db.baselineDao().replaceAll(LEGACY_ACCOUNT_ID, legacyPinId, listOf(baselineRow(legacyPinId)))
-        db.baselineDao().replaceAll(otherAccount, otherPinId, listOf(baselineRow(otherPinId)))
+        db.baselineDao().replaceAll(LEGACY_ACCOUNT_ID, legacyPinId, listOf(baselineRow(LEGACY_ACCOUNT_ID, legacyPinId)))
+        db.baselineDao().replaceAll(otherAccount, otherPinId, listOf(baselineRow(otherAccount, otherPinId)))
         db.syncIssueDao().insert(issueRow(LEGACY_ACCOUNT_ID, legacyPinId))
         db.syncIssueDao().insert(issueRow(otherAccount, otherPinId))
         db.transferDao().insert(transferRow(LEGACY_ACCOUNT_ID, "Files://docs/a.txt"))
@@ -114,10 +114,30 @@ class AccountIsolationDaoTest {
         db.notifStateDao().save(NotifStateRow(otherAccount, 1L, 1L))
         db.shownNotificationDao().insertIfAbsent(ShownNotificationRow(LEGACY_ACCOUNT_ID, 77L, 1L))
         db.shownNotificationDao().insertIfAbsent(ShownNotificationRow(otherAccount, 77L, 1L))
+        db.remoteEntryDao().replaceChildren(
+            LEGACY_ACCOUNT_ID,
+            "Files://docs",
+            listOf(remoteEntryRow(LEGACY_ACCOUNT_ID, "Files://docs/a.txt", nodeId = 101L)),
+            fetchedAt = 10L,
+        )
+        db.remoteEntryDao().replaceChildren(
+            otherAccount,
+            "Files://docs",
+            listOf(remoteEntryRow(otherAccount, "Files://docs/a.txt", nodeId = 202L)),
+            fetchedAt = 20L,
+        )
+        db.pushRegistrationDao().upsert(pushRow(LEGACY_ACCOUNT_ID, "default"))
+        db.pushRegistrationDao().upsert(pushRow(otherAccount, "acct-other"))
 
         db.accountDao().delete(otherAccount)
 
         assertEquals(1L, db.accountDao().count())
+        assertEquals(101L, db.remoteEntryDao().get(LEGACY_ACCOUNT_ID, "Files://docs/a.txt")?.nodeId)
+        assertEquals(10L, db.remoteEntryDao().getFolderFetch(LEGACY_ACCOUNT_ID, "Files://docs")?.fetchedAt)
+        assertEquals("default", db.pushRegistrationDao().get(LEGACY_ACCOUNT_ID)?.upInstance)
+        assertNull(db.remoteEntryDao().get(otherAccount, "Files://docs/a.txt"))
+        assertNull(db.remoteEntryDao().getFolderFetch(otherAccount, "Files://docs"))
+        assertNull(db.pushRegistrationDao().get(otherAccount))
         assertEquals(1L, db.baselineDao().count(LEGACY_ACCOUNT_ID, legacyPinId))
         assertEquals(1L, db.syncIssueDao().count(LEGACY_ACCOUNT_ID, legacyPinId))
         assertEquals(1L, db.shareDao().count(LEGACY_ACCOUNT_ID))
@@ -129,7 +149,7 @@ class AccountIsolationDaoTest {
         assertEquals(0L, db.uploadBookmarkDao().count(otherAccount))
         assertFalse(db.shownNotificationDao().exists(otherAccount, 77L))
         assertEquals(0L, db.accountDao().countOwnedRows(otherAccount))
-        assertEquals(8L, db.accountDao().countOwnedRows(LEGACY_ACCOUNT_ID))
+        assertEquals(11L, db.accountDao().countOwnedRows(LEGACY_ACCOUNT_ID))
     }
 
     private fun accountRow(accountId: AccountId, userId: Long): AccountRow = AccountRow(
@@ -167,8 +187,8 @@ class AccountIsolationDaoTest {
         fetchedAt = 1L,
     )
 
-    private fun baselineRow(pinId: Long): BaselineRow = BaselineRow(
-        accountId = TEST_ACCOUNT_ID,
+    private fun baselineRow(accountId: AccountId, pinId: Long): BaselineRow = BaselineRow(
+        accountId = accountId,
         pinId = pinId,
         rel = "a.txt",
         localSig = "1:1",
@@ -213,6 +233,17 @@ class AccountIsolationDaoTest {
         offset = 0L,
         hash = "hash",
         createdAt = 1L,
+    )
+
+    private fun pushRow(accountId: AccountId, instance: String): PushRegistrationRow = PushRegistrationRow(
+        accountId = accountId,
+        enabled = true,
+        distributor = "distributor",
+        endpointHash = "hash",
+        deviceId = 42L,
+        registeredAt = 1L,
+        reauthRequired = false,
+        upInstance = instance,
     )
 
     private fun shareRow(accountId: AccountId, id: Long, token: String): ShareCacheRow = ShareCacheRow(

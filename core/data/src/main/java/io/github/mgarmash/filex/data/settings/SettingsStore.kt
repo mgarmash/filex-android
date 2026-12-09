@@ -117,6 +117,14 @@ class SettingsStore internal constructor(
         )
     }
 
+    /**
+     * Last server-scoped Files location per account. A present null value is the
+     * account's storage list; an absent key means no location has been remembered.
+     */
+    val serverLocations: Flow<Map<AccountId, String?>> = dataStore.data.map { preferences ->
+        preferences[SERVER_LOCATIONS]?.let(::decodeServerLocations).orEmpty()
+    }
+
     suspend fun setServerUrl(value: String?) = putOrRemove(SERVER_URL, value)
 
     suspend fun setAccount(value: Account?) = putOrRemove(ACCOUNT, value?.let(::encodeAccount))
@@ -259,6 +267,28 @@ class SettingsStore internal constructor(
         }
     }
 
+    suspend fun setServerLocation(accountId: AccountId, path: String?) {
+        dataStore.edit { preferences ->
+            val updated = preferences[SERVER_LOCATIONS]?.let(::decodeServerLocations).orEmpty().toMutableMap()
+            updated[accountId] = path
+            preferences[SERVER_LOCATIONS] = encodeServerLocations(updated)
+        }
+    }
+
+    suspend fun clearServerLocation(accountId: AccountId) {
+        dataStore.edit { preferences ->
+            val updated = preferences[SERVER_LOCATIONS]?.let(::decodeServerLocations).orEmpty().toMutableMap()
+            if (updated.containsKey(accountId)) {
+                updated.remove(accountId)
+                if (updated.isEmpty()) {
+                    preferences.remove(SERVER_LOCATIONS)
+                } else {
+                    preferences[SERVER_LOCATIONS] = encodeServerLocations(updated)
+                }
+            }
+        }
+    }
+
     suspend fun clear() {
         dataStore.edit { it.clear() }
     }
@@ -309,6 +339,7 @@ class SettingsStore internal constructor(
         val THEME = stringPreferencesKey("theme")
         val BROWSE_SORT_FIELD = stringPreferencesKey("browse_sort_field")
         val BROWSE_SORT_DIRECTION = stringPreferencesKey("browse_sort_direction")
+        val SERVER_LOCATIONS = stringPreferencesKey("server_locations")
 
         const val DEFAULT_VIEW_CACHE_LIMIT_BYTES = 1024L * 1024L * 1024L
 
@@ -354,6 +385,18 @@ class SettingsStore internal constructor(
                 fetchedAt = obj.requiredLong("fetchedAt"),
             )
         }.getOrNull()
+
+        fun encodeServerLocations(locations: Map<AccountId, String?>): String = buildJsonObject {
+            locations.forEach { (accountId, path) -> put(accountId.value, path.orEmpty()) }
+        }.toString()
+
+        fun decodeServerLocations(raw: String): Map<AccountId, String?> = runCatching {
+            Json.parseToJsonElement(raw).jsonObject.mapNotNull { (id, value) ->
+                val accountId = runCatching { AccountId(id) }.getOrNull() ?: return@mapNotNull null
+                val path = (value as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+                accountId to path.takeUnless { it.isEmpty() }
+            }.toMap()
+        }.getOrDefault(emptyMap())
 
         fun JsonObject.requiredString(name: String): String =
             (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
