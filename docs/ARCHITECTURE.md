@@ -6,15 +6,16 @@ Decisions and their reasons are in `docs/adr/`.
 
 > **Planned v0.2 notice:** the final section of this file,
 > "Remaining planned multi-account contract deltas (ADR-0008)", contains target
-> contracts still waiting for T-24…T-27. T-20 account identity, schema v3,
+> contracts still waiting for T-25…T-27. T-20 account identity, schema v3,
 > credential scoping, migration and disk/cache ownership are implemented;
 > T-21 implemented the account directory, account-keyed connection ownership,
 > explicit account parameters in repositories and account-attributed 401
 > handling; T-22 implemented account-scoped sync/transfer worker identity,
-> scheduling, validation and legacy-work migration; and T-23 implemented
+> scheduling, validation and legacy-work migration; T-23 implemented
 > account-scoped notification state, polling work, deep links and UnifiedPush
-> routing. Those implemented contracts are described by the earlier
-> current-tree sections.
+> routing; and T-24 implemented multi-root account-aware DocumentsProvider
+> ids. Those implemented contracts are described by the earlier current-tree
+> sections.
 
 ## Modules and packages
 
@@ -384,14 +385,23 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 - Providers: `FileProvider` (`${applicationId}.files`, paths `cache/diag/` for
   exported diagnostics plus `pins/` and `cache/open/` for transfer/viewer files),
   `PinsDocumentsProvider` (`${applicationId}.documents`). The DocumentsProvider
-  exposes one signed-in server root whose virtual root document is `pins`;
-  pin documents are `pin:<pinId>:<rel>` (`rel` empty for a folder-pin root and
-  the basename for a file pin). It lists only baseline-matching working-copy
-  entries plus local-only additions, opens files directly from the pin mirror,
-  and schedules the pin's debounced sync after writable closes and after
-  create/delete/rename of entries below a folder pin. Pin roots themselves are
-  structural sync roots and are not mutable through SAF. `SyncPinExecutor`
-  notifies the pin's children URI after every attempted run.
+  exposes one root per signed-in account. Both the root id and root document id
+  are `account:<accountId>`; the title is `filex – <display name or host>` and
+  the summary contains the server URL plus user/email, with an explicit
+  sign-in-required marker when that account must re-authenticate. Canonical pin
+  documents are `pin:<accountId>:<pinId>:<rel>` (`rel` empty for a folder-pin
+  root and the basename for a file pin). It lists only baseline-matching
+  working-copy entries plus local-only additions, opens files directly from the
+  owning account's pin mirror, and schedules the owning pin's debounced
+  account-scoped sync after writable closes and after create/delete/rename of
+  entries below a folder pin. Pin roots themselves are structural sync roots
+  and are not mutable through SAF. Legacy `pin:<pinId>:<rel>` inputs are a
+  compatibility alias only when the preserved pin id resolves unambiguously to
+  one existing account; rename returns the canonical id and listings never emit
+  legacy ids. The legacy virtual `pins` tree root is accepted only when the
+  migrated legacy account is the sole account, so legacy tree access may need
+  to be re-granted after upgrading. `SyncPinExecutor` notifies the
+  account-aware children URI after every attempted run.
 - Notification channels: `progress`, `incoming`, `comments`, `problems`,
   `shares`, `activity`, `server`, `sync`, `transfers` (ADR-0005).
 - `Notifier` (`.notify`) is the single Android-notification surface for server
@@ -427,7 +437,7 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 
 ## Remaining planned multi-account contract deltas (ADR-0008)
 
-This section is the binding target for the remaining T-24…T-27 work. T-20
+This section is the binding target for the remaining T-25…T-27 work. T-20
 implemented the account identity model, schema v3, migration, scoped
 credentials and scoped disk/cache layout described above. T-21 implemented the
 account directory, explicit account-keyed repository/DAO operations,
@@ -435,9 +445,10 @@ account-owned `ServerConnection` cache, and per-account unauthorized
 attribution. T-22 implemented account-scoped sync/transfer worker identity,
 manual fan-out, row validation, selective account cancellation and legacy
 sync/transfer work migration. T-23 implemented account-scoped notification
-state, polling identity, deep links and UnifiedPush routing. DocumentsProvider
-ids and account UI remain planned. ADR-0008 is the rationale and migration
-authority.
+state, polling identity, deep links and UnifiedPush routing. T-24 implemented
+the account-aware DocumentsProvider contract described above. Account UI,
+hierarchical navigation and hardening remain planned. ADR-0008 is the
+rationale and migration authority.
 
 ### Connection ownership
 
@@ -562,21 +573,7 @@ requeue unfinished work once for the preserved legacy account when it is
 signed in. Selective sign-out cancels by tag
 `account:<accountId>` and never calls `cancelAllWork()`.
 
-### DocumentsProvider and external-surface deltas
-
-Provider authority remains `${applicationId}.documents`. Planned ids:
-
-```text
-root/document id for account:      account:<accountId>
-canonical pin document id:         pin:<accountId>:<pinId>:<rel>
-legacy compatibility input only:   pin:<pinId>:<rel>
-```
-
-New listings never emit legacy ids. Legacy input resolves only when the
-preserved pin id is globally unambiguous. Root title is
-`filex – <display name or host>`; summary is server URL plus user/email. The
-relative-path grammar, traversal rejection and immutable pin-root rule are
-unchanged.
+### External-surface delta
 
 `ShareTargetActivity` chooses an account before choosing a folder. It uses
 `lastShareAccountId` only as a picker default, not as hidden execution state.
