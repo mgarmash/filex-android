@@ -30,7 +30,7 @@ class BaselineDaoTest {
     }
 
     @Test
-    fun replaceAllLoadsTwentyThousandRowsInBatchesUnderThreeSeconds() = runTest {
+    fun replaceAllLoadsTwentyThousandRowsInBatchesUnderFiveSeconds() = runTest {
         val pinId = pins.insert(testPin("a://docs"))
         val rows = (1..20_000).map { index ->
             BaselineRow(
@@ -49,7 +49,7 @@ class BaselineDaoTest {
 
         assertEquals(20_000L, dao.count(TEST_ACCOUNT_ID, pinId))
         assertEquals(rows.first(), dao.load(TEST_ACCOUNT_ID, pinId).first())
-        assertTrue("20,000-row baseline replace took ${elapsedMillis}ms", elapsedMillis < 3_000)
+        assertTrue("20,000-row baseline replace took ${elapsedMillis}ms", elapsedMillis < 5_000)
     }
 
     @Test

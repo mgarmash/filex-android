@@ -32,13 +32,13 @@ jobs:
 
       - name: Run integration tests against disposable filex v0.62.1
         run: |
-          scripts/filex-test-server.sh start
-          eval "$(scripts/filex-test-server.sh env)"
+          scripts/filex-test-server.sh start-pair
+          eval "$(scripts/filex-test-server.sh env-pair)"
           ./gradlew --stacktrace integrationTest
 
       - name: Stop disposable filex
         if: always()
-        run: scripts/filex-test-server.sh stop
+        run: scripts/filex-test-server.sh stop-pair
 
       - name: Upload integration test reports
         if: always()

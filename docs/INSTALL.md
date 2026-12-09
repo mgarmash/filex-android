@@ -52,6 +52,11 @@ does not match, delete the APK and download it again; do not install it.
    folder you want available offline and tap **Pin**.
 5. Pinned items appear in the **Offline** tab. Keep the app open or leave it in
    the background while the first sync downloads the pinned content.
+6. To use another server or user, open the account management screen and choose
+   **Add account**. Each account keeps its own token, pins, mirrors, transfer
+   queue, notification state and server location. Signing out one account
+   deletes only that account's local data; other signed-in accounts are not
+   removed.
 
 ## Private CA or self-signed certificates
 
@@ -134,10 +139,23 @@ windows configured in the app.
 Android installs the update only when it is signed by the same release key and
 the version is not a downgrade. Account data, settings, pins and the sync
 baseline are preserved. Check the release notes before updating for any
-additional migration steps. Releases with per-account DocumentsProvider roots
-can require re-granting Android Files app tree access that was granted to the
-old single "pins" root; existing pinned files remain on the device and are
-shown again after the new account root is granted.
+additional migration steps.
+
+When upgrading from v0.1.x to the multi-account release, the first launch
+migrates the existing server account to the preserved legacy account id,
+re-keys its token, moves `pins/<storage>` mirrors under that account and
+requeues unfinished legacy WorkManager jobs. The migration is designed to be
+restartable: if the phone or app stops during it, open filex again and let it
+finish. A migration failure must be reported in the app rather than corrected
+by deleting server data; do not uninstall before copying the exact error.
+
+Releases with per-account DocumentsProvider roots can require re-granting
+Android Files app tree access that was granted to the old single "pins" root;
+existing pinned files remain on the device and are shown again after the new
+account root is granted. UnifiedPush registrations are also migrated to the
+legacy account's connector instance; accounts added later use separate
+instances, so disabling or signing out one account does not unregister push
+for another account.
 
 ## Uninstalling cleanly
 

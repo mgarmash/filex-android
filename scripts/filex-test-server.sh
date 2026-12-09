@@ -2,19 +2,17 @@
 set -euo pipefail
 
 image="ghcr.io/brf-tech/filex:slim-v0.62.1"
-port="${FILEX_IT_PORT:-15212}"
-name="filex-it-${port}"
-root="${TMPDIR:-/tmp}/filex-it-${port}"
-env_file="$root/env"
-url="http://127.0.0.1:${port}"
 
 usage() {
   cat >&2 <<'USAGE'
-Usage: scripts/filex-test-server.sh start|stop|env
+Usage: scripts/filex-test-server.sh start|stop|env|start-pair|stop-pair|env-pair
 
-Starts a disposable filex v0.62.1 server on 127.0.0.1 (port from FILEX_IT_PORT,
-default 15212), writes FILEX_IT_URL/FILEX_IT_TOKEN/FILEX_IT_ADMIN_PASSWORD to
-its env file, and prints shell exports for `eval "$(... env)"`.
+Starts disposable filex v0.62.1 servers on 127.0.0.1. The single-server
+commands use FILEX_IT_PORT (default 15212) and print FILEX_IT_URL,
+FILEX_IT_TOKEN and FILEX_IT_ADMIN_PASSWORD. The pair commands use
+FILEX_IT_PORT and FILEX_IT2_PORT (default 15213), keep fully separate
+containers/data directories, and additionally print FILEX_IT2_URL,
+FILEX_IT2_TOKEN and FILEX_IT2_ADMIN_PASSWORD for the second server.
 USAGE
 }
 
@@ -34,14 +32,18 @@ random_hex() {
 }
 
 container_exists() {
+  local name="$1"
   docker container inspect "$name" >/dev/null 2>&1
 }
 
 container_running() {
+  local name="$1"
   [[ "$(docker container inspect -f '{{.State.Running}}' "$name" 2>/dev/null || true)" == "true" ]]
 }
 
 wait_health() {
+  local url="$1"
+  local name="$2"
   local attempt
   for attempt in $(seq 1 120); do
     if curl -fsS --max-time 2 "$url/healthz" >/dev/null 2>&1; then
@@ -55,8 +57,11 @@ wait_health() {
 }
 
 write_env_file() {
-  local token="$1"
-  local admin_password="$2"
+  local root="$1"
+  local url="$2"
+  local token="$3"
+  local admin_password="$4"
+  local env_file="$root/env"
   mkdir -p "$root"
   (
     umask 077
@@ -69,7 +74,8 @@ write_env_file() {
 }
 
 mint_token() {
-  local admin_password="$1"
+  local url="$1"
+  local admin_password="$2"
   local login_answer session token_answer token
   login_answer="$(curl -fsS --max-time 10 \
     -H 'Content-Type: application/json' \
@@ -93,27 +99,29 @@ mint_token() {
   printf '%s' "$token"
 }
 
-start() {
-  need docker
-  need curl
-  need python3
+start_one() {
+  local port="$1"
+  local name="filex-it-${port}"
+  local root="${TMPDIR:-/tmp}/filex-it-${port}"
+  local env_file="$root/env"
+  local url="http://127.0.0.1:${port}"
 
-  if container_exists && container_running; then
+  if container_exists "$name" && container_running "$name"; then
     if [[ ! -f "$env_file" ]]; then
       echo "filex-test-server: $name is already running but $env_file is missing" >&2
       exit 1
     fi
-    wait_health
+    wait_health "$url" "$name"
     return 0
   fi
 
-  if container_exists; then
+  if container_exists "$name"; then
     if [[ ! -f "$env_file" ]]; then
       echo "filex-test-server: $name exists but $env_file is missing; remove the disposable container with: docker rm -f $name" >&2
       exit 1
     fi
     docker start "$name" >/dev/null
-    wait_health
+    wait_health "$url" "$name"
     return 0
   fi
 
@@ -154,38 +162,103 @@ start() {
     return 1
   fi
 
-  wait_health
+  wait_health "$url" "$name"
   local token
-  token="$(mint_token "$admin_password")"
-  write_env_file "$token" "$admin_password"
+  token="$(mint_token "$url" "$admin_password")"
+  write_env_file "$root" "$url" "$token" "$admin_password"
   echo "filex-test-server: $name ready at $url" >&2
 }
 
-stop() {
-  need docker
-  if container_exists && container_running; then
+stop_one() {
+  local port="$1"
+  local name="filex-it-${port}"
+  if container_exists "$name" && container_running "$name"; then
     docker stop "$name" >/dev/null
   fi
 }
 
-print_env() {
+print_env_file() {
+  local prefix="$1"
+  local root="$2"
+  local env_file="$root/env"
   if [[ ! -f "$env_file" ]]; then
     echo "filex-test-server: $env_file does not exist; run start first" >&2
     exit 1
   fi
-  local key value
+  local key value suffix
   while IFS='=' read -r key value; do
     case "$key" in
-      FILEX_IT_URL|FILEX_IT_TOKEN|FILEX_IT_ADMIN_PASSWORD)
-        printf 'export %s=%q\n' "$key" "$value"
-        ;;
+      FILEX_IT_URL) suffix='URL' ;;
+      FILEX_IT_TOKEN) suffix='TOKEN' ;;
+      FILEX_IT_ADMIN_PASSWORD) suffix='ADMIN_PASSWORD' ;;
+      *) continue ;;
     esac
+    printf 'export %s_%s=%q\n' "$prefix" "$suffix" "$value"
   done < "$env_file"
 }
 
+primary_port() {
+  printf '%s' "${FILEX_IT_PORT:-15212}"
+}
+
+secondary_port() {
+  printf '%s' "${FILEX_IT2_PORT:-15213}"
+}
+
+start_pair() {
+  local first second
+  first="$(primary_port)"
+  second="$(secondary_port)"
+  if [[ "$first" == "$second" ]]; then
+    echo "filex-test-server: FILEX_IT_PORT and FILEX_IT2_PORT must differ" >&2
+    exit 2
+  fi
+  start_one "$first"
+  start_one "$second"
+}
+
+stop_pair() {
+  local first second
+  first="$(primary_port)"
+  second="$(secondary_port)"
+  stop_one "$first"
+  stop_one "$second"
+}
+
+print_pair_env() {
+  local first second
+  first="$(primary_port)"
+  second="$(secondary_port)"
+  print_env_file FILEX_IT "${TMPDIR:-/tmp}/filex-it-${first}"
+  print_env_file FILEX_IT2 "${TMPDIR:-/tmp}/filex-it-${second}"
+}
+
 case "${1:-}" in
-  start) start ;;
-  stop) stop ;;
-  env) print_env ;;
+  start)
+    need docker
+    need curl
+    need python3
+    start_one "$(primary_port)"
+    ;;
+  stop)
+    need docker
+    stop_one "$(primary_port)"
+    ;;
+  env)
+    print_env_file FILEX_IT "${TMPDIR:-/tmp}/filex-it-$(primary_port)"
+    ;;
+  start-pair)
+    need docker
+    need curl
+    need python3
+    start_pair
+    ;;
+  stop-pair)
+    need docker
+    stop_pair
+    ;;
+  env-pair)
+    print_pair_env
+    ;;
   *) usage; exit 2 ;;
 esac

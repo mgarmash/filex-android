@@ -11,6 +11,7 @@ import io.github.mgarmash.filex.data.syncstore.ApiRemoteFs
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.RemoteFs
+import io.github.mgarmash.filex.sync.SyncStateStore
 import io.github.mgarmash.filex.sync.engine.SyncEngine
 import io.github.mgarmash.filex.sync.fake.InMemoryStateStore
 import io.github.mgarmash.filex.sync.local.JvmLocalFs
@@ -105,16 +106,18 @@ class IntegrationServer private constructor(
     companion object {
         private val LOCAL_HOSTS = setOf("127.0.0.1", "localhost")
 
-        fun require(): IntegrationServer {
-            val baseUrl = System.getenv("FILEX_IT_URL")
-                ?: throw AssumptionViolatedException("FILEX_IT_URL is not set; start scripts/filex-test-server.sh")
+        fun require(envPrefix: String = "FILEX_IT"): IntegrationServer {
+            val urlName = "${envPrefix}_URL"
+            val tokenName = "${envPrefix}_TOKEN"
+            val baseUrl = System.getenv(urlName)
+                ?: throw AssumptionViolatedException("$urlName is not set; start scripts/filex-test-server.sh")
             val parsed = baseUrl.toHttpUrlOrNull()
-                ?: throw IllegalStateException("FILEX_IT_URL is not a valid HTTP URL")
+                ?: throw IllegalStateException("$urlName is not a valid HTTP URL")
             if (parsed.host !in LOCAL_HOSTS) {
                 throw IllegalStateException("refusing to run integration tests against a non-local filex server")
             }
-            val token = System.getenv("FILEX_IT_TOKEN")
-                ?: throw IllegalStateException("FILEX_IT_TOKEN is not set; the disposable-server environment is incomplete")
+            val token = System.getenv(tokenName)
+                ?: throw IllegalStateException("$tokenName is not set; the disposable-server environment is incomplete")
             return IntegrationServer(baseUrl, token)
         }
     }
@@ -159,7 +162,7 @@ class SyncIntegrationFixture(
 
     fun engine(
         localRoot: File,
-        store: InMemoryStateStore,
+        store: SyncStateStore,
         bookmarks: UploadBookmarkStore,
         wrapRemote: (RemoteFs) -> RemoteFs = { it },
         api: FilexApi = this.api,

@@ -3,8 +3,8 @@
 Native Android client for [filex](https://github.com/BRF-Tech/filex), the
 self-hosted file manager. Kotlin + Jetpack Compose.
 
-**Status: implementation of MVP v0.1.** The plan, decisions and task list
-are in [docs/PLAN.md](docs/PLAN.md).
+**Status: implementation of the v0.2 multi-server wave.** The plan, decisions
+and task list are in [docs/PLAN.md](docs/PLAN.md).
 
 
 ## Build
@@ -41,6 +41,8 @@ pass is in [docs/QA.md](docs/QA.md).
 - Two-way folder sync - the filex desktop sync model, on a phone.
 - Share links - create, copy and revoke filex share links.
 - Push notifications - filex events delivered to the phone.
+- Multiple independent accounts/servers - account-scoped pins, sync, transfers,
+  notifications and sign-out.
 
 Explicitly out of scope for the MVP:
 
