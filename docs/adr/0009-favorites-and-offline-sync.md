@@ -59,14 +59,14 @@ creating nested mirrors.
 ### Migration
 
 Room schema v4 adds `offline_enabled INTEGER NOT NULL DEFAULT 1` to `pins`.
-Every pre-upgrade row therefore becomes an offline-enabled favorite. This is a
-single transactional SQLite DDL statement: it cannot leave a half-migrated
-database, and Room cannot execute the same version edge twice. No mirror,
-baseline, cursor or ledger bytes move because ADR-0008 already made mirrors
-account-scoped, so there is no filesystem phase needing the v2→v3-style
-filesystem journal. Idempotency and crash safety come from the atomic schema
-migration itself; the migration test verifies that rows and baselines survive
-with offline sync enabled.
+Every pre-upgrade row therefore becomes an offline-enabled favorite. The DDL is
+guarded by `PRAGMA table_info`, so invoking the migration edge again is a no-op;
+inside one upgrade the statement is transactional SQLite DDL and cannot leave a
+half-migrated database. No mirror, baseline, cursor or ledger bytes move because
+ADR-0008 already made mirrors account-scoped, so there is no filesystem phase
+needing the v2→v3-style filesystem journal. Crash safety comes from the atomic
+schema migration itself; the migration test invokes the edge twice and verifies
+that rows, sync metadata and baselines survive with offline sync enabled.
 
 ## Consequences
 

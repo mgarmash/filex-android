@@ -30,6 +30,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -83,6 +84,22 @@ class SyncRunnerTest {
         assertEquals("1", summary.getValue("downloaded").jsonPrimitive.content)
         assertEquals("0", summary.getValue("failed").jsonPrimitive.content)
         assertEquals("SUCCESS", summary.getValue("status").jsonPrimitive.content)
+    }
+
+    @Test
+    fun plainFavoriteRunIsASuccessfulNoop() = runBlocking {
+        tiny.putFile("Files://bookmark/a.txt", "must not download", 1_000)
+        val pinId = db.pinDao().insert(testPin("Files://bookmark").copy(offlineEnabled = false))
+        val filesDir = temp.newFolder("files")
+
+        val result = newRunner(filesDir, this).run(LEGACY_ACCOUNT_ID, pinId, RunMode.MANUAL)
+
+        assertEquals(RunStatus.SUCCESS, result.status)
+        val pin = db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)!!
+        assertEquals(PinStatus.IDLE, pin.status)
+        assertNull(pin.lastSuccessAt)
+        assertFalse(pin.hasBaseline)
+        assertFalse(File(filesDir, "pins/${LEGACY_ACCOUNT_ID.value}/Files/bookmark/a.txt").exists())
     }
 
     @Test

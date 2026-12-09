@@ -204,7 +204,7 @@ class MigrationTest {
     }
 
     @Test
-    fun migration3To4MarksExistingPinsAsOfflineEnabledFavoritesAndPreservesBaselineAndMirror() {
+    fun migration3To4IsIdempotentAndPreservesOfflinePinStateAndMirror() {
         val sqlite = SQLiteDatabase.create(null)
         sqlite.createSchemaFromExportedJson(3)
         val legacy = LEGACY_ACCOUNT_ID.value
@@ -227,6 +227,7 @@ class MigrationTest {
         }
 
         try {
+            FilexMigrations.MIGRATION_3_4.migrate(sqlite.asSupportDatabase())
             FilexMigrations.MIGRATION_3_4.migrate(sqlite.asSupportDatabase())
 
             assertEquals("preserved mirror bytes", mirrorFile.readText())
