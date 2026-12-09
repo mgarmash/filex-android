@@ -63,6 +63,7 @@ import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.repo.UnpinResult
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.db.SyncIssueRow
 import io.github.mgarmash.filex.sync.SyncIssueKind
@@ -101,8 +102,8 @@ private const val FRESHNESS_TICK_MS = 30_000L
 @Composable
 fun OfflineRoute(
     container: AppContainer,
-    onOpenPin: (Long) -> Unit,
-    onOpenFolder: (String) -> Unit,
+    onOpenPin: (AccountId, Long) -> Unit,
+    onOpenFolder: (AccountId, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
@@ -172,9 +173,9 @@ fun OfflineContent(
     state: OfflineUiState,
     onSyncAll: () -> Unit,
     onClearCache: () -> Unit,
-    onOpenPin: (Long) -> Unit,
+    onOpenPin: (AccountId, Long) -> Unit,
     onSyncNow: (Long) -> Unit,
-    onOpenFolder: (String) -> Unit,
+    onOpenFolder: (AccountId, String) -> Unit,
     onRemove: (PinRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -206,10 +207,11 @@ fun OfflineContent(
             PinListRow(
                 item = item,
                 networkAvailable = state.networkAvailable,
-                onClick = { onOpenPin(item.pin.id) },
+                onClick = { onOpenPin(item.pin.accountId, item.pin.id) },
                 onSync = { onSyncNow(item.pin.id) },
                 onOpen = {
                     onOpenFolder(
+                        item.pin.accountId,
                         if (item.pin.kind == PinKind.FILE) {
                             item.pin.remotePath.substringBeforeLast('/')
                         } else {
@@ -385,14 +387,15 @@ fun UnpinDecisionDialog(
 @Composable
 fun PinDetailRoute(
     container: AppContainer,
+    accountId: AccountId,
     pinId: Long,
     onOpenFolder: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pin by remember(container, pinId) { container.database.pinDao().observeByIdAnyAccount(pinId) }
+    val pin by remember(container, accountId, pinId) { container.database.pinDao().observeById(accountId, pinId) }
         .collectAsStateWithLifecycle(initialValue = null)
-    val issues by remember(container, pinId, pin?.accountId) {
+    val issues by remember(container, accountId, pinId, pin?.accountId) {
         pin?.accountId?.let { container.database.syncIssueDao().observeForPin(it, pinId) }
             ?: kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsStateWithLifecycle(initialValue = emptyList())

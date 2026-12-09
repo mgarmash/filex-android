@@ -79,6 +79,7 @@ import io.github.mgarmash.filex.data.db.ShareCacheState
 import io.github.mgarmash.filex.data.repo.ShareError
 import io.github.mgarmash.filex.data.repo.ShareLink
 import io.github.mgarmash.filex.data.repo.ShareLinkOptions
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.RemotePath
 import java.text.DateFormat
 import java.time.Instant
@@ -94,11 +95,12 @@ private enum class ShareExpiryChoice { NONE, ONE_DAY, SEVEN_DAYS, CUSTOM }
 @Composable
 fun SharesRoute(
     container: AppContainer,
+    accountId: AccountId,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: ShareViewModel = viewModel(
-        factory = container.accountRepository.activeAccountId.value?.let { ShareViewModel.Factory(it, container.shareRepository) } ?: return,
+        factory = ShareViewModel.Factory(accountId, container.shareRepository),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current

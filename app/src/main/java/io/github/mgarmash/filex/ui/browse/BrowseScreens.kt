@@ -122,10 +122,13 @@ import io.github.mgarmash.filex.data.repo.UploadCollisionDecision
 import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.data.settings.BrowseSortDirection
 import io.github.mgarmash.filex.data.settings.BrowseSortField
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
+import io.github.mgarmash.filex.ui.account.AccountSwitcher
+import io.github.mgarmash.filex.ui.account.AccountSwitcherItem
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
 import io.github.mgarmash.filex.ui.share.CreatedShareSheet
@@ -142,10 +145,13 @@ import kotlin.math.abs
 @Composable
 fun StoragesRoute(
     container: AppContainer,
+    accountId: AccountId,
     onOpenStorage: (String) -> Unit,
+    switcherItems: List<AccountSwitcherItem>,
+    onSwitchAccount: (AccountId) -> Unit,
+    onAddAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
     val viewModel: BrowseViewModel = viewModel(
         factory = BrowseViewModel.Factory(
             accountId = accountId,
@@ -160,6 +166,10 @@ fun StoragesRoute(
 
     StoragesContent(
         state = state,
+        accountId = accountId,
+        switcherItems = switcherItems,
+        onSwitchAccount = onSwitchAccount,
+        onAddAccount = onAddAccount,
         onRefresh = viewModel::refresh,
         onOpenStorage = onOpenStorage,
         modifier = modifier,
@@ -169,6 +179,7 @@ fun StoragesRoute(
 @Composable
 fun FolderRoute(
     container: AppContainer,
+    accountId: AccountId,
     path: String,
     initialSelectedPath: String? = null,
     initialTrashPath: String? = null,
@@ -176,7 +187,6 @@ fun FolderRoute(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
     val viewModel: BrowseViewModel = viewModel(
         factory = BrowseViewModel.Factory(
             accountId = accountId,
@@ -188,8 +198,10 @@ fun FolderRoute(
         ),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val serverBaseUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
-    val serverInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
+    val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
+    val currentAccount = remember(accounts, accountId) { accounts.firstOrNull { it.id == accountId } }
+    val serverBaseUrl = currentAccount?.serverUrl
+    val serverInfo = currentAccount?.serverInfo
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -208,7 +220,8 @@ fun FolderRoute(
     val transfers by container.transferRepository.observeQueue().collectAsStateWithLifecycle(initialValue = emptyList())
     val downloadProgress = remember(transfers) {
         transfers.filter {
-            it.direction == TransferDirection.DOWN &&
+            it.accountId == accountId &&
+                it.direction == TransferDirection.DOWN &&
                 (it.state == TransferState.QUEUED || it.state == TransferState.RUNNING)
         }.associate { it.remotePath to (it.bytesDone to it.size) }
     }
@@ -608,16 +621,33 @@ fun FolderRoute(
 @Composable
 private fun StoragesContent(
     state: BrowseUiState,
+    accountId: AccountId,
+    switcherItems: List<AccountSwitcherItem>,
+    onSwitchAccount: (AccountId) -> Unit,
+    onAddAccount: () -> Unit,
     onRefresh: () -> Unit,
     onOpenStorage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        Text(
-            text = stringResource(R.string.nav_files),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.nav_files),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f),
+            )
+            AccountSwitcher(
+                items = switcherItems,
+                currentAccountId = accountId,
+                onSelect = onSwitchAccount,
+                onAddAccount = onAddAccount,
+            )
+        }
         PullToRefreshBox(
             isRefreshing = state.refreshing,
             onRefresh = onRefresh,
@@ -685,7 +715,7 @@ private fun StoragesContent(
 fun FolderBrowseContent(
     state: BrowseUiState,
     serverBaseUrl: String?,
-    accountId: io.github.mgarmash.filex.model.AccountId,
+    accountId: AccountId,
     imageLoader: ImageLoader,
     onRefresh: () -> Unit,
     onOpenFolder: (String) -> Unit,
@@ -761,7 +791,7 @@ fun FolderBrowseContent(
 private fun BrowseEntryRow(
     entry: RemoteEntry,
     serverBaseUrl: String?,
-    accountId: io.github.mgarmash.filex.model.AccountId,
+    accountId: AccountId,
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     onShowDetails: () -> Unit,
@@ -866,7 +896,7 @@ private fun BrowseEntryRow(
 private fun EntryThumbnail(
     entry: RemoteEntry,
     serverBaseUrl: String?,
-    accountId: io.github.mgarmash.filex.model.AccountId,
+    accountId: AccountId,
     imageLoader: ImageLoader,
 ) {
     val icon = browseEntryIcon(entry)
@@ -1486,7 +1516,7 @@ private data class PendingUploadCollision(
 private suspend fun enqueueUploadsWithCollisions(
     context: Context,
     repository: TransferRepository,
-    accountId: io.github.mgarmash.filex.model.AccountId,
+    accountId: AccountId,
     dir: RemotePath,
     entries: List<RemoteEntry>,
     uris: List<Uri>,

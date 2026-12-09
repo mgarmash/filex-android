@@ -11,6 +11,7 @@ import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.AuthResult
 import io.github.mgarmash.filex.data.repo.ServerCheckFailure
 import io.github.mgarmash.filex.data.repo.ServerCheckResult
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.ServerInfo
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -33,11 +34,14 @@ data class OnboardingUiState(
     val signingIn: Boolean = false,
     val authError: AuthResult? = null,
     val browserUrlToOpen: String? = null,
+    val authSucceeded: Boolean = false,
+    val authenticatedAccountId: AccountId? = null,
 )
 
 class OnboardingViewModel(
     private val repository: AccountRepository,
     private val reauth: Boolean,
+    private val reauthAccountId: AccountId? = null,
 ) : ViewModel() {
     var uiState by mutableStateOf(
         OnboardingUiState(step = if (reauth) OnboardingStep.SIGN_IN else OnboardingStep.SERVER),
@@ -47,17 +51,26 @@ class OnboardingViewModel(
     init {
         if (reauth) {
             viewModelScope.launch {
-                repository.serverUrl.collect { serverUrl ->
-                    if (serverUrl != null && uiState.checkedServerUrl == null) {
+                repository.observeAccounts().collect { accounts ->
+                    val targetAccountId = reauthAccountId ?: repository.activeAccountId.value
+                    val account = accounts.firstOrNull { it.id == targetAccountId }
+                    if (account != null && uiState.checkedServerUrl == null) {
                         uiState = uiState.copy(
-                            serverUrlInput = serverUrl,
-                            checkedServerUrl = serverUrl,
-                            serverInfo = repository.serverInfo.value,
+                            serverUrlInput = account.serverUrl,
+                            checkedServerUrl = account.serverUrl,
+                            serverInfo = account.serverInfo,
                             oldServerWarning = AccountRepository.isReleaseBefore062(
-                                repository.serverInfo.value?.release.orEmpty(),
+                                account.serverInfo?.release.orEmpty(),
                             ),
                         )
                     }
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.browserAuthResults.collectLatest { result ->
+                if (uiState.step == OnboardingStep.WAITING_FOR_BROWSER && !uiState.authSucceeded) {
+                    finishAuthAttempt(result, stayInWaitingStep = true)
                 }
             }
         }
@@ -117,7 +130,8 @@ class OnboardingViewModel(
         uiState = uiState.copy(signingIn = true, authError = null)
         viewModelScope.launch {
             val pending = if (reauth) {
-                repository.activeAccountId.value?.let { repository.beginReauthenticate(it) } ?: return@launch
+                val accountId = reauthAccountId ?: repository.activeAccountId.value ?: return@launch
+                repository.beginReauthenticate(accountId)
             } else {
                 repository.beginAddAccount(serverUrl)
             }
@@ -161,7 +175,14 @@ class OnboardingViewModel(
         if (token.isBlank() || uiState.signingIn) return
         uiState = uiState.copy(signingIn = true, authError = null)
         viewModelScope.launch {
-            finishAuthAttempt(repository.signInWithToken(serverUrl, token, reauthenticateAccountId = if (reauth) repository.activeAccountId.value else null), stayInWaitingStep = false)
+            finishAuthAttempt(
+                repository.signInWithToken(
+                    serverUrl,
+                    token,
+                    reauthenticateAccountId = if (reauth) reauthAccountId ?: repository.activeAccountId.value else null,
+                ),
+                stayInWaitingStep = false,
+            )
         }
     }
 
@@ -170,8 +191,13 @@ class OnboardingViewModel(
     }
 
     private fun finishAuthAttempt(result: AuthResult, stayInWaitingStep: Boolean) {
-        if (result == AuthResult.Success) {
-            uiState = uiState.copy(signingIn = false, authError = null)
+        if (result is AuthResult.Success) {
+            uiState = uiState.copy(
+                signingIn = false,
+                authError = null,
+                authSucceeded = true,
+                authenticatedAccountId = result.accountId,
+            )
             return
         }
         val backToSignIn = result == AuthResult.StateMismatch || result == AuthResult.AttemptExpired
@@ -189,11 +215,12 @@ class OnboardingViewModel(
     class Factory(
         private val repository: AccountRepository,
         private val reauth: Boolean,
+        private val reauthAccountId: AccountId? = null,
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(OnboardingViewModel::class.java))
             @Suppress("UNCHECKED_CAST")
-            return OnboardingViewModel(repository, reauth) as T
+            return OnboardingViewModel(repository, reauth, reauthAccountId) as T
         }
     }
 }

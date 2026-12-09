@@ -3,13 +3,17 @@ package io.github.mgarmash.filex.nav
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class Onboarding(val reauth: Boolean = false)
+data class Onboarding(val reauth: Boolean = false, val accountId: String? = null)
 
 @Serializable
-data object Storages
+data object FilesBootstrap
+
+@Serializable
+data class Storages(val accountId: String)
 
 @Serializable
 data class Folder(
+    val accountId: String,
     val path: String,
     val selectedPath: String? = null,
     val trashPath: String? = null,
@@ -19,22 +23,22 @@ data class Folder(
 data object Offline
 
 @Serializable
-data class PinDetail(val id: Long)
+data class PinDetail(val accountId: String, val id: Long)
 
 @Serializable
 data object Transfers
 
 @Serializable
-data object Shares
+data class Shares(val accountId: String)
 
 @Serializable
-data object Notifications
+data class Notifications(val accountId: String)
 
 @Serializable
 data object Settings
 
 @Serializable
-data object NotificationSettings
+data class NotificationSettings(val accountId: String? = null)
 
 @Serializable
 data object Diagnostics
@@ -49,4 +53,10 @@ data object About
 data object More
 
 @Serializable
-data object Account
+data object AccountList
+
+@Serializable
+data class AccountDetail(val accountId: String)
+
+@Serializable
+data object AddAccount

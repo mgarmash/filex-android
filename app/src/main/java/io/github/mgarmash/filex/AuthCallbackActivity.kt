@@ -27,10 +27,11 @@ class AuthCallbackActivity : Activity() {
             container.applicationScope.launch {
                 val result = container.accountRepository.completeBrowserSignIn(state, code)
                 val message = when (result) {
-                    AuthResult.Success -> null
+                    is AuthResult.Success -> null
                     AuthResult.StateMismatch, AuthResult.AttemptExpired -> R.string.sign_in_link_expired
                     AuthResult.TokenRejected -> R.string.token_rejected
                     AuthResult.DifferentUser -> R.string.different_user_reauth_refused
+                    AuthResult.DuplicateAccount -> R.string.duplicate_account_error
                     else -> R.string.sign_in_failed
                 }
                 if (message != null) {
