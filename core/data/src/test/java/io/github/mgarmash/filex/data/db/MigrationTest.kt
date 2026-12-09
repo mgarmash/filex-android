@@ -210,6 +210,11 @@ class MigrationTest {
         val legacy = LEGACY_ACCOUNT_ID.value
         sqlite.insertAccount(legacy, "https://server.example", 1)
         sqlite.insertPin(legacy, 11, "Files://docs")
+        sqlite.execSQL(
+            "UPDATE pins SET status = 'QUEUED', last_success_at = 123, last_run_json = 'run-json', " +
+                "cursor = 'cursor-1', last_full_walk_at = 456, holding = 1, held_count = 2, " +
+                "local_bytes = 4096, has_baseline = 1 WHERE account_id = '" + legacy + "' AND id = 11",
+        )
         sqlite.put(
             "baseline",
             "account_id" to legacy, "pin_id" to 11L, "rel" to "file.txt",
@@ -229,7 +234,10 @@ class MigrationTest {
                 1,
                 sqlite.count(
                     "SELECT COUNT(*) FROM pins WHERE account_id = '$legacy' AND id = 11 " +
-                        "AND remote_path = 'Files://docs' AND offline_enabled = 1",
+                        "AND remote_path = 'Files://docs' AND offline_enabled = 1 " +
+                        "AND status = 'QUEUED' AND last_success_at = 123 AND last_run_json = 'run-json' " +
+                        "AND cursor = 'cursor-1' AND last_full_walk_at = 456 AND holding = 1 " +
+                        "AND held_count = 2 AND local_bytes = 4096 AND has_baseline = 1",
                 ),
             )
             assertEquals(
