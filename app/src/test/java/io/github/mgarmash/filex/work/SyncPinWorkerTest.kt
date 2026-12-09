@@ -22,6 +22,7 @@ import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
 import io.github.mgarmash.filex.notify.FilexNotifier
+import io.github.mgarmash.filex.provider.PinsDocumentsProvider
 import io.github.mgarmash.filex.sync.AuthFailure
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.sync.fake.FakeRemoteFs
@@ -88,7 +89,7 @@ class SyncPinWorkerTest {
         val pinId = insertPin()
         val expected = DocumentsContract.buildChildDocumentsUri(
             "${context.packageName}.documents",
-            "pin:$pinId:",
+            PinsDocumentsProvider.documentId(LEGACY_ACCOUNT_ID, pinId, ""),
         )
         val changes = mutableListOf<Uri>()
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {

@@ -9,11 +9,15 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsProvider
+import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.syncstore.SyncRunner
-import io.github.mgarmash.filex.open.OpenFileMimeTypes
+import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.model.ServerAccount
+import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -36,43 +40,37 @@ open class PinsDocumentsProvider : DocumentsProvider() {
             requireNotNull(context).contentResolver,
             DocumentsContract.buildRootsUri(authority(requireNotNull(context))),
         )
-        if (!backend.isSignedIn()) return cursor
-
-        val serverUrl = backend.serverUrl()
-        val host = serverUrl?.let { raw ->
-            runCatching { Uri.parse(raw).host?.takeUnless { it.isBlank() } }.getOrNull()
+        for (providerAccount in backend.listAccounts()) {
+            val account = providerAccount.account
+            cursor.addRow(
+                columns,
+                mapOf(
+                    DocumentsContract.Root.COLUMN_ROOT_ID to accountDocumentId(account.id),
+                    DocumentsContract.Root.COLUMN_DOCUMENT_ID to accountDocumentId(account.id),
+                    DocumentsContract.Root.COLUMN_TITLE to rootTitle(account),
+                    DocumentsContract.Root.COLUMN_SUMMARY to rootSummary(account, providerAccount.authenticationRequired),
+                    DocumentsContract.Root.COLUMN_FLAGS to ROOT_FLAGS,
+                    DocumentsContract.Root.COLUMN_MIME_TYPES to "*/*",
+                    DocumentsContract.Root.COLUMN_AVAILABLE_BYTES to backend.filesDir.usableSpace,
+                ),
+            )
         }
-        val title = if (host == null) "filex" else "filex – $host"
-        val flags = DocumentsContract.Root.FLAG_SUPPORTS_CREATE or
-            DocumentsContract.Root.FLAG_SUPPORTS_IS_CHILD
-        cursor.addRow(
-            columns,
-            mapOf(
-                DocumentsContract.Root.COLUMN_ROOT_ID to ROOT_ID,
-                DocumentsContract.Root.COLUMN_DOCUMENT_ID to ROOT_DOCUMENT_ID,
-                DocumentsContract.Root.COLUMN_TITLE to title,
-                DocumentsContract.Root.COLUMN_SUMMARY to serverUrl,
-                DocumentsContract.Root.COLUMN_FLAGS to flags,
-                DocumentsContract.Root.COLUMN_MIME_TYPES to "*/*",
-                DocumentsContract.Root.COLUMN_AVAILABLE_BYTES to backend.filesDir.usableSpace,
-            ),
-        )
         return cursor
     }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
         val columns = projection ?: DEFAULT_DOCUMENT_PROJECTION
         val cursor = MatrixCursor(columns)
-        if (!backend.isSignedIn()) throw FileNotFoundException("signed out")
-        if (documentId == ROOT_DOCUMENT_ID) {
+        val accountRoot = resolveAccountRoot(documentId)
+        if (accountRoot != null) {
             cursor.addDocumentRow(
                 columns = columns,
-                documentId = ROOT_DOCUMENT_ID,
-                displayName = rootTitle(),
+                documentId = documentId,
+                displayName = rootTitle(accountRoot.account),
                 file = null,
                 directory = true,
-                pinRoot = true,
                 mutableDocument = false,
+                supportsCreate = false,
             )
             return cursor
         }
@@ -80,7 +78,15 @@ open class PinsDocumentsProvider : DocumentsProvider() {
         val resolved = resolveDocument(documentId)
         val type = trackedType(resolved.file)
         if (resolved.pinRoot && resolved.pin.kind == PinKind.DIR) {
-            cursor.addDocumentRow(columns, documentId, resolved.displayName, resolved.file, true, pinRoot = true, mutableDocument = false)
+            cursor.addDocumentRow(
+                columns = columns,
+                documentId = documentId,
+                displayName = resolved.displayName,
+                file = resolved.file,
+                directory = true,
+                mutableDocument = false,
+                supportsCreate = true,
+            )
             return cursor
         }
         if (type == null) throw FileNotFoundException("document does not exist")
@@ -90,8 +96,8 @@ open class PinsDocumentsProvider : DocumentsProvider() {
             displayName = resolved.displayName,
             file = resolved.file,
             directory = type == TrackedType.DIRECTORY,
-            pinRoot = resolved.pinRoot,
             mutableDocument = !resolved.pinRoot,
+            supportsCreate = type == TrackedType.DIRECTORY,
         )
         return cursor
     }
@@ -107,10 +113,10 @@ open class PinsDocumentsProvider : DocumentsProvider() {
             requireNotNull(context).contentResolver,
             DocumentsContract.buildChildDocumentsUri(authority(requireNotNull(context)), parentDocumentId),
         )
-        if (!backend.isSignedIn()) return cursor
 
-        if (parentDocumentId == ROOT_DOCUMENT_ID) {
-            val pins = backend.listPins()
+        val accountRoot = resolveAccountRoot(parentDocumentId)
+        if (accountRoot != null) {
+            val pins = backend.listPins(accountRoot.account.id)
                 .mapNotNull { pin -> pinRootRow(pin)?.let { row -> pin to row } }
                 .sortedBy { (_, row) -> row.displayName.lowercase(Locale.ROOT) }
             for ((pin, row) in pins) {
@@ -120,8 +126,8 @@ open class PinsDocumentsProvider : DocumentsProvider() {
                     displayName = row.displayName,
                     file = row.file,
                     directory = pin.kind == PinKind.DIR,
-                    pinRoot = true,
                     mutableDocument = false,
+                    supportsCreate = pin.kind == PinKind.DIR,
                 )
             }
             return cursor
@@ -133,7 +139,7 @@ open class PinsDocumentsProvider : DocumentsProvider() {
         }
         if (!parent.file.isDirectory) return cursor
 
-        val baseline = backend.loadBaseline(parent.pin.id).associateBy { it.rel }
+        val baseline = backend.loadBaseline(parent.pin.accountId, parent.pin.id).associateBy { it.rel }
         val children = parent.file.listFiles()
             ?.filter { trackedType(it) != null && !it.name.startsWith(PARTIAL_PREFIX) && !it.name.contains("..") }
             ?.sortedWith(compareBy<File> { it.name.lowercase(Locale.ROOT) }.thenBy { it.name })
@@ -144,12 +150,12 @@ open class PinsDocumentsProvider : DocumentsProvider() {
             if (!isListable(child, rel, type, baseline)) continue
             cursor.addDocumentRow(
                 columns = columns,
-                documentId = documentId(parent.pin.id, rel),
+                documentId = documentId(parent.pin.accountId, parent.pin.id, rel),
                 displayName = child.name,
                 file = child,
                 directory = type == TrackedType.DIRECTORY,
-                pinRoot = false,
                 mutableDocument = true,
+                supportsCreate = type == TrackedType.DIRECTORY,
             )
         }
         return cursor
@@ -177,7 +183,7 @@ open class PinsDocumentsProvider : DocumentsProvider() {
                 parcelMode,
                 Handler(Looper.getMainLooper()),
             ) {
-                backend.scheduleSyncAfterEdit(resolved.pin.id)
+                backend.scheduleSyncAfterEdit(resolved.pin.accountId, resolved.pin.id)
             }
         } catch (error: IOException) {
             throw FileNotFoundException(error.message ?: "cannot open document").apply { initCause(error) }
@@ -199,8 +205,8 @@ open class PinsDocumentsProvider : DocumentsProvider() {
         } catch (error: IOException) {
             throw FileNotFoundException(error.message ?: "cannot create document").apply { initCause(error) }
         }
-        backend.scheduleSyncAfterEdit(parent.pin.id)
-        return documentId(parent.pin.id, childRel(parent.rel, displayName))
+        backend.scheduleSyncAfterEdit(parent.pin.accountId, parent.pin.id)
+        return documentId(parent.pin.accountId, parent.pin.id, childRel(parent.rel, displayName))
     }
 
     override fun deleteDocument(documentId: String) {
@@ -214,7 +220,7 @@ open class PinsDocumentsProvider : DocumentsProvider() {
         if (!deleted && existsNoFollow(resolved.file)) {
             throw FileNotFoundException("cannot delete document")
         }
-        backend.scheduleSyncAfterEdit(resolved.pin.id)
+        backend.scheduleSyncAfterEdit(resolved.pin.accountId, resolved.pin.id)
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
@@ -229,25 +235,27 @@ open class PinsDocumentsProvider : DocumentsProvider() {
         } catch (error: IOException) {
             throw FileNotFoundException(error.message ?: "cannot rename document").apply { initCause(error) }
         }
-        backend.scheduleSyncAfterEdit(resolved.pin.id)
+        backend.scheduleSyncAfterEdit(resolved.pin.accountId, resolved.pin.id)
         val parentRel = resolved.rel.substringBeforeLast('/', "")
-        return documentId(resolved.pin.id, childRel(parentRel, displayName))
+        return documentId(resolved.pin.accountId, resolved.pin.id, childRel(parentRel, displayName))
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
         if (parentDocumentId == documentId) return false
-        if (parentDocumentId == ROOT_DOCUMENT_ID) {
-            return runCatching { resolveDocument(documentId).pinRoot }.getOrDefault(false)
+        val accountRoot = resolveAccountRoot(parentDocumentId)
+        if (accountRoot != null) {
+            val child = runCatching { resolveDocument(documentId) }.getOrNull() ?: return false
+            return child.pinRoot && child.pin.accountId == accountRoot.account.id
         }
         val parent = runCatching { resolveDocument(parentDocumentId) }.getOrNull() ?: return false
         val child = runCatching { resolveDocument(documentId) }.getOrNull() ?: return false
-        if (parent.pin.id != child.pin.id || parent.pin.kind == PinKind.FILE || child.pinRoot) return false
+        if (parent.pin.accountId != child.pin.accountId || parent.pin.id != child.pin.id || parent.pin.kind == PinKind.FILE || child.pinRoot) return false
         if (!parent.directory) return false
         return parent.rel.isEmpty() || child.rel.startsWith(parent.rel + "/")
     }
 
     private fun resolveMutableParent(documentId: String): ResolvedDocument {
-        if (documentId == ROOT_DOCUMENT_ID) throw FileNotFoundException("cannot create at the root")
+        if (resolveAccountRoot(documentId) != null) throw FileNotFoundException("cannot create at the account root")
         val parent = resolveDocument(documentId)
         if (parent.pin.kind == PinKind.FILE || !parent.directory) {
             throw FileNotFoundException("parent is not a directory")
@@ -261,9 +269,41 @@ open class PinsDocumentsProvider : DocumentsProvider() {
         return resolved
     }
 
+    private fun resolveAccountRoot(documentId: String): DocumentsProviderAccount? {
+        val accounts = backend.listAccounts()
+        val accountId = parseAccountDocumentId(documentId) ?: run {
+            if (documentId != LEGACY_ROOT_DOCUMENT_ID) return null
+            accounts.map { it.account }.singleOrNull()
+                ?.takeIf { it.id == LEGACY_ACCOUNT_ID }
+                ?.id
+                ?: return null
+        }
+        return accounts.firstOrNull { it.account.id == accountId }
+    }
+
+    private fun parseAccountDocumentId(documentId: String): AccountId? {
+        if (!documentId.startsWith(ACCOUNT_DOCUMENT_PREFIX)) return null
+        return runCatching { AccountId(documentId.removePrefix(ACCOUNT_DOCUMENT_PREFIX)) }.getOrNull()
+    }
+
     private fun resolveDocument(id: String): ResolvedDocument {
         val parsed = parseDocumentId(id)
-        val pin = backend.getPin(parsed.pinId) ?: throw FileNotFoundException("pin does not exist")
+        val accounts = backend.listAccounts()
+        val pin = if (parsed.accountId != null) {
+            if (accounts.none { it.account.id == parsed.accountId }) {
+                throw FileNotFoundException("account does not exist")
+            }
+            backend.getPin(parsed.accountId, parsed.pinId)
+        } else {
+            val matches = backend.findPinsByIdAnyAccount(parsed.pinId)
+            val owners = matches.map { it.accountId }.distinct()
+            if (owners.size != 1) throw FileNotFoundException("legacy pin id is ambiguous")
+            val candidate = matches.first()
+            if (accounts.none { it.account.id == candidate.accountId }) {
+                throw FileNotFoundException("account does not exist")
+            }
+            candidate
+        } ?: throw FileNotFoundException("pin does not exist")
         val pinPath = try {
             RemotePath.parse(pin.remotePath)
         } catch (error: IllegalArgumentException) {
@@ -307,11 +347,11 @@ open class PinsDocumentsProvider : DocumentsProvider() {
         val type = trackedType(file)
         if (pin.kind == PinKind.FILE) {
             if (type != TrackedType.FILE) return null
-            val baseline = backend.loadBaseline(pin.id).associateBy { it.rel }
+            val baseline = backend.loadBaseline(pin.accountId, pin.id).associateBy { it.rel }
             if (!isListable(file, rel, type, baseline)) return null
         }
         return PinRootRow(
-            documentId = documentId(pin.id, rel),
+            documentId = documentId(pin.accountId, pin.id, rel),
             displayName = pinDisplayName(pin, pinPath),
             file = file,
         )
@@ -320,12 +360,23 @@ open class PinsDocumentsProvider : DocumentsProvider() {
     private fun pinDisplayName(pin: PinRow, pinPath: RemotePath): String =
         pinPath.name.ifEmpty { pinPath.storage }.ifEmpty { pin.remotePath }
 
-    private fun rootTitle(): String {
-        val host = backend.serverUrl()?.let { raw ->
-            runCatching { Uri.parse(raw).host?.takeUnless { it.isBlank() } }.getOrNull()
-        }
-        return if (host == null) "filex" else "filex – $host"
+    private fun rootTitle(account: ServerAccount): String {
+        val label = account.displayName?.trim()?.takeUnless { it.isEmpty() }
+            ?: host(account.serverUrl)
+            ?: account.serverUrl
+        return "filex – $label"
     }
+
+    private fun rootSummary(account: ServerAccount, authenticationRequired: Boolean): String {
+        val user = account.email.ifBlank { account.username }.ifBlank { account.userId.toString() }
+        val base = "${account.serverUrl} · $user"
+        if (!authenticationRequired) return base
+        return base + " · " + requireNotNull(context).getString(R.string.documents_root_authentication_required)
+    }
+
+    private fun host(serverUrl: String): String? = runCatching {
+        Uri.parse(serverUrl).host?.takeUnless { it.isBlank() }
+    }.getOrNull()
 
     private fun isListable(
         file: File,
@@ -354,14 +405,33 @@ open class PinsDocumentsProvider : DocumentsProvider() {
     }
 
     private fun parseDocumentId(id: String): ParsedDocumentId {
-        val parts = id.split(':', limit = 3)
-        if (parts.size != 3 || parts[0] != "pin") throw FileNotFoundException("invalid document id")
-        val pinId = parts[1].toLongOrNull()?.takeIf { it > 0 }
-            ?: throw FileNotFoundException("invalid document id")
-        val rel = parts[2]
-        val invalidRel = rel.contains("..") || rel.startsWith('/') || (rel.isNotEmpty() && rel.split('/').any { it.isEmpty() || it == "." })
+        val canonicalParts = id.split(':', limit = 4)
+        if (canonicalParts.size == 4 && canonicalParts[0] == "pin") {
+            val canonicalAccountId = runCatching { AccountId(canonicalParts[1]) }.getOrNull()
+            if (canonicalAccountId != null) {
+                val pinId = canonicalParts[2].toLongOrNull()?.takeIf { it > 0 }
+                    ?: throw FileNotFoundException("invalid document id")
+                validateRelativePath(canonicalParts[3])
+                return ParsedDocumentId(canonicalAccountId, pinId, canonicalParts[3])
+            }
+        }
+
+        val legacyParts = id.split(':', limit = 3)
+        if (legacyParts.size == 3 && legacyParts[0] == "pin") {
+            val pinId = legacyParts[1].toLongOrNull()?.takeIf { it > 0 }
+                ?: throw FileNotFoundException("invalid document id")
+            validateRelativePath(legacyParts[2])
+            return ParsedDocumentId(accountId = null, pinId = pinId, rel = legacyParts[2])
+        }
+        throw FileNotFoundException("invalid document id")
+    }
+
+    private fun validateRelativePath(rel: String) {
+        val invalidRel = rel.contains("..") ||
+            rel.startsWith('/') ||
+            rel.contains('\u0000') ||
+            (rel.isNotEmpty() && rel.split('/').any { it.isEmpty() || it == "." })
         if (invalidRel) throw FileNotFoundException("invalid document id")
-        return ParsedDocumentId(pinId, rel)
     }
 
     private fun isInside(root: File, file: File): Boolean {
@@ -396,11 +466,11 @@ open class PinsDocumentsProvider : DocumentsProvider() {
         displayName: String,
         file: File?,
         directory: Boolean,
-        pinRoot: Boolean,
         mutableDocument: Boolean,
+        supportsCreate: Boolean,
     ) {
         var flags = 0
-        if (directory && documentId != ROOT_DOCUMENT_ID) {
+        if (directory && supportsCreate) {
             flags = flags or DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE
         } else if (file != null && trackedType(file) == TrackedType.FILE) {
             flags = flags or DocumentsContract.Document.FLAG_SUPPORTS_WRITE
@@ -429,7 +499,7 @@ open class PinsDocumentsProvider : DocumentsProvider() {
         }
     }
 
-    private data class ParsedDocumentId(val pinId: Long, val rel: String)
+    private data class ParsedDocumentId(val accountId: AccountId?, val pinId: Long, val rel: String)
 
     private data class ResolvedDocument(
         val pin: PinRow,
@@ -450,10 +520,12 @@ open class PinsDocumentsProvider : DocumentsProvider() {
     private enum class TrackedType { FILE, DIRECTORY }
 
     companion object {
-        internal const val ROOT_ID = "pins"
-        internal const val ROOT_DOCUMENT_ID = "pins"
+        internal const val LEGACY_ROOT_DOCUMENT_ID = "pins"
+        private const val ACCOUNT_DOCUMENT_PREFIX = "account:"
         private const val PARTIAL_PREFIX = ".filex-part-"
         private const val MAX_NAME_BYTES = 255
+        private const val ROOT_FLAGS = DocumentsContract.Root.FLAG_SUPPORTS_CREATE or
+            DocumentsContract.Root.FLAG_SUPPORTS_IS_CHILD
 
         private val DEFAULT_ROOT_PROJECTION = arrayOf(
             DocumentsContract.Root.COLUMN_ROOT_ID,
@@ -474,15 +546,18 @@ open class PinsDocumentsProvider : DocumentsProvider() {
             DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         )
 
-        internal fun documentId(pinId: Long, rel: String): String = "pin:$pinId:$rel"
+        internal fun accountDocumentId(accountId: AccountId): String = "account:${accountId.value}"
+
+        internal fun documentId(accountId: AccountId, pinId: Long, rel: String): String =
+            "pin:${accountId.value}:$pinId:$rel"
 
         internal fun authority(context: android.content.Context): String = "${context.packageName}.documents"
 
         internal fun notifySyncFinished(context: android.content.Context, pin: PinRow) {
             val parentDocumentId = if (pin.kind == PinKind.DIR) {
-                documentId(pin.id, "")
+                documentId(pin.accountId, pin.id, "")
             } else {
-                ROOT_DOCUMENT_ID
+                accountDocumentId(pin.accountId)
             }
             val uri = DocumentsContract.buildChildDocumentsUri(authority(context), parentDocumentId)
             context.contentResolver.notifyChange(uri, null)

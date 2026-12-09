@@ -351,6 +351,8 @@
     <string name="transfer_enqueued">Передача добавлена в очередь</string>
     <string name="upload_files">Отправить файлы</string>
 
+    <string name="documents_root_authentication_required">требуется вход</string>
+
     <string name="syncing_title">Синхронизация офлайн-файлов</string>
     <string name="sync_progress_format">Синхронизация %1$s — %2$d/%3$d, %4$s из %5$s</string>
     <string name="sync_conflict_notification_title">Конфликт синхронизации в %1$s</string>

@@ -134,7 +134,10 @@ windows configured in the app.
 Android installs the update only when it is signed by the same release key and
 the version is not a downgrade. Account data, settings, pins and the sync
 baseline are preserved. Check the release notes before updating for any
-additional migration steps.
+additional migration steps. Releases with per-account DocumentsProvider roots
+can require re-granting Android Files app tree access that was granted to the
+old single "pins" root; existing pinned files remain on the device and are
+shown again after the new account root is granted.
 
 ## Uninstalling cleanly
 

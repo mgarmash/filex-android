@@ -7,6 +7,14 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- The Android DocumentsProvider now exposes one root per signed-in filex
+  account. Document ids from v0.1 are accepted as compatibility aliases when
+  they identify exactly one migrated pin, but tree access granted to the old
+  single "pins" root may need to be re-granted in the Android Files app after
+  upgrading.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added
