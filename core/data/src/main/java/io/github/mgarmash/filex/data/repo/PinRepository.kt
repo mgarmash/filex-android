@@ -50,7 +50,7 @@ sealed interface UnpinResult {
     data class Error(val message: String) : UnpinResult
 }
 
-/** Offline-pin facade over Room and the pinned mirror under `filesDir/pins`. */
+/** Favorite facade over Room and the offline mirrors under `filesDir/pins`. */
 class PinRepository(
     private val filesDir: File,
     private val database: FilexDatabase,

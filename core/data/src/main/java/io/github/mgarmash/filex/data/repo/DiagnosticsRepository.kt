@@ -116,12 +116,12 @@ class DiagnosticsRepository(
             }
         }
         lines += ""
-        lines += "[Offline pins]"
+        lines += "[Favorites]"
         if (pins.isEmpty()) {
             lines += "no_pins"
         } else {
             pins.forEach { pin ->
-                lines += "pin id=${pin.id} kind=${pin.kind} status=${pin.status} " +
+                lines += "pin id=${pin.id} kind=${pin.kind} offline_enabled=${pin.offlineEnabled} status=${pin.status} " +
                     "last_success_at=${pin.lastSuccessAt ?: -1L} " +
                     "holding=${pin.holding} held_count=${pin.heldCount} " +
                     "local_bytes=${pin.localBytes} issues=${issueCounts[pin.id] ?: 0L} " +

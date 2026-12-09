@@ -204,7 +204,7 @@ class MigrationTest {
     }
 
     @Test
-    fun migration3To4MarksExistingPinsAsOfflineEnabledFavoritesAndPreservesBaseline() {
+    fun migration3To4MarksExistingPinsAsOfflineEnabledFavoritesAndPreservesBaselineAndMirror() {
         val sqlite = SQLiteDatabase.create(null)
         sqlite.createSchemaFromExportedJson(3)
         val legacy = LEGACY_ACCOUNT_ID.value
@@ -215,24 +215,34 @@ class MigrationTest {
             "account_id" to legacy, "pin_id" to 11L, "rel" to "file.txt",
             "local_sig" to "10:1000", "remote_sig" to "10:1000", "is_dir" to 0,
         )
+        val mirrorRoot = java.nio.file.Files.createTempDirectory("favorite-migration").toFile()
+        val mirrorFile = File(mirrorRoot, "pins/$legacy/Files/docs/file.txt").apply {
+            parentFile?.mkdirs()
+            writeText("preserved mirror bytes")
+        }
 
-        FilexMigrations.MIGRATION_3_4.migrate(sqlite.asSupportDatabase())
+        try {
+            FilexMigrations.MIGRATION_3_4.migrate(sqlite.asSupportDatabase())
 
-        assertEquals(
-            1,
-            sqlite.count(
-                "SELECT COUNT(*) FROM pins WHERE account_id = '$legacy' AND id = 11 " +
-                    "AND remote_path = 'Files://docs' AND offline_enabled = 1",
-            ),
-        )
-        assertEquals(
-            1,
-            sqlite.count(
-                "SELECT COUNT(*) FROM baseline WHERE account_id = '$legacy' AND pin_id = 11 " +
-                    "AND rel = 'file.txt' AND local_sig = '10:1000' AND remote_sig = '10:1000'",
-            ),
-        )
-        sqlite.close()
+            assertEquals("preserved mirror bytes", mirrorFile.readText())
+            assertEquals(
+                1,
+                sqlite.count(
+                    "SELECT COUNT(*) FROM pins WHERE account_id = '$legacy' AND id = 11 " +
+                        "AND remote_path = 'Files://docs' AND offline_enabled = 1",
+                ),
+            )
+            assertEquals(
+                1,
+                sqlite.count(
+                    "SELECT COUNT(*) FROM baseline WHERE account_id = '$legacy' AND pin_id = 11 " +
+                        "AND rel = 'file.txt' AND local_sig = '10:1000' AND remote_sig = '10:1000'",
+                ),
+            )
+        } finally {
+            sqlite.close()
+            mirrorRoot.deleteRecursively()
+        }
     }
 
     private fun populateV2(sqlite: SQLiteDatabase) {
