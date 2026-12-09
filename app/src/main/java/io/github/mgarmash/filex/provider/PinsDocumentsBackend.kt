@@ -4,6 +4,9 @@ import android.content.Context
 import io.github.mgarmash.filex.FilexApp
 import io.github.mgarmash.filex.data.db.BaselineRow
 import io.github.mgarmash.filex.data.db.PinRow
+import io.github.mgarmash.filex.data.repo.AuthState
+import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.sync.RunMode
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -11,14 +14,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
+internal data class DocumentsProviderAccount(
+    val account: ServerAccount,
+    val authenticationRequired: Boolean,
+)
+
 internal interface PinsDocumentsBackend {
     val filesDir: File
-    fun isSignedIn(): Boolean
-    fun serverUrl(): String?
-    fun listPins(): List<PinRow>
-    fun getPin(pinId: Long): PinRow?
-    fun loadBaseline(pinId: Long): List<BaselineRow>
-    fun scheduleSyncAfterEdit(pinId: Long)
+    fun listAccounts(): List<DocumentsProviderAccount>
+    fun listPins(accountId: AccountId): List<PinRow>
+    fun getPin(accountId: AccountId, pinId: Long): PinRow?
+    fun findPinsByIdAnyAccount(pinId: Long): List<PinRow>
+    fun loadBaseline(accountId: AccountId, pinId: Long): List<BaselineRow>
+    fun scheduleSyncAfterEdit(accountId: AccountId, pinId: Long)
 }
 
 internal class ContainerPinsDocumentsBackend(context: Context) : PinsDocumentsBackend {
@@ -28,36 +36,41 @@ internal class ContainerPinsDocumentsBackend(context: Context) : PinsDocumentsBa
     override val filesDir: File
         get() = appContext.filesDir
 
-    override fun isSignedIn(): Boolean = runBlocking {
-        container.accountRepository.observeAccounts().first().isNotEmpty()
+    override fun listAccounts(): List<DocumentsProviderAccount> = runBlocking {
+        val repository = container.accountRepository
+        repository.initialized.first { it }
+        repository.observeAccounts().first().map { account ->
+            DocumentsProviderAccount(
+                account = account,
+                authenticationRequired = repository.observeAuthState(account.id).first() !is AuthState.SignedIn,
+            )
+        }
     }
 
-    override fun serverUrl(): String? = runBlocking {
-        // DocumentsProvider document ids are account-unaware until T-24. Only the
-        // single-account shape can be represented without attributing a pin to the wrong server.
-        container.accountRepository.observeAccounts().first().singleOrNull()?.serverUrl
+    override fun listPins(accountId: AccountId): List<PinRow> = runBlocking {
+        container.database.pinDao().observeForAccount(accountId).first()
     }
 
-    override fun listPins(): List<PinRow> = runBlocking {
-        container.database.pinDao().observeAll().first()
+    override fun getPin(accountId: AccountId, pinId: Long): PinRow? = runBlocking {
+        container.database.pinDao().get(accountId, pinId)
     }
 
-    override fun getPin(pinId: Long): PinRow? = runBlocking {
-        container.database.pinDao().getByIdAnyAccount(pinId)
+    override fun findPinsByIdAnyAccount(pinId: Long): List<PinRow> = runBlocking {
+        listOfNotNull(container.database.pinDao().getByIdAnyAccount(pinId))
     }
 
-    override fun loadBaseline(pinId: Long): List<BaselineRow> = runBlocking {
-        container.database.baselineDao().loadAnyAccount(pinId)
+    override fun loadBaseline(accountId: AccountId, pinId: Long): List<BaselineRow> = runBlocking {
+        container.database.baselineDao().load(accountId, pinId)
     }
 
-    override fun scheduleSyncAfterEdit(pinId: Long) {
+    override fun scheduleSyncAfterEdit(accountId: AccountId, pinId: Long) {
         container.applicationScope.launch {
             try {
-                val pin = container.database.pinDao().getByIdAnyAccount(pinId) ?: return@launch
-                container.pinRepository.markQueued(pin.accountId, pinId)
+                val pin = container.database.pinDao().get(accountId, pinId) ?: return@launch
+                container.pinRepository.markQueued(pin.accountId, pin.id)
                 container.syncScheduler.enqueuePin(
                     accountId = pin.accountId,
-                    pinId = pinId,
+                    pinId = pin.id,
                     mode = RunMode.MANUAL,
                     expedited = false,
                     delayMillis = EDIT_SYNC_DELAY_MS,
