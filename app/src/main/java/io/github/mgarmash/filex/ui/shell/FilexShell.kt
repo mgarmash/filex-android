@@ -161,7 +161,7 @@ private fun SignedInNavHost(
     val authStates by container.accountRepository.observeAuthStates().collectAsStateWithLifecycle(initialValue = emptyMap())
     val serverLocations by container.settingsStore.serverLocations.collectAsStateWithLifecycle(initialValue = emptyMap())
     val unreadCounts by container.notificationRepository.observeUnreadCounts().collectAsStateWithLifecycle(initialValue = emptyMap())
-    val totalUnreadCount = unreadCounts.values.sum()
+    val totalUnreadCount = accounts.sumOf { unreadCounts[it.id] ?: 0 }
     val resolvedServerUrls = remember { mutableMapOf<AccountId, String>() }
     val deepLinkRouter = NotificationDeepLinkRouter(
         serverUrlProvider = { accountId ->
