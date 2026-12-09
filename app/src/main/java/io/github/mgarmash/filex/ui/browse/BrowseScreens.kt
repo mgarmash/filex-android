@@ -135,6 +135,8 @@ import io.github.mgarmash.filex.ui.account.AccountSwitcher
 import io.github.mgarmash.filex.ui.account.AccountSwitcherItem
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
+import io.github.mgarmash.filex.ui.servers.ServerSyncPresentation
+import io.github.mgarmash.filex.ui.servers.serverSyncPresentation
 import io.github.mgarmash.filex.ui.share.CreatedShareSheet
 import io.github.mgarmash.filex.ui.share.ShareLinkCreateDialog
 import io.github.mgarmash.filex.work.OpenFileAction
@@ -167,11 +169,27 @@ fun StoragesRoute(
         ),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pins by container.pinRepository.observeAllPins().collectAsStateWithLifecycle(initialValue = emptyList())
+    val transferRows by container.transferRepository.observeQueue().collectAsStateWithLifecycle(initialValue = emptyList())
+    val switcherItemsWithProblemState = switcherItems.map { item ->
+        val pinStatuses = pins.filter { it.accountId == item.account.id }.map { it.status }
+        val hasFailedTransfer = transferRows.any {
+            it.accountId == item.account.id && it.state == TransferState.FAILED
+        }
+        item.copy(
+            hasProblem = serverSyncPresentation(
+                requiresReauth = false,
+                signingOut = false,
+                pinStatuses = pinStatuses,
+                hasFailedTransfer = hasFailedTransfer,
+            ) == ServerSyncPresentation.ATTENTION,
+        )
+    }
 
     StoragesContent(
         state = state,
         accountId = accountId,
-        switcherItems = switcherItems,
+        switcherItems = switcherItemsWithProblemState,
         onSwitchAccount = onSwitchAccount,
         onAddAccount = onAddAccount,
         onRefresh = viewModel::refresh,

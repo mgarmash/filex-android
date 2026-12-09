@@ -38,6 +38,7 @@ data class AccountSwitcherItem(
     val account: ServerAccount,
     val active: Boolean,
     val requiresReauth: Boolean,
+    val hasProblem: Boolean = false,
 )
 
 @Composable
@@ -93,11 +94,17 @@ fun AccountSwitcher(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
+                            } else if (item.hasProblem) {
+                                Text(
+                                    stringResource(R.string.server_status_attention),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
                             }
                         }
                     },
                     leadingIcon = {
-                        if (item.requiresReauth) {
+                        if (item.requiresReauth || item.hasProblem) {
                             Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         }
                     },
@@ -168,11 +175,17 @@ fun AccountNavigationList(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
+                        } else if (item.hasProblem) {
+                            Text(
+                                stringResource(R.string.server_status_attention),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 },
                 leadingContent = {
-                    if (item.requiresReauth) {
+                    if (item.requiresReauth || item.hasProblem) {
                         Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                     }
                 },

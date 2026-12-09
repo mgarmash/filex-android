@@ -249,6 +249,7 @@ private fun SignedInNavHost(
     }
 
     fun performDeepLink(action: NotificationDeepLinkAction, accountId: AccountId) {
+        invalidAccountLink = false
         when (action) {
             is NotificationDeepLinkAction.OpenFolder -> openFolderInHierarchy(
                 accountId = accountId,

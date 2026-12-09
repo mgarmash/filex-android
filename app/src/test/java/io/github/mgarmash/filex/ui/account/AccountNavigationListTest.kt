@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,7 +31,7 @@ class AccountNavigationListTest {
         var selected: AccountId? = null
         var addClicked = false
         val items = listOf(
-            AccountSwitcherItem(account(first, "First files"), active = true, requiresReauth = false),
+            AccountSwitcherItem(account(first, "First files"), active = true, requiresReauth = false, hasProblem = true),
             AccountSwitcherItem(account(second, "Second files"), active = false, requiresReauth = true),
         )
 
@@ -54,6 +55,8 @@ class AccountNavigationListTest {
 
         row.performClick()
         assertEquals(second, selected)
+
+        composeRule.onNodeWithText("Sync attention needed").assertIsDisplayed()
 
         composeRule.onNodeWithTag("wide-account-add").performClick()
         assertEquals(true, addClicked)
