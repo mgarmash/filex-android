@@ -44,4 +44,17 @@ class AccountSwitchNavigationTest {
             accountSwitchDestinations(second, locations),
         )
     }
+
+    @Test
+    fun filesHomeHierarchyStartsAtServersBeforeTheAccountSubtree() {
+        assertEquals(
+            listOf(
+                Servers,
+                Storages(second.value),
+                Folder(accountId = second.value, path = "Files://second-private"),
+            ),
+            filesHierarchyDestinations(second, mapOf(second to "Files://second-private")),
+        )
+    }
+
 }

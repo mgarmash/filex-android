@@ -13,7 +13,6 @@ import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.repo.UnpinResult
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.settings.SyncInterval
-import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.work.SyncPinWorker
 import io.github.mgarmash.filex.work.SyncScheduler
@@ -71,7 +70,6 @@ internal suspend fun enqueueManualSyncAll(
 }
 
 class OfflineViewModel(
-    private val accountId: AccountId,
     private val context: Context,
     private val pinRepository: PinRepository,
     private val syncScheduler: SyncScheduler,
@@ -101,7 +99,7 @@ class OfflineViewModel(
     ) { interval, now, available -> FreshnessContext(interval, now, available) }
 
     val uiState: StateFlow<OfflineUiState> = combine(
-        pinRepository.observePins(accountId),
+        pinRepository.observeAllPins(),
         workInfos,
         cacheBytes,
         actionInProgress,
@@ -161,11 +159,10 @@ class OfflineViewModel(
         }
     }
 
-    fun syncNow(pinId: Long) {
+    fun syncNow(pin: PinRow) {
         viewModelScope.launch {
-            val pin = pinRepository.observePins(accountId).first().firstOrNull { it.id == pinId }
-            if (pin?.status != PinStatus.SYNCING) pinRepository.markQueued(accountId, pinId)
-            syncScheduler.enqueuePin(accountId, pinId, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
+            if (pin.status != PinStatus.SYNCING) pinRepository.markQueued(pin.accountId, pin.id)
+            syncScheduler.enqueuePin(pin.accountId, pin.id, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
         }
     }
 
@@ -192,7 +189,6 @@ class OfflineViewModel(
     }
 
     class Factory(
-        private val accountId: AccountId,
         private val context: Context,
         private val pinRepository: PinRepository,
         private val syncScheduler: SyncScheduler,
@@ -201,7 +197,7 @@ class OfflineViewModel(
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            OfflineViewModel(accountId, context.applicationContext, pinRepository, syncScheduler, settingsStore, workManager) as T
+            OfflineViewModel(context.applicationContext, pinRepository, syncScheduler, settingsStore, workManager) as T
     }
 
     companion object {

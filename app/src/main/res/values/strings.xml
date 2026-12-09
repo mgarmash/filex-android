@@ -465,4 +465,16 @@ PIN: %2$s</string>
     <string name="instant_notifications_account_format">Account: %1$s</string>
     <string name="choose_notification_account">Notification account</string>
     <string name="choose_share_account">Choose an account</string>
+
+    <string name="servers_title">Servers</string>
+    <string name="open_server_format">Open %1$s</string>
+    <string name="switch_account_format">Switch to %1$s</string>
+    <string name="server_status_no_pins">No offline pins</string>
+    <string name="server_status_sync_idle">Sync idle</string>
+    <string name="server_status_sync_queued">Sync queued</string>
+    <string name="server_status_syncing">Syncing</string>
+    <string name="server_status_attention">Sync attention needed</string>
+    <string name="server_status_signing_out">Signing out…</string>
+    <string name="invalid_account_link_title">This link does not match a signed-in account</string>
+    <string name="invalid_account_link_body">Nothing was changed. Choose a server below.</string>
 </resources>

@@ -61,13 +61,13 @@ import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
-import io.github.mgarmash.filex.data.repo.PinRepository
 import io.github.mgarmash.filex.data.repo.UnpinResult
 import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.db.SyncIssueRow
 import io.github.mgarmash.filex.sync.SyncIssueKind
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
+import io.github.mgarmash.filex.ui.account.displayLabel
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.work.SyncPinExecutor
 import io.github.mgarmash.filex.work.SyncPinWorker
@@ -106,10 +106,9 @@ fun OfflineRoute(
     onOpenFolder: (AccountId, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
+    val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
     val viewModel: OfflineViewModel = viewModel(
         factory = OfflineViewModel.Factory(
-            accountId = accountId,
             context = LocalContext.current,
             pinRepository = container.pinRepository,
             syncScheduler = container.syncScheduler,
@@ -141,6 +140,7 @@ fun OfflineRoute(
     ) { padding ->
         OfflineContent(
             state = state,
+            accountLabels = accounts.associate { account -> account.id to account.displayLabel() },
             onSyncAll = viewModel::syncAll,
             onClearCache = viewModel::clearCache,
             onOpenPin = onOpenPin,
@@ -157,7 +157,7 @@ fun OfflineRoute(
             onDismiss = { decision = null },
             onSyncNow = {
                 decision = null
-                viewModel.syncNow(pin.id)
+                viewModel.syncNow(pin)
             },
             onDiscard = {
                 decision = null
@@ -167,20 +167,29 @@ fun OfflineRoute(
     }
 }
 
+internal fun groupPinsByAccount(
+    pins: List<PinListItem>,
+    accountLabels: Map<AccountId, String>,
+): List<Pair<AccountId, List<PinListItem>>> = pins
+    .groupBy { it.pin.accountId }
+    .entries
+    .sortedBy { (accountLabels[it.key] ?: it.key.value).lowercase() }
+    .map { it.key to it.value }
 
 @Composable
 fun OfflineContent(
     state: OfflineUiState,
+    accountLabels: Map<AccountId, String>,
     onSyncAll: () -> Unit,
     onClearCache: () -> Unit,
     onOpenPin: (AccountId, Long) -> Unit,
-    onSyncNow: (Long) -> Unit,
+    onSyncNow: (PinRow) -> Unit,
     onOpenFolder: (AccountId, String) -> Unit,
     onRemove: (PinRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.testTag("offline-list"),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -203,24 +212,37 @@ fun OfflineContent(
                 }
             }
         }
-        items(state.pins, key = { it.pin.id }) { item ->
-            PinListRow(
-                item = item,
-                networkAvailable = state.networkAvailable,
-                onClick = { onOpenPin(item.pin.accountId, item.pin.id) },
-                onSync = { onSyncNow(item.pin.id) },
-                onOpen = {
-                    onOpenFolder(
-                        item.pin.accountId,
-                        if (item.pin.kind == PinKind.FILE) {
-                            item.pin.remotePath.substringBeforeLast('/')
-                        } else {
-                            item.pin.remotePath
-                        },
-                    )
-                },
-                onRemove = { onRemove(item.pin) },
-            )
+        groupPinsByAccount(state.pins, accountLabels).forEach { (accountId, accountPins) ->
+            item(key = "account-header-${accountId.value}") {
+                Text(
+                    text = accountLabels[accountId] ?: accountId.value,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .testTag("offline-account-header-${accountId.value}"),
+                )
+            }
+            items(accountPins, key = { "pin-${it.pin.id}" }) { item ->
+                PinListRow(
+                    item = item,
+                    networkAvailable = state.networkAvailable,
+                    onClick = { onOpenPin(item.pin.accountId, item.pin.id) },
+                    onSync = { onSyncNow(item.pin) },
+                    onOpen = {
+                        onOpenFolder(
+                            item.pin.accountId,
+                            if (item.pin.kind == PinKind.FILE) {
+                                item.pin.remotePath.substringBeforeLast('/')
+                            } else {
+                                item.pin.remotePath
+                            },
+                        )
+                    },
+                    onRemove = { onRemove(item.pin) },
+                )
+            }
         }
     }
 }

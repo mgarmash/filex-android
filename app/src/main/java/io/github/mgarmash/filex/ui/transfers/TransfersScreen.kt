@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mgarmash.filex.R
@@ -43,10 +44,15 @@ import io.github.mgarmash.filex.work.OpenFileRequest
 import java.io.File
 import kotlinx.coroutines.launch
 
+internal fun finishedTransferOwnerAccountIds(rows: List<TransferRow>): List<AccountId> = rows
+    .filter { it.state == TransferState.DONE || it.state == TransferState.FAILED || it.state == TransferState.CANCELLED }
+    .map { it.accountId }
+    .distinct()
+
 @Composable
 fun TransfersScreen(
     repository: TransferRepository,
-    activeAccountId: AccountId?,
+    accountLabels: Map<AccountId, String>,
     openFileBus: OpenFileBus,
     modifier: Modifier = Modifier,
 ) {
@@ -64,7 +70,14 @@ fun TransfersScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.transfers), style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = { scope.launch { activeAccountId?.let { repository.clearFinished(it) } } }) {
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        finishedTransferOwnerAccountIds(rows).forEach { repository.clearFinished(it) }
+                    }
+                },
+                enabled = finishedTransferOwnerAccountIds(rows).isNotEmpty(),
+            ) {
                 Text(stringResource(R.string.clear_finished))
             }
         }
@@ -77,6 +90,7 @@ fun TransfersScreen(
                 items(rows, key = { it.id }) { row ->
                     TransferRowCard(
                         row = row,
+                        accountLabel = accountLabels[row.accountId] ?: row.accountId.value,
                         speedBytesPerSecond = speedTracker.speeds[row.id],
                         onCancel = { scope.launch { repository.cancel(row.accountId, row.id) } },
                         onRetry = { scope.launch { repository.retry(row.accountId, row.id) } },
@@ -91,6 +105,7 @@ fun TransfersScreen(
 @Composable
 private fun TransferRowCard(
     row: TransferRow,
+    accountLabel: String,
     speedBytesPerSecond: Long?,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
@@ -126,6 +141,12 @@ private fun TransferRowCard(
                 .fillMaxWidth()
                 .padding(top = 6.dp),
         )
+        Text(
+            text = accountLabel,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 4.dp),
+        )
         val sizeText = if (row.size > 0) {
             stringResource(
                 R.string.transfer_progress_bytes,
@@ -147,9 +168,15 @@ private fun TransferRowCard(
             Text(text = it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (active) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+            if (active) {
+                TextButton(onClick = onCancel, modifier = Modifier.testTag("transfer-cancel-${row.id}")) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
             if (row.state == TransferState.FAILED || row.state == TransferState.CANCELLED) {
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                TextButton(onClick = onRetry, modifier = Modifier.testTag("transfer-retry-${row.id}")) {
+                    Text(stringResource(R.string.retry))
+                }
             }
             if (row.state == TransferState.DONE && row.direction == TransferDirection.DOWN && row.purpose != TransferPurpose.SAVE_AS) {
                 TextButton(onClick = onOpen) { Text(stringResource(R.string.open)) }
