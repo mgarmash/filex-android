@@ -2,6 +2,8 @@ package io.github.mgarmash.filex.data.integration
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.Room
@@ -20,6 +22,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
 import java.util.UUID
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -170,7 +173,47 @@ class UpgradeMigrationIntegrationTest {
         }
     }
 
-    private fun createV2FixtureDatabase(file: File, root: RemotePath) {
+
+    @Test
+    fun interruptedSqlMigrationTransactionRollsBackAndPreservesV2SourceTables() {
+        val context = RuntimeEnvironment.getApplication()
+        val databaseName = "upgrade-failure-fixture-${UUID.randomUUID()}.db"
+        val databaseFile = context.getDatabasePath(databaseName)
+        databaseFile.parentFile?.mkdirs()
+        databaseFile.delete()
+        val root = RemotePath.parse("Files://upgrade-failure")
+        createV2FixtureDatabase(databaseFile, root, includeOrphanBaseline = true)
+
+        val sqlite = SQLiteDatabase.openOrCreateDatabase(databaseFile, null)
+        var crashed = false
+        try {
+            sqlite.beginTransaction()
+            try {
+                FilexMigrations.MIGRATION_2_3.migrate(
+                    sqlite.asCrashingSupportDatabase("DROP TABLE `remote_entries`"),
+                )
+                sqlite.setTransactionSuccessful()
+            } catch (_: SQLiteException) {
+                crashed = true
+            } finally {
+                sqlite.endTransaction()
+            }
+
+            assertTrue(crashed)
+            assertEquals(2, sqlite.version)
+            assertEquals(1, sqlite.countRows("SELECT COUNT(*) FROM pins WHERE id = 11"))
+            assertEquals(1, sqlite.countRows("SELECT COUNT(*) FROM baseline WHERE pin_id = 999"))
+            assertEquals(1, sqlite.countRows("SELECT COUNT(*) FROM transfers WHERE id = 21"))
+            assertEquals(0, sqlite.countRows("SELECT COUNT(*) FROM sqlite_master WHERE name = 'new_remote_entries'"))
+            assertEquals(0, sqlite.countRows("SELECT COUNT(*) FROM sqlite_master WHERE name = 'new_pins'"))
+            assertEquals(0, sqlite.countRows("SELECT COUNT(*) FROM sqlite_master WHERE name = 'accounts'"))
+        } finally {
+            sqlite.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    private fun createV2FixtureDatabase(file: File, root: RemotePath, includeOrphanBaseline: Boolean = false) {
         val sqlite = SQLiteDatabase.openOrCreateDatabase(file, null)
         try {
             sqlite.createSchemaFromExportedJson(2)
@@ -194,6 +237,16 @@ class UpgradeMigrationIntegrationTest {
                 "remote_sig" to "10:20",
                 "expect" to null,
             )
+            if (includeOrphanBaseline) {
+                sqlite.put(
+                    "baseline",
+                    "pin_id" to 999L,
+                    "rel" to "orphan.txt",
+                    "local_sig" to "1:1",
+                    "remote_sig" to "1:1",
+                    "is_dir" to 0,
+                )
+            }
             sqlite.put("notif_state", "id" to 1L, "last_seen_id" to 77L, "last_poll_at" to 8800L)
             sqlite.put("shown_notifications", "id" to 77L, "shown_at" to 8700L)
             sqlite.version = 2
@@ -234,6 +287,44 @@ class UpgradeMigrationIntegrationTest {
                 execSQL(index.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
             }
         }
+    }
+
+
+
+    private fun SQLiteDatabase.asCrashingSupportDatabase(failOn: String): SupportSQLiteDatabase = Proxy.newProxyInstance(
+        SupportSQLiteDatabase::class.java.classLoader,
+        arrayOf(SupportSQLiteDatabase::class.java),
+    ) { _, method, args ->
+        when (method.name) {
+            "execSQL" -> {
+                val sql = args!![0] as String
+                if (sql.contains(failOn)) throw SQLiteException("injected migration crash")
+                if (args.size == 1) {
+                    execSQL(sql)
+                } else {
+                    execSQL(sql, args[1] as Array<out Any?>)
+                }
+                null
+            }
+            "query" -> rawQuery(args!![0] as String, null)
+            "close" -> {
+                close()
+                null
+            }
+            "isOpen" -> isOpen
+            "getVersion" -> version
+            "setVersion" -> {
+                version = args!![0] as Int
+                null
+            }
+            "toString" -> "CrashingMigrationSupportDatabase"
+            else -> throw UnsupportedOperationException("${method.name} is not needed by this migration test")
+        }
+    } as SupportSQLiteDatabase
+
+    private fun SQLiteDatabase.countRows(sql: String): Int = rawQuery(sql, null).use { cursor ->
+        cursor.moveToFirst()
+        cursor.getInt(0)
     }
 
     private fun SQLiteDatabase.put(table: String, vararg values: Pair<String, Any?>) {
