@@ -455,8 +455,7 @@ PIN: %2$s</string>
     <string name="sign_out_account_confirm_title">Sign out of %1$s?</string>
     <string name="sign_out_account_confirm_body">This deletes only this account’s offline copies, transfer queue entries and sign-in token from this device. Other accounts and app settings stay unchanged. The server token remains valid until you revoke it in the web UI.</string>
     <string name="reauth_banner_account">%1$s was signed out by the server — sign in again</string>
-    <string name="instant_notifications_account_format">Account: %1$s</string>
-    <string name="choose_notification_account">Notification account</string>
+    <string name="choose_notification_account">Account for instant notifications</string>
     <string name="choose_share_account">Choose an account</string>
 
     <string name="servers_title">Servers</string>

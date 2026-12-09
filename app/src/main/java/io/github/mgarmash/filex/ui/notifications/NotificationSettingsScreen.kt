@@ -101,7 +101,7 @@ fun NotificationSettingsRoute(
     )
     val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
     val authStates by container.accountRepository.observeAuthStates().collectAsStateWithLifecycle(initialValue = emptyMap())
-    var chosenAccountId by remember { mutableStateOf(accountId) }
+    var chosenAccountId by remember(accountId) { mutableStateOf(accountId) }
     val effectiveAccountId = chosenAccountId?.takeIf { id -> accounts.any { it.id == id } }
         ?: accountId?.takeIf { id -> accounts.any { it.id == id } }
         ?: accounts.firstOrNull()?.id

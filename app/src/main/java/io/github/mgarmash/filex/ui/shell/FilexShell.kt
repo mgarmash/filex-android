@@ -110,11 +110,12 @@ fun FilexRoot(
     val initialized by container.accountRepository.initialized.collectAsStateWithLifecycle()
     val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = null)
 
-    if (!initialized || accounts == null) {
+    val accountList = accounts
+    if (!initialized || accountList == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-    } else if (accounts.orEmpty().isEmpty()) {
+    } else if (accountList.isEmpty()) {
         SignedOutNavHost(container, modifier)
     } else {
         SignedInNavHost(
@@ -482,6 +483,7 @@ private fun SignedInNavHost(
                         SharesRoute(
                             container = container,
                             accountId = accountId,
+                            accountLabel = accounts.firstOrNull { it.id == accountId }?.displayLabel(),
                             onBack = { navController.popBackStack() },
                         )
                     }
@@ -496,6 +498,7 @@ private fun SignedInNavHost(
                         NotificationsRoute(
                             container = container,
                             accountId = accountId,
+                            accountLabel = accounts.firstOrNull { it.id == accountId }?.displayLabel(),
                             onBack = { navController.popBackStack() },
                             onOpenNotification = { row -> openNotificationTarget(row.target, row.id, accountId) },
                             onOpenSettings = { navController.navigate(NotificationSettings(accountId.value)) },
@@ -721,6 +724,11 @@ private fun MoreScreen(
             val accountDetails = "${account.hostLabel()} · ${account.userLabel()}"
             val unreadCount = unreadCounts[account.id] ?: 0
             MoreRowCard(
+                title = stringResource(R.string.shares_for_account_format, accountLabel),
+                supporting = accountDetails,
+                onClick = { onShares(account.id) },
+            )
+            MoreRowCard(
                 title = stringResource(R.string.notifications_for_account_format, accountLabel),
                 supporting = if (unreadCount > 0) {
                     pluralStringResource(R.plurals.notifications_unread_format, unreadCount, unreadCount)
@@ -728,11 +736,6 @@ private fun MoreScreen(
                     accountDetails
                 },
                 onClick = { onNotifications(account.id) },
-            )
-            MoreRowCard(
-                title = stringResource(R.string.shares_for_account_format, accountLabel),
-                supporting = accountDetails,
-                onClick = { onShares(account.id) },
             )
         }
         MoreRowCard(

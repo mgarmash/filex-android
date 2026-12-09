@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 fun NotificationsRoute(
     container: AppContainer,
     accountId: AccountId,
+    accountLabel: String?,
     onBack: () -> Unit,
     onOpenNotification: (BellNotification) -> Unit,
     onOpenSettings: () -> Unit,
@@ -74,6 +75,7 @@ fun NotificationsRoute(
 
     NotificationsContent(
         state = state,
+        accountLabel = accountLabel,
         onBack = onBack,
         onRefresh = {
             scope.launch {
@@ -102,6 +104,7 @@ fun NotificationsContent(
     onMarkAllRead: () -> Unit,
     onOpenNotification: (BellNotification) -> Unit,
     onOpenSettings: () -> Unit,
+    accountLabel: String? = null,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -116,7 +119,12 @@ fun NotificationsContent(
                         )
                     }
                 },
-                title = { Text(stringResource(R.string.notifications_title)) },
+                title = {
+                    Text(
+                        accountLabel?.let { stringResource(R.string.notifications_for_account_format, it) }
+                            ?: stringResource(R.string.notifications_title),
+                    )
+                },
                 actions = {
                     TextButton(
                         onClick = onMarkAllRead,

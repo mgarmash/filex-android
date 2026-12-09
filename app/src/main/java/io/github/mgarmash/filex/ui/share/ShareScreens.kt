@@ -96,6 +96,7 @@ private enum class ShareExpiryChoice { NONE, ONE_DAY, SEVEN_DAYS, CUSTOM }
 fun SharesRoute(
     container: AppContainer,
     accountId: AccountId,
+    accountLabel: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -125,7 +126,12 @@ fun SharesRoute(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.shares_title)) },
+                title = {
+                    Text(
+                        accountLabel?.let { stringResource(R.string.shares_for_account_format, it) }
+                            ?: stringResource(R.string.shares_title),
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
