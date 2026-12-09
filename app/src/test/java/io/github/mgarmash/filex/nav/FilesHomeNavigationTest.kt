@@ -48,7 +48,7 @@ class FilesHomeNavigationTest {
     }
 
     @Test
-    fun switchingRestoresOnlyTargetAccountLocationWithoutCrossingIdenticalFolderNames() {
+    fun openingRestoresOnlyTargetAccountLocationWithoutCrossingIdenticalFolderNames() {
         val navController = testNavHost()
         val locations = mapOf(
             first to "Files://first-storage/Reports",
@@ -56,13 +56,13 @@ class FilesHomeNavigationTest {
         )
 
         composeRule.runOnIdle {
-            navController.replaceServerSubtreeWithAccount(first, locations)
+            navController.openServerLocation(first, locations)
         }
         composeRule.waitForIdle()
         assertEquals(first.value, currentFolder(navController).accountId)
 
         composeRule.runOnIdle {
-            navController.replaceServerSubtreeWithAccount(second, locations)
+            navController.openServerLocation(second, locations)
         }
         composeRule.waitForIdle()
 
@@ -77,7 +77,7 @@ class FilesHomeNavigationTest {
         val navController = testNavHost()
 
         composeRule.runOnIdle {
-            navController.replaceServerSubtreeWithAccount(
+            navController.openServerLocation(
                 first,
                 mapOf(first to "not-a-remote-path"),
             )

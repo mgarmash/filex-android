@@ -34,6 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -66,20 +67,27 @@ import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.settings.DEFAULT_NOTIFICATION_CATEGORIES
 import io.github.mgarmash.filex.data.settings.NotificationCategory
+import io.github.mgarmash.filex.data.repo.AuthState
 import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.push.PushRegistrationFailureReason
 import io.github.mgarmash.filex.push.UnifiedPushControllerState
 import io.github.mgarmash.filex.push.UnifiedPushError
 import io.github.mgarmash.filex.push.UnifiedPushPhase
-import io.github.mgarmash.filex.ui.account.AccountSwitcher
-import io.github.mgarmash.filex.ui.account.AccountSwitcherItem
-import io.github.mgarmash.filex.data.repo.AuthState
+import io.github.mgarmash.filex.ui.account.displayLabel
+import io.github.mgarmash.filex.ui.account.hostLabel
+import io.github.mgarmash.filex.ui.account.userLabel
 import java.util.Date
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private const val UNIFIEDPUSH_DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors/"
+
+data class NotificationSettingsAccountItem(
+    val account: ServerAccount,
+    val requiresReauth: Boolean,
+)
 
 @Composable
 fun NotificationSettingsRoute(
@@ -91,11 +99,12 @@ fun NotificationSettingsRoute(
     val categories by container.settingsStore.notificationCategories.collectAsStateWithLifecycle(
         initialValue = DEFAULT_NOTIFICATION_CATEGORIES,
     )
-    val activeAccountId by container.accountRepository.activeAccountId.collectAsStateWithLifecycle()
     val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
     val authStates by container.accountRepository.observeAuthStates().collectAsStateWithLifecycle(initialValue = emptyMap())
     var chosenAccountId by remember(accountId) { mutableStateOf(accountId) }
-    val effectiveAccountId = chosenAccountId ?: activeAccountId
+    val effectiveAccountId = chosenAccountId?.takeIf { id -> accounts.any { it.id == id } }
+        ?: accountId?.takeIf { id -> accounts.any { it.id == id } }
+        ?: accounts.firstOrNull()?.id
     val unifiedPushController = remember(container, effectiveAccountId) {
         effectiveAccountId?.let(container::unifiedPushController)
     }
@@ -108,9 +117,8 @@ fun NotificationSettingsRoute(
 
     NotificationSettingsContent(
         accountItems = accounts.map { account ->
-            AccountSwitcherItem(
+            NotificationSettingsAccountItem(
                 account = account,
-                active = account.id == activeAccountId,
                 requiresReauth = authStates[account.id] is AuthState.Reauthenticate,
             )
         },
@@ -148,7 +156,7 @@ fun NotificationSettingsRoute(
 
 @Composable
 fun NotificationSettingsContent(
-    accountItems: List<AccountSwitcherItem> = emptyList(),
+    accountItems: List<NotificationSettingsAccountItem> = emptyList(),
     currentAccountId: AccountId? = null,
     onAccountSelected: (AccountId) -> Unit = {},
     enabledCategories: Set<NotificationCategory>,
@@ -237,25 +245,46 @@ fun NotificationSettingsContent(
                 }
             }
 
-            if (accountItems.size > 1 && currentAccountId != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+            if (accountItems.size > 1) {
+                Text(
+                    stringResource(R.string.choose_notification_account),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Text(
-                        stringResource(R.string.choose_notification_account),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    AccountSwitcher(
-                        items = accountItems,
-                        currentAccountId = currentAccountId,
-                        onSelect = onAccountSelected,
-                        onAddAccount = {},
-                        showAddAccount = false,
-                    )
+                    accountItems.forEachIndexed { index, item ->
+                        ListItem(
+                            headlineContent = { Text(item.account.displayLabel()) },
+                            supportingContent = {
+                                Column {
+                                    Text("${item.account.hostLabel()} · ${item.account.userLabel()}")
+                                    if (item.requiresReauth) {
+                                        Text(
+                                            stringResource(R.string.account_needs_sign_in),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            },
+                            leadingContent = {
+                                RadioButton(
+                                    selected = item.account.id == currentAccountId,
+                                    onClick = null,
+                                )
+                            },
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .clickable(
+                                    role = Role.RadioButton,
+                                    onClickLabel = item.account.displayLabel(),
+                                ) { onAccountSelected(item.account.id) },
+                        )
+                        if (index < accountItems.lastIndex) HorizontalDivider()
+                    }
                 }
             }
 

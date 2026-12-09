@@ -20,17 +20,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -130,13 +127,8 @@ import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
-import io.github.mgarmash.filex.ui.account.AccountNavigationList
-import io.github.mgarmash.filex.ui.account.AccountSwitcher
-import io.github.mgarmash.filex.ui.account.AccountSwitcherItem
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
-import io.github.mgarmash.filex.ui.servers.ServerSyncPresentation
-import io.github.mgarmash.filex.ui.servers.serverSyncPresentation
 import io.github.mgarmash.filex.ui.share.CreatedShareSheet
 import io.github.mgarmash.filex.ui.share.ShareLinkCreateDialog
 import io.github.mgarmash.filex.work.OpenFileAction
@@ -153,9 +145,6 @@ fun StoragesRoute(
     container: AppContainer,
     accountId: AccountId,
     onOpenStorage: (String) -> Unit,
-    switcherItems: List<AccountSwitcherItem>,
-    onSwitchAccount: (AccountId) -> Unit,
-    onAddAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: BrowseViewModel = viewModel(
@@ -169,29 +158,9 @@ fun StoragesRoute(
         ),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val pins by container.pinRepository.observeAllPins().collectAsStateWithLifecycle(initialValue = emptyList())
-    val transferRows by container.transferRepository.observeQueue().collectAsStateWithLifecycle(initialValue = emptyList())
-    val switcherItemsWithProblemState = switcherItems.map { item ->
-        val pinStatuses = pins.filter { it.accountId == item.account.id }.map { it.status }
-        val hasFailedTransfer = transferRows.any {
-            it.accountId == item.account.id && it.state == TransferState.FAILED
-        }
-        item.copy(
-            hasProblem = serverSyncPresentation(
-                requiresReauth = false,
-                signingOut = false,
-                pinStatuses = pinStatuses,
-                hasFailedTransfer = hasFailedTransfer,
-            ) == ServerSyncPresentation.ATTENTION,
-        )
-    }
 
     StoragesContent(
         state = state,
-        accountId = accountId,
-        switcherItems = switcherItemsWithProblemState,
-        onSwitchAccount = onSwitchAccount,
-        onAddAccount = onAddAccount,
         onRefresh = viewModel::refresh,
         onOpenStorage = onOpenStorage,
         modifier = modifier,
@@ -647,104 +616,69 @@ fun FolderRoute(
 @Composable
 private fun StoragesContent(
     state: BrowseUiState,
-    accountId: AccountId,
-    switcherItems: List<AccountSwitcherItem>,
-    onSwitchAccount: (AccountId) -> Unit,
-    onAddAccount: () -> Unit,
     onRefresh: () -> Unit,
     onOpenStorage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val wideLayout = maxWidth >= 840.dp
-        Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = { Text(stringResource(R.string.nav_files)) },
-                actions = {
-                    if (!wideLayout) {
-                        AccountSwitcher(
-                            items = switcherItems,
-                            currentAccountId = accountId,
-                            onSelect = onSwitchAccount,
-                            onAddAccount = onAddAccount,
-                        )
-                    }
-                },
-            )
-            Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                if (wideLayout) {
-                    Surface(
-                        modifier = Modifier
-                            .width(320.dp)
-                            .fillMaxHeight(),
-                        tonalElevation = 1.dp,
-                    ) {
-                        AccountNavigationList(
-                            items = switcherItems,
-                            currentAccountId = accountId,
-                            onSelect = onSwitchAccount,
-                            onAddAccount = onAddAccount,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+    Column(modifier = modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(stringResource(R.string.nav_files)) },
+        )
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            when {
+                isInitialLoading(state) -> LoadingState()
+                state.entries.isEmpty() && state.refreshError != null && !state.hasCache -> {
+                    BrowseErrorState(error = state.refreshError, onRetry = onRefresh)
                 }
-                PullToRefreshBox(
-                    isRefreshing = state.refreshing,
-                    onRefresh = onRefresh,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
+                state.entries.isEmpty() -> EmptyBrowseState(
+                    title = stringResource(R.string.storages_empty_title),
+                    body = stringResource(R.string.storages_empty_body),
+                    error = state.refreshError,
+                    fetchedAt = state.fetchedAt,
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    when {
-                        isInitialLoading(state) -> LoadingState()
-                        state.entries.isEmpty() && state.refreshError != null && !state.hasCache -> {
-                            BrowseErrorState(error = state.refreshError, onRetry = onRefresh)
+                    state.refreshError?.let { error ->
+                        item(key = "refresh-warning") {
+                            RefreshWarningBanner(error = error, fetchedAt = state.fetchedAt)
                         }
-                        state.entries.isEmpty() -> EmptyBrowseState(
-                            title = stringResource(R.string.storages_empty_title),
-                            body = stringResource(R.string.storages_empty_body),
-                            error = state.refreshError,
-                            fetchedAt = state.fetchedAt,
-                        )
-                        else -> LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 24.dp),
-                        ) {
-                            state.refreshError?.let { error ->
-                                item(key = "refresh-warning") {
-                                    RefreshWarningBanner(error = error, fetchedAt = state.fetchedAt)
-                                }
-                            }
-                            items(
-                                items = state.entries,
-                                key = { entry -> entry.path.toString() },
-                            ) { entry ->
-                                ListItem(
-                                    headlineContent = {
-                                        Text(
-                                            text = entry.path.storage,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.MiddleEllipsis,
-                                        )
-                                    },
-                                    leadingContent = {
-                                        Icon(
-                                            Icons.Default.Folder,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .semantics(mergeDescendants = true) {}
-                                        .clickable(
-                                            onClickLabel = stringResource(R.string.open),
-                                            role = Role.Button,
-                                        ) { onOpenStorage(entry.path.toString()) }
-                                        .testTag("storage-row-${entry.path.storage}"),
+                    }
+                    items(
+                        items = state.entries,
+                        key = { entry -> entry.path.toString() },
+                    ) { entry ->
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = entry.path.storage,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.MiddleEllipsis,
                                 )
-                                HorizontalDivider()
-                            }
-                        }
+                            },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.Folder,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {}
+                                .clickable(
+                                    onClickLabel = stringResource(R.string.open),
+                                    role = Role.Button,
+                                ) { onOpenStorage(entry.path.toString()) }
+                                .testTag("storage-row-${entry.path.storage}"),
+                        )
+                        HorizontalDivider()
                     }
                 }
             }

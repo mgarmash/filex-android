@@ -69,10 +69,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.BuildConfig
 import io.github.mgarmash.filex.R
-import io.github.mgarmash.filex.data.repo.AuthState
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.settings.Theme
-import io.github.mgarmash.filex.model.ServerInfo
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -94,9 +92,6 @@ fun SettingsRoute(
         ),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val serverUrl by container.accountRepository.serverUrl.collectAsStateWithLifecycle()
-    val serverInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
-    val authState by container.accountRepository.authState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val exportFailedMessage = stringResource(R.string.diagnostics_export_failed)
 
@@ -118,9 +113,6 @@ fun SettingsRoute(
     ) { innerPadding ->
         SettingsContent(
             state = state,
-            authState = authState,
-            serverUrl = serverUrl,
-            serverInfo = serverInfo,
             onSyncIntervalChange = viewModel::setSyncInterval,
             onWifiOnlyChange = viewModel::setWifiOnly,
             onChargingOnlyChange = viewModel::setChargingOnly,
@@ -143,9 +135,6 @@ fun SettingsRoute(
 @Composable
 private fun SettingsContent(
     state: SettingsUiState,
-    authState: AuthState,
-    serverUrl: String?,
-    serverInfo: ServerInfo?,
     onSyncIntervalChange: (SyncInterval) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onChargingOnlyChange: (Boolean) -> Unit,
@@ -161,11 +150,6 @@ private fun SettingsContent(
     modifier: Modifier = Modifier,
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
-    val account = when (authState) {
-        is AuthState.SignedIn -> authState.account
-        is AuthState.Reauthenticate -> authState.account
-        AuthState.SignedOut -> null
-    }
     val context = LocalContext.current
 
     Column(
@@ -174,20 +158,6 @@ private fun SettingsContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SettingsSection(stringResource(R.string.settings_account_section)) {
-            InfoRow(stringResource(R.string.server_url_label), serverUrl ?: stringResource(R.string.unknown))
-            HorizontalDivider()
-            InfoRow(
-                stringResource(R.string.settings_signed_in_as),
-                account?.email ?: stringResource(R.string.unknown),
-            )
-            HorizontalDivider()
-            InfoRow(
-                stringResource(R.string.settings_server_version),
-                serverInfo?.release?.ifBlank { serverInfo.version } ?: stringResource(R.string.unknown),
-            )
-        }
-
         SettingsSection(stringResource(R.string.settings_sync_section)) {
             ChoiceRow(
                 title = stringResource(R.string.settings_sync_interval),
@@ -354,7 +324,6 @@ fun AboutRoute(
     onLicenses: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val serverInfo by container.accountRepository.serverInfo.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
     Scaffold(
@@ -375,11 +344,6 @@ fun AboutRoute(
                 InfoRow(
                     stringResource(R.string.about_app_version),
                     stringResource(R.string.version_format, BuildConfig.VERSION_NAME, BuildConfig.BUILD_TYPE),
-                )
-                HorizontalDivider()
-                InfoRow(
-                    stringResource(R.string.about_server_release),
-                    serverInfo?.release ?: stringResource(R.string.unknown),
                 )
                 HorizontalDivider()
                 InfoRow(stringResource(R.string.about_license), "MIT")

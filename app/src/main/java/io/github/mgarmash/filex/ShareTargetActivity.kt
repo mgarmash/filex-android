@@ -145,7 +145,6 @@ private fun SharePickerScreen(
             selectedAccountId = chooseInitialShareAccount(
                 accounts = availableAccounts,
                 lastShareAccountId = container.settingsStore.lastShareAccountId.first(),
-                activeAccountId = container.accountRepository.activeAccountId.value,
             )
             accountPickerVisible = availableAccounts.size > 1
             signedIn = true

@@ -4,20 +4,20 @@ import io.github.mgarmash.filex.model.AccountId
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class AccountSwitchNavigationTest {
+class ServerLocationNavigationTest {
     private val first = AccountId("00000000-0000-4000-8000-000000000001")
     private val second = AccountId("00000000-0000-4000-8000-000000000002")
 
     @Test
-    fun switchWithoutRememberedLocationLandsOnTargetStorageList() {
+    fun openWithoutRememberedLocationLandsOnTargetStorageList() {
         assertEquals(
             listOf(Storages(second.value)),
-            accountSwitchDestinations(second, emptyMap()),
+            serverLocationDestinations(second, emptyMap()),
         )
     }
 
     @Test
-    fun switchRestoresOnlyTheTargetAccountsRememberedFolder() {
+    fun openRestoresOnlyTheTargetAccountsRememberedFolder() {
         val locations = mapOf(
             first to "Files://first-private",
             second to "Files://second-private",
@@ -28,7 +28,7 @@ class AccountSwitchNavigationTest {
                 Storages(second.value),
                 Folder(accountId = second.value, path = "Files://second-private"),
             ),
-            accountSwitchDestinations(second, locations),
+            serverLocationDestinations(second, locations),
         )
     }
 
@@ -41,19 +41,7 @@ class AccountSwitchNavigationTest {
 
         assertEquals(
             listOf(Storages(second.value)),
-            accountSwitchDestinations(second, locations),
-        )
-    }
-
-    @Test
-    fun filesHomeHierarchyStartsAtServersBeforeTheAccountSubtree() {
-        assertEquals(
-            listOf(
-                Servers,
-                Storages(second.value),
-                Folder(accountId = second.value, path = "Files://second-private"),
-            ),
-            filesHierarchyDestinations(second, mapOf(second to "Files://second-private")),
+            serverLocationDestinations(second, locations),
         )
     }
 

@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -65,6 +66,8 @@ class NotificationRepository(
     fun unreadCount(accountId: AccountId) = unreadCounts
         .map { counts -> counts[accountId] }
         .distinctUntilChanged()
+
+    fun observeUnreadCounts(): Flow<Map<AccountId, Int>> = unreadCounts
 
     suspend fun setSignInBaseline(accountId: AccountId, api: FilexApi) = withContext(workDispatcher) {
         pollMutex(accountId).withLock {

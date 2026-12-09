@@ -33,7 +33,6 @@ class ServersScreenTest {
         val account = account(displayName = "Work files")
         val item = ServerListItem(
             account = account,
-            active = true,
             requiresReauth = false,
             signingOut = false,
             pinStatuses = listOf(PinStatus.SYNCING),
@@ -53,7 +52,6 @@ class ServersScreenTest {
         composeRule.onNodeWithText("Work files").assertIsDisplayed()
         composeRule.onNodeWithText("files.example · user@example.com").assertIsDisplayed()
         composeRule.onNodeWithText("Syncing").assertIsDisplayed()
-        composeRule.onNodeWithText("Active account").assertIsDisplayed()
         val row = composeRule.onNodeWithTag("server-row-${accountId.value}")
             .assertIsDisplayed()
             .assertHasClickAction()
@@ -70,7 +68,6 @@ class ServersScreenTest {
         var addClicked = false
         val item = ServerListItem(
             account = account(),
-            active = false,
             requiresReauth = true,
             signingOut = false,
             pinStatuses = emptyList(),

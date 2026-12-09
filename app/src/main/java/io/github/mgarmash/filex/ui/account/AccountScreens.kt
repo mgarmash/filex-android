@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.AlertDialog
@@ -28,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -115,20 +113,12 @@ fun AccountListContent(
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                            } else if (item.active) {
-                                Text(
-                                    stringResource(R.string.active_account),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
                             }
                         }
                     },
                     leadingContent = {
                         if (item.requiresReauth) {
                             Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                        } else if (item.active) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         }
                     },
                     trailingContent = {
@@ -182,7 +172,6 @@ fun AccountDetailRoute(
         item = item,
         loaded = state.loaded,
         onBack = onBack,
-        onSelectActive = { viewModel.selectActive(accountId) },
         onRename = { renameVisible = true },
         onReauthenticate = { onReauthenticate(accountId) },
         onSignOut = { confirmSignOut = true },
@@ -241,7 +230,6 @@ private fun AccountDetailContent(
     item: AccountListItem?,
     loaded: Boolean,
     onBack: () -> Unit,
-    onSelectActive: () -> Unit,
     onRename: () -> Unit,
     onReauthenticate: () -> Unit,
     onSignOut: () -> Unit,
@@ -293,13 +281,6 @@ private fun AccountDetailContent(
                         item.account.serverInfo?.let { info ->
                             Text(stringResource(R.string.server_version_format, info.release.ifBlank { info.version }))
                         }
-                        if (item.active) {
-                            Text(
-                                stringResource(R.string.active_account),
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
                         if (item.requiresReauth) {
                             Text(
                                 stringResource(R.string.account_needs_sign_in),
@@ -307,11 +288,6 @@ private fun AccountDetailContent(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
-                    }
-                }
-                if (!item.active) {
-                    OutlinedButton(onClick = onSelectActive, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.make_active_account))
                     }
                 }
                 if (item.requiresReauth) {

@@ -114,6 +114,7 @@
 
     <string name="settings_title">Настройки</string>
     <string name="notifications_title">Уведомления</string>
+    <string name="notifications_for_account_format">Уведомления · %1$s</string>
     <string name="mark_all_read">Отметить все прочитанными</string>
     <string name="load_more">Загрузить ещё</string>
     <string name="notifications_empty_title">Нет уведомлений</string>
@@ -210,7 +211,7 @@
     <string name="instant_push_reauth_notification_body">Push-конечная точка изменилась. Нажмите, чтобы один раз войти и зарегистрировать новую точку.</string>
 
     <string name="shares_title">Ссылки доступа</string>
-    <string name="shares_menu_summary">Создание и управление публичными ссылками</string>
+    <string name="shares_for_account_format">Ссылки доступа · %1$s</string>
     <string name="share_create_title">Создать ссылку доступа</string>
     <string name="share_expiry_label">Срок действия</string>
     <string name="share_expiry_none">Без срока</string>
@@ -261,9 +262,6 @@
     <string name="share_revoke_confirm_body">Публичная ссылка перестанет работать немедленно.</string>
     <string name="share_revoked">Ссылка отозвана</string>
 
-    <string name="settings_account_section">Учётная запись</string>
-    <string name="settings_signed_in_as">Вы вошли как</string>
-    <string name="settings_server_version">Версия сервера</string>
     <string name="settings_sync_section">Синхронизация</string>
     <string name="settings_sync_interval">Интервал синхронизации</string>
     <string name="sync_interval_15_min">15 минут</string>
@@ -296,7 +294,6 @@
     <string name="diagnostics_export_failed">Не удалось экспортировать отчёт диагностики.</string>
     <string name="about_title">О приложении</string>
     <string name="about_app_version">Версия приложения</string>
-    <string name="about_server_release">Версия сервера</string>
     <string name="about_license">Лицензия</string>
     <string name="about_source">Исходный код</string>
     <string name="open_source_licenses">Лицензии открытого ПО</string>
@@ -468,9 +465,6 @@ PIN-код: %2$s</string>
 
     <string name="accounts_title">Аккаунты</string>
     <string name="add_account">Добавить аккаунт</string>
-    <string name="choose_account">Выберите аккаунт</string>
-    <string name="switch_account">Сменить аккаунт</string>
-    <string name="active_account">Активный аккаунт</string>
     <string name="account_needs_sign_in">Требуется вход</string>
     <string name="duplicate_account_error">Этот аккаунт уже добавлен для этого сервера.</string>
     <string name="account_not_found">Аккаунт не найден</string>
@@ -478,17 +472,14 @@ PIN-код: %2$s</string>
     <string name="account_display_name_label">Отображаемое имя</string>
     <string name="account_display_name_hint">Оставьте пустым, чтобы использовать хост сервера</string>
     <string name="save">Сохранить</string>
-    <string name="make_active_account">Сделать активным</string>
     <string name="sign_out_account_confirm_title">Выйти из аккаунта %1$s?</string>
     <string name="sign_out_account_confirm_body">С устройства будут удалены только автономные копии, элементы очереди передач и токен входа этого аккаунта. Другие аккаунты и настройки приложения не изменятся. Токен сервера останется действительным, пока вы не отзовёте его в веб-интерфейсе.</string>
     <string name="reauth_banner_account">Сервер завершил сеанс %1$s — войдите снова</string>
-    <string name="instant_notifications_account_format">Аккаунт: %1$s</string>
-    <string name="choose_notification_account">Аккаунт уведомлений</string>
+    <string name="choose_notification_account">Аккаунт для мгновенных уведомлений</string>
     <string name="choose_share_account">Выберите аккаунт</string>
 
     <string name="servers_title">Серверы</string>
     <string name="open_server_format">Открыть %1$s</string>
-    <string name="switch_account_format">Переключиться на %1$s</string>
     <string name="server_status_no_pins">Нет автономных закреплений</string>
     <string name="server_status_sync_idle">Синхронизация бездействует</string>
     <string name="server_status_sync_queued">Синхронизация в очереди</string>

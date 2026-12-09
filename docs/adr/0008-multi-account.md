@@ -5,6 +5,15 @@ single-account rows of ADR-0001 ("one server, one account per install") and the
 unscoped pin-mirror layout of ADR-0003 for v0.2. The filex server compatibility
 baseline (ADR-0006) and the sync rules (ADR-0004) are unchanged.
 
+Superseding note for issue #69: the active-account mechanism, active-account
+persistence and account-switcher UX described in the UX sections below are no
+longer current. Navigation and Android surfaces still use explicit account ids,
+per-account remembered browse locations remain, and all identity, isolation,
+migration and background-execution contracts in this ADR remain authoritative.
+Shares and notifications are reached per server rather than by following an
+active account. Historical switcher text below is retained only as decision
+history.
+
 ## Context
 
 The owner actively uses two filex servers. v0.1 was deliberately single-account,
