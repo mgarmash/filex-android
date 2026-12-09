@@ -365,6 +365,7 @@
     </plurals>
 
     <string name="available_via_parent_format">Доступно офлайн через %1$s</string>
+    <string name="favorite">В избранном</string>
     <string name="add_to_favorites">В избранное</string>
     <string name="remove_from_favorites">Удалить из избранного</string>
     <string name="added_to_favorites">Добавлено в избранное</string>

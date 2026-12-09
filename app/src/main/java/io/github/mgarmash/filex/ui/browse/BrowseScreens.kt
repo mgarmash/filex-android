@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -887,6 +888,14 @@ private fun BrowseEntryRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (badge.favorite) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = stringResource(R.string.favorite),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 4.dp).size(18.dp),
+                    )
+                }
                 val pinId = badge.pinId
                 if (pinId != null) {
                     IconButton(

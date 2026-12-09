@@ -80,6 +80,7 @@ private fun pinBadgeState(
         freshness = aggregatePinFreshness(relevant, inputs.syncInterval, inputs.nowMillis),
         lastSuccessAt = relevant.mapNotNull { it.lastSuccessAt }.maxOrNull(),
         pinId = covering?.id,
+        favorite = pins.any { it.remotePath == entry.path.toString() },
     )
 }
 

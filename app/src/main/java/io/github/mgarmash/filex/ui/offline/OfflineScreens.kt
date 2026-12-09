@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -122,7 +123,7 @@ fun OfflineRoute(
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val cacheCleared = stringResource(R.string.cache_cleared)
     val removed = stringResource(R.string.removed_from_favorites)
     val offlineEnabled = stringResource(R.string.offline_sync_enabled)
@@ -139,7 +140,7 @@ fun OfflineRoute(
                 OfflineEvent.OfflineDisabled -> snackbarHostState.showSnackbar(offlineDisabled)
                 OfflineEvent.ActionFailed -> snackbarHostState.showSnackbar(failed)
                 is OfflineEvent.CoveredByParent -> snackbarHostState.showSnackbar(
-                    context.getString(R.string.available_via_parent_format, event.parentPath)
+                    resources.getString(R.string.available_via_parent_format, event.parentPath)
                 )
                 is OfflineEvent.NeedsDecision -> decision = event
             }
@@ -480,6 +481,7 @@ fun PinDetailRoute(
             ?: kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
+    val resources = LocalResources.current
     val syncInterval by container.settingsStore.syncInterval.collectAsStateWithLifecycle(initialValue = SyncInterval.H1)
     val networkAvailable by remember(context) { networkAvailableFlow(context.applicationContext) }
         .collectAsStateWithLifecycle(initialValue = isNetworkAvailable(context))
@@ -519,7 +521,7 @@ fun PinDetailRoute(
                 }
                 is PinResult.AlreadyPinned -> snackbarHostState.showSnackbar(offlineEnabled)
                 is PinResult.CoveredByParent -> snackbarHostState.showSnackbar(
-                    context.getString(R.string.available_via_parent_format, result.parentPath)
+                    resources.getString(R.string.available_via_parent_format, result.parentPath)
                 )
                 is PinResult.Error -> snackbarHostState.showSnackbar(failed)
             }
@@ -583,10 +585,11 @@ fun PinDetailRoute(
                 onEnableOffline = { enableOffline(row) },
                 onDisableOffline = { disableOffline(row) },
                 onOpen = {
-                    val openPath = if (row.kind == PinKind.FILE) row.remotePath.substringBeforeLast('/') else row.remotePath
+                    val remote = RemotePath.parse(row.remotePath)
+                    val openPath = if (row.kind == PinKind.FILE) remote.parent().toString() else row.remotePath
                     onOpenFolder(openPath)
                 },
-                onOpenParent = { onOpenFolder(row.remotePath.substringBeforeLast('/')) },
+                onOpenParent = { onOpenFolder(RemotePath.parse(row.remotePath).parent().toString()) },
                 onRemove = { unpin(false) },
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
