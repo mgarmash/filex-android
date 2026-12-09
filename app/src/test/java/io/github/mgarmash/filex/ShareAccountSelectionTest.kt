@@ -12,24 +12,23 @@ class ShareAccountSelectionTest {
 
     @Test
     fun noAccountsMeansNoSelection() {
-        assertNull(chooseInitialShareAccount(emptyList(), first.id, first.id))
+        assertNull(chooseInitialShareAccount(emptyList(), first.id))
     }
 
     @Test
     fun singleAccountKeepsExistingAutomaticFlow() {
-        assertEquals(first.id, chooseInitialShareAccount(listOf(first), null, null))
+        assertEquals(first.id, chooseInitialShareAccount(listOf(first), null))
     }
 
     @Test
     fun rememberedShareAccountWinsForMultipleAccounts() {
-        assertEquals(second.id, chooseInitialShareAccount(listOf(first, second), second.id, first.id))
+        assertEquals(second.id, chooseInitialShareAccount(listOf(first, second), second.id))
     }
 
     @Test
-    fun staleRememberedAccountFallsBackToActiveThenFirst() {
+    fun staleRememberedAccountFallsBackToFirstAccount() {
         val stale = AccountId("00000000-0000-4000-8000-000000000099")
-        assertEquals(first.id, chooseInitialShareAccount(listOf(first, second), stale, first.id))
-        assertEquals(first.id, chooseInitialShareAccount(listOf(first, second), stale, stale))
+        assertEquals(first.id, chooseInitialShareAccount(listOf(first, second), stale))
     }
 
     private fun account(id: String) = ServerAccount(

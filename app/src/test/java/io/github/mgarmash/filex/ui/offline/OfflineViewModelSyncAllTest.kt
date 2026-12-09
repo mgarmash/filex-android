@@ -71,8 +71,8 @@ class OfflineViewModelSyncAllTest {
             enqueueManualSyncAll(PinRepository(context.filesDir, db), scheduler)
             shadowOf(Looper.getMainLooper()).idle()
 
-            assertSingleActiveAccountWork(workManager, LEGACY_ACCOUNT_ID, legacyPinId)
-            assertSingleActiveAccountWork(workManager, otherAccount, otherPinId)
+            assertSingleAccountWork(workManager, LEGACY_ACCOUNT_ID, legacyPinId)
+            assertSingleAccountWork(workManager, otherAccount, otherPinId)
             val legacyGlobal = workManager.getWorkInfosForUniqueWork(SyncScheduler.LEGACY_SYNC_ALL_WORK).get()
             assertTrue(legacyGlobal.isEmpty() || legacyGlobal.all { it.state == WorkInfo.State.CANCELLED })
         } finally {
@@ -80,7 +80,7 @@ class OfflineViewModelSyncAllTest {
         }
     }
     @Test
-    fun syncNowUsesThePinsOwningAccountRatherThanAnyActiveAccount() = runTest {
+    fun syncNowUsesThePinsOwningAccount() = runTest {
         val mainDispatcher = UnconfinedTestDispatcher(testScheduler)
         Dispatchers.setMain(mainDispatcher)
         val context = RuntimeEnvironment.getApplication()
@@ -114,30 +114,30 @@ class OfflineViewModelSyncAllTest {
             advanceUntilIdle()
             shadowOf(Looper.getMainLooper()).idle()
 
-            assertSingleActiveAccountWork(workManager, otherAccount, otherPinId)
+            assertSingleAccountWork(workManager, otherAccount, otherPinId)
         } finally {
             db.close()
         }
     }
 
 
-    private fun assertSingleActiveAccountWork(workManager: WorkManager, accountId: AccountId, pinId: Long) {
+    private fun assertSingleAccountWork(workManager: WorkManager, accountId: AccountId, pinId: Long) {
         val unique = SyncPinWorker.uniqueName(accountId, pinId)
         val deadline = System.nanoTime() + 5_000_000_000L
         var allInfos = workManager.getWorkInfosForUniqueWork(unique).get()
-        var active = allInfos.filter {
+        var running = allInfos.filter {
             it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.BLOCKED
         }
-        while (active.size != 1 && System.nanoTime() < deadline) {
+        while (running.size != 1 && System.nanoTime() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
             allInfos = workManager.getWorkInfosForUniqueWork(unique).get()
-            active = allInfos.filter {
+            running = allInfos.filter {
                 it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.BLOCKED
             }
         }
-        assertEquals(allInfos.toString(), 1, active.size)
-        assertTrue(active.single().tags.contains(SyncScheduler.accountTag(accountId)))
+        assertEquals(allInfos.toString(), 1, running.size)
+        assertTrue(running.single().tags.contains(SyncScheduler.accountTag(accountId)))
     }
 
     private fun insertAccount(db: FilexDatabase, accountId: AccountId) {

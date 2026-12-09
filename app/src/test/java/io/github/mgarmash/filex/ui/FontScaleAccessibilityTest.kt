@@ -128,7 +128,6 @@ class FontScaleAccessibilityTest {
                     items = listOf(
                         ServerListItem(
                             account = account,
-                            active = true,
                             requiresReauth = false,
                             signingOut = false,
                             pinStatuses = listOf(PinStatus.SYNCING),

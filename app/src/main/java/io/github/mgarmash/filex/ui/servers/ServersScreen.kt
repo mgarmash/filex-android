@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Card
@@ -62,7 +61,6 @@ enum class ServerSyncPresentation {
 
 data class ServerListItem(
     val account: ServerAccount,
-    val active: Boolean,
     val requiresReauth: Boolean,
     val signingOut: Boolean,
     val pinStatuses: List<PinStatus>,
@@ -103,7 +101,6 @@ fun ServersRoute(
     modifier: Modifier = Modifier,
 ) {
     val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
-    val activeAccountId by container.accountRepository.activeAccountId.collectAsStateWithLifecycle()
     val authStates by container.accountRepository.observeAuthStates().collectAsStateWithLifecycle(initialValue = emptyMap())
     val signingOut by container.accountRepository.signingOutAccountIds.collectAsStateWithLifecycle()
     val pins by container.pinRepository.observeAllPins().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -112,7 +109,6 @@ fun ServersRoute(
     val items = accounts.map { account ->
         ServerListItem(
             account = account,
-            active = account.id == activeAccountId,
             requiresReauth = authStates[account.id] is AuthState.Reauthenticate,
             signingOut = account.id in signingOut,
             pinStatuses = pins.filter { it.accountId == account.id }.map { it.status },
@@ -257,13 +253,6 @@ private fun ServerRow(
                         },
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    if (item.active) {
-                        Text(
-                            stringResource(R.string.active_account),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
                 }
             }
         },
@@ -272,9 +261,6 @@ private fun ServerRow(
                 item.syncPresentation == ServerSyncPresentation.REAUTH ||
                     item.syncPresentation == ServerSyncPresentation.ATTENTION -> {
                     Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                }
-                item.active -> {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 }
                 else -> {
                     Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

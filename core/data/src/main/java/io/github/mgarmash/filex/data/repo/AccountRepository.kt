@@ -120,9 +120,6 @@ class AccountRepository(
     private val _initialized = MutableStateFlow(false)
     val initialized: StateFlow<Boolean> = _initialized.asStateFlow()
 
-    val activeAccountId: StateFlow<AccountId?> = settingsStore.activeAccountId
-        .stateIn(scope, SharingStarted.Eagerly, null)
-
     val onboardingDone: StateFlow<Boolean> = settingsStore.onboardingDone
         .stateIn(scope, SharingStarted.Eagerly, false)
 
@@ -131,33 +128,9 @@ class AccountRepository(
     /** Browser-attempt completions, including callbacks completed outside any onboarding composable. */
     val browserAuthResults = _browserAuthResults.asSharedFlow()
 
-    val authState: StateFlow<AuthState> = combine(
-        accountRows,
-        settingsStore.activeAccountId,
-        credentialStates,
-    ) { accounts, activeAccountId, credentials ->
-        val account = accounts.firstOrNull { it.id == activeAccountId }
-        authStateFor(account, credentials[account?.id])
-    }.stateIn(scope, SharingStarted.Eagerly, AuthState.SignedOut)
-
-    val serverUrl: StateFlow<String?> = combine(
-        accountRows,
-        settingsStore.activeAccountId,
-    ) { accounts, activeAccountId ->
-        accounts.firstOrNull { it.id == activeAccountId }?.serverUrl
-    }.stateIn(scope, SharingStarted.Eagerly, null)
-
-    val serverInfo: StateFlow<ServerInfo?> = combine(
-        accountRows,
-        settingsStore.activeAccountId,
-    ) { accounts, activeAccountId ->
-        accounts.firstOrNull { it.id == activeAccountId }?.serverInfo
-    }.stateIn(scope, SharingStarted.Eagerly, null)
-
     init {
         scope.launch {
             val accounts = accountDaoProvider().observeAll().first().filter { it.serverUrl.isNotBlank() }
-            ensureActiveAccount(accounts.map(AccountRow::toServerAccount))
             credentialStates.value = accounts.associate { row ->
                 row.id to CredentialState(
                     hasToken = tokenStore.read(row.id) != null,
@@ -165,21 +138,10 @@ class AccountRepository(
                 )
             }
             _initialized.value = true
-            val active = settingsStore.activeAccountId.first()
-            if (active != null && credentialStates.value[active]?.hasToken == true) {
-                launch { refreshServerInfo(active) }
-            }
         }
     }
 
     fun observeAccounts(): Flow<List<ServerAccount>> = accountRows
-
-    fun observeActiveAccount(): Flow<ServerAccount?> = combine(
-        accountRows,
-        settingsStore.activeAccountId,
-    ) { accounts, activeAccountId ->
-        accounts.firstOrNull { it.id == activeAccountId }
-    }
 
     fun observeAuthState(accountId: AccountId): Flow<AuthState> = combine(
         accountRows,
@@ -193,12 +155,6 @@ class AccountRepository(
         credentialStates,
     ) { accounts, credentials ->
         accounts.associate { account -> account.id to authStateFor(account, credentials[account.id]) }
-    }
-
-    suspend fun selectActive(accountId: AccountId) {
-        val row = accountDaoProvider().get(accountId) ?: throw IllegalArgumentException("account does not exist")
-        settingsStore.setActiveAccount(accountId)
-        accountDaoProvider().upsert(row.copy(lastUsedAt = nowMillis()))
     }
 
     suspend fun rename(accountId: AccountId, displayName: String?) {
@@ -402,9 +358,6 @@ class AccountRepository(
             current + (accountId to CredentialState(hasToken = true, reauthenticate = false))
         }
         settingsStore.setOnboardingDone(true)
-        if (reauthenticateAccountId == null || settingsStore.activeAccountId.first() == null) {
-            settingsStore.setActiveAccount(accountId)
-        }
 
         try {
             onSignedIn(accountId, client)
@@ -438,11 +391,6 @@ class AccountRepository(
                 wipeLocalData(accountId)
             }
         } finally {
-            val remainingAccounts = accountDaoProvider().observeAll().first()
-                .filter { it.id != accountId && it.serverUrl.isNotBlank() }
-            if (settingsStore.activeAccountId.first() == accountId) {
-                settingsStore.setActiveAccount(remainingAccounts.firstOrNull()?.id)
-            }
             if (settingsStore.lastShareAccountId.first() == accountId) {
                 settingsStore.setLastShareAccount(null)
             }
@@ -453,15 +401,6 @@ class AccountRepository(
     }
 
     fun isSigningOut(accountId: AccountId): Boolean = _signingOutAccountIds.value.contains(accountId)
-
-    private suspend fun ensureActiveAccount(accounts: List<ServerAccount>) {
-        val active = settingsStore.activeAccountId.first()
-        if (active != null && accounts.any { it.id == active }) return
-        val replacement = accounts.firstOrNull()?.id
-        if (replacement != active) {
-            settingsStore.setActiveAccount(replacement)
-        }
-    }
 
     private fun authStateFor(account: ServerAccount?, credentialState: CredentialState?): AuthState {
         if (account == null) return AuthState.SignedOut

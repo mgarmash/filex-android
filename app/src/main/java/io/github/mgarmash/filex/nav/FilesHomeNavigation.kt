@@ -25,14 +25,14 @@ fun NavHostController.openFolderInFilesHierarchy(
 }
 
 /**
- * Replaces the current server-scoped subtree with the target account's own
- * remembered location, or its storage list when no safe location is remembered.
+ * Opens the account's own remembered server location, or its storage list when
+ * no safe location is remembered.
  */
-fun NavHostController.replaceServerSubtreeWithAccount(
+fun NavHostController.openServerLocation(
     accountId: AccountId,
     serverLocations: Map<AccountId, String?>,
 ) {
-    val destinations = accountSwitchDestinations(accountId, serverLocations)
+    val destinations = serverLocationDestinations(accountId, serverLocations)
     navigate(Storages(accountId.value)) {
         popUpTo<Servers>()
         launchSingleTop = true

@@ -52,8 +52,7 @@ class OnboardingViewModel(
         if (reauth) {
             viewModelScope.launch {
                 repository.observeAccounts().collect { accounts ->
-                    val targetAccountId = reauthAccountId ?: repository.activeAccountId.value
-                    val account = accounts.firstOrNull { it.id == targetAccountId }
+                    val account = accounts.firstOrNull { it.id == reauthAccountId }
                     if (account != null && uiState.checkedServerUrl == null) {
                         uiState = uiState.copy(
                             serverUrlInput = account.serverUrl,
@@ -130,7 +129,7 @@ class OnboardingViewModel(
         uiState = uiState.copy(signingIn = true, authError = null)
         viewModelScope.launch {
             val pending = if (reauth) {
-                val accountId = reauthAccountId ?: repository.activeAccountId.value ?: return@launch
+                val accountId = reauthAccountId ?: return@launch
                 repository.beginReauthenticate(accountId)
             } else {
                 repository.beginAddAccount(serverUrl)
@@ -179,7 +178,7 @@ class OnboardingViewModel(
                 repository.signInWithToken(
                     serverUrl,
                     token,
-                    reauthenticateAccountId = if (reauth) reauthAccountId ?: repository.activeAccountId.value else null,
+                    reauthenticateAccountId = if (reauth) reauthAccountId else null,
                 ),
                 stayInWaitingStep = false,
             )

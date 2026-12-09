@@ -61,7 +61,7 @@ import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.nav.About
 import io.github.mgarmash.filex.nav.isValidRememberedServerPath
 import io.github.mgarmash.filex.nav.openFolderInFilesHierarchy
-import io.github.mgarmash.filex.nav.replaceServerSubtreeWithAccount
+import io.github.mgarmash.filex.nav.openServerLocation
 import io.github.mgarmash.filex.nav.AccountDetail
 import io.github.mgarmash.filex.nav.AccountList
 import io.github.mgarmash.filex.nav.AddAccount
@@ -82,8 +82,9 @@ import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
 import io.github.mgarmash.filex.ui.account.AccountDetailRoute
 import io.github.mgarmash.filex.ui.account.AccountListRoute
-import io.github.mgarmash.filex.ui.account.AccountSwitcherItem
 import io.github.mgarmash.filex.ui.account.displayLabel
+import io.github.mgarmash.filex.ui.account.hostLabel
+import io.github.mgarmash.filex.ui.account.userLabel
 import io.github.mgarmash.filex.ui.browse.FolderRoute
 import io.github.mgarmash.filex.ui.browse.StoragesRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationSettingsRoute
@@ -97,7 +98,6 @@ import io.github.mgarmash.filex.ui.settings.SettingsRoute
 import io.github.mgarmash.filex.ui.servers.ServersRoute
 import io.github.mgarmash.filex.ui.share.SharesRoute
 import io.github.mgarmash.filex.ui.transfers.TransfersScreen
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @Composable
@@ -107,19 +107,18 @@ fun FilexRoot(
     onDeepLinkConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val authState by container.accountRepository.authState.collectAsStateWithLifecycle()
     val initialized by container.accountRepository.initialized.collectAsStateWithLifecycle()
+    val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = null)
 
-    if (!initialized) {
+    if (!initialized || accounts == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-    } else if (authState is AuthState.SignedOut) {
+    } else if (accounts.orEmpty().isEmpty()) {
         SignedOutNavHost(container, modifier)
     } else {
         SignedInNavHost(
             container = container,
-            authState = authState,
             deepLinkIntent = deepLinkIntent,
             onDeepLinkConsumed = onDeepLinkConsumed,
             modifier = modifier,
@@ -150,7 +149,6 @@ private fun SignedOutNavHost(container: AppContainer, modifier: Modifier = Modif
 @Composable
 private fun SignedInNavHost(
     container: AppContainer,
-    authState: AuthState,
     deepLinkIntent: Intent?,
     onDeepLinkConsumed: () -> Unit,
     modifier: Modifier = Modifier,
@@ -158,21 +156,17 @@ private fun SignedInNavHost(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
-    val activeAccountId by container.accountRepository.activeAccountId.collectAsStateWithLifecycle()
     val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
     val authStates by container.accountRepository.observeAuthStates().collectAsStateWithLifecycle(initialValue = emptyMap())
     val serverLocations by container.settingsStore.serverLocations.collectAsStateWithLifecycle(initialValue = emptyMap())
-    val unreadCountFlow = remember(container, activeAccountId) {
-        activeAccountId?.let(container.notificationRepository::unreadCount) ?: flowOf(null)
-    }
-    val unreadCount by unreadCountFlow.collectAsStateWithLifecycle(initialValue = null)
-    val activeAccount = accounts.firstOrNull { it.id == activeAccountId }
+    val unreadCounts by container.notificationRepository.observeUnreadCounts().collectAsStateWithLifecycle(initialValue = emptyMap())
+    val totalUnreadCount = unreadCounts.values.sum()
     val resolvedServerUrls = remember { mutableMapOf<AccountId, String>() }
     val deepLinkRouter = NotificationDeepLinkRouter(
         serverUrlProvider = { accountId ->
             accountId?.let { id ->
                 resolvedServerUrls[id] ?: accounts.firstOrNull { it.id == id }?.serverUrl
-            } ?: activeAccount?.serverUrl
+            }
         },
         accountExists = { accountId ->
             container.database.accountDao().get(accountId)?.serverUrl?.isNotBlank() == true
@@ -199,22 +193,9 @@ private fun SignedInNavHost(
         }
     }
 
-    fun selectActiveAccount(accountId: AccountId) {
-        scope.launch { runCatching { container.accountRepository.selectActive(accountId) } }
-    }
-
-    fun openAccountStorages(accountId: AccountId) {
+    fun openServer(accountId: AccountId) {
         invalidAccountLink = false
-        navController.navigate(Storages(accountId.value)) {
-            launchSingleTop = true
-        }
-        selectActiveAccount(accountId)
-    }
-
-    fun clearToServerLocation(accountId: AccountId) {
-        invalidAccountLink = false
-        navController.replaceServerSubtreeWithAccount(accountId, serverLocations)
-        selectActiveAccount(accountId)
+        navController.openServerLocation(accountId, serverLocations)
     }
 
     fun openFolderInHierarchy(
@@ -243,7 +224,6 @@ private fun SignedInNavHost(
             container.database.accountDao().get(resolved)?.serverUrl?.takeUnless { it.isBlank() }?.let {
                 resolvedServerUrls[resolved] = it
             }
-            runCatching { container.accountRepository.selectActive(resolved) }
         }
         return resolved
     }
@@ -335,8 +315,10 @@ private fun SignedInNavHost(
         }
     }
 
-    LaunchedEffect(container.notificationRepository, activeAccountId) {
-        activeAccountId?.let { container.notificationRepository.refreshUnreadCount(it) }
+    LaunchedEffect(container.notificationRepository, accounts.map { it.id }) {
+        accounts.forEach { account ->
+            container.notificationRepository.refreshUnreadCount(account.id)
+        }
     }
 
     val onBottomLevel = destination?.hasRoute<Servers>() == true ||
@@ -351,7 +333,7 @@ private fun SignedInNavHost(
             if (onBottomLevel) {
                 FilexBottomBar(
                     navController = navController,
-                    unreadCount = unreadCount ?: 0,
+                    unreadCount = totalUnreadCount,
                     onFiles = ::navigateFilesHome,
                 )
             }
@@ -362,15 +344,15 @@ private fun SignedInNavHost(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            (authState as? AuthState.Reauthenticate)?.let { reauth ->
-                val accountName = accounts.firstOrNull { it.id == reauth.accountId }?.displayLabel()
-                    ?: reauth.account.email
-                ReauthBanner(
-                    accountName = accountName,
-                    onSignInAgain = {
-                        navController.navigate(Onboarding(reauth = true, accountId = reauth.accountId.value))
-                    },
-                )
+            accounts.forEach { account ->
+                (authStates[account.id] as? AuthState.Reauthenticate)?.let { reauth ->
+                    ReauthBanner(
+                        accountName = account.displayLabel(),
+                        onSignInAgain = {
+                            navController.navigate(Onboarding(reauth = true, accountId = reauth.accountId.value))
+                        },
+                    )
+                }
             }
             NavHost(
                 navController = navController,
@@ -381,7 +363,7 @@ private fun SignedInNavHost(
                     ServersRoute(
                         container = container,
                         invalidAccountLink = invalidAccountLink,
-                        onOpenAccount = ::openAccountStorages,
+                        onOpenAccount = ::openServer,
                         onAddAccount = { navController.navigate(AddAccount) },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -399,15 +381,6 @@ private fun SignedInNavHost(
                             onOpenStorage = { path ->
                                 navController.navigate(Folder(accountId = accountId.value, path = path))
                             },
-                            switcherItems = accounts.map { account ->
-                                AccountSwitcherItem(
-                                    account = account,
-                                    active = account.id == activeAccountId,
-                                    requiresReauth = authStates[account.id] is AuthState.Reauthenticate,
-                                )
-                            },
-                            onSwitchAccount = ::clearToServerLocation,
-                            onAddAccount = { navController.navigate(AddAccount) },
                         )
                     }
                 }
@@ -490,18 +463,12 @@ private fun SignedInNavHost(
                 }
                 composable<More> {
                     MoreScreen(
-                        authState = authState,
-                        unreadCount = unreadCount ?: 0,
-                        serverUrl = activeAccount?.serverUrl,
-                        serverRelease = activeAccount?.serverInfo?.let { info -> info.release.ifBlank { info.version } },
+                        accounts = accounts,
+                        unreadCounts = unreadCounts,
                         onAccount = { navController.navigate(AccountList) },
-                        onNotifications = {
-                            activeAccountId?.let { navController.navigate(Notifications(it.value)) }
-                        },
+                        onNotifications = { accountId -> navController.navigate(Notifications(accountId.value)) },
                         onSettings = { navController.navigate(Settings) },
-                        onShares = {
-                            activeAccountId?.let { navController.navigate(Shares(it.value)) }
-                        },
+                        onShares = { accountId -> navController.navigate(Shares(accountId.value)) },
                         onAbout = { navController.navigate(About) },
                     )
                 }
@@ -540,7 +507,7 @@ private fun SignedInNavHost(
                         container = container,
                         onBack = { navController.popBackStack() },
                         onNotifications = {
-                            navController.navigate(NotificationSettings(activeAccountId?.value))
+                            navController.navigate(NotificationSettings())
                         },
                     )
                 }
@@ -598,7 +565,7 @@ private fun SignedInNavHost(
                     OnboardingScreen(
                         repository = container.accountRepository,
                         reauth = false,
-                        onAuthenticated = ::clearToServerLocation,
+                        onAuthenticated = ::openServer,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -725,14 +692,12 @@ private fun ReauthBanner(accountName: String, onSignInAgain: () -> Unit) {
 
 @Composable
 private fun MoreScreen(
-    authState: AuthState,
-    unreadCount: Int,
-    serverUrl: String?,
-    serverRelease: String?,
+    accounts: List<ServerAccount>,
+    unreadCounts: Map<AccountId, Int>,
     onAccount: () -> Unit,
-    onNotifications: () -> Unit,
+    onNotifications: (AccountId) -> Unit,
     onSettings: () -> Unit,
-    onShares: () -> Unit,
+    onShares: (AccountId) -> Unit,
     onAbout: () -> Unit,
 ) {
     Column(
@@ -745,35 +710,31 @@ private fun MoreScreen(
             text = stringResource(R.string.nav_more),
             style = MaterialTheme.typography.headlineSmall,
         )
-        val email = when (authState) {
-            is AuthState.SignedIn -> authState.account.email
-            is AuthState.Reauthenticate -> authState.account.email
-            AuthState.SignedOut -> null
-        }
-        val accountDetails = listOfNotNull(
-            serverUrl?.let { stringResource(R.string.account_server_format, it) },
-            serverRelease?.let { stringResource(R.string.server_version_format, it) },
-        ).joinToString("\n").ifBlank { null }
         MoreRowCard(
-            title = email ?: stringResource(R.string.accounts_title),
-            supporting = accountDetails,
+            title = stringResource(R.string.accounts_title),
+            supporting = null,
             onClick = onAccount,
             modifier = Modifier.padding(top = 16.dp),
         )
-        MoreRowCard(
-            title = stringResource(R.string.shares_title),
-            supporting = stringResource(R.string.shares_menu_summary),
-            onClick = onShares,
-        )
-        MoreRowCard(
-            title = stringResource(R.string.notifications_title),
-            supporting = if (unreadCount > 0) {
-                pluralStringResource(R.plurals.notifications_unread_format, unreadCount, unreadCount)
-            } else {
-                null
-            },
-            onClick = onNotifications,
-        )
+        accounts.forEach { account ->
+            val accountLabel = account.displayLabel()
+            val accountDetails = "${account.hostLabel()} · ${account.userLabel()}"
+            val unreadCount = unreadCounts[account.id] ?: 0
+            MoreRowCard(
+                title = stringResource(R.string.notifications_for_account_format, accountLabel),
+                supporting = if (unreadCount > 0) {
+                    pluralStringResource(R.plurals.notifications_unread_format, unreadCount, unreadCount)
+                } else {
+                    accountDetails
+                },
+                onClick = { onNotifications(account.id) },
+            )
+            MoreRowCard(
+                title = stringResource(R.string.shares_for_account_format, accountLabel),
+                supporting = accountDetails,
+                onClick = { onShares(account.id) },
+            )
+        }
         MoreRowCard(
             title = stringResource(R.string.settings_title),
             supporting = stringResource(R.string.settings_menu_summary),

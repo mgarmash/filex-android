@@ -319,7 +319,6 @@ class MultiAccountIntegrationTest {
         val cacheA = File(cacheDir, "open/${accountA.value}/cached.bin")
         cacheA.parentFile?.mkdirs()
         cacheA.writeText("cache a")
-        settings.setActiveAccount(accountA)
         settings.setLastShareAccount(accountA)
         val events = mutableListOf<String>()
         val repository = AccountRepository(
@@ -352,7 +351,6 @@ class MultiAccountIntegrationTest {
         assertFalse(mirrorA.exists())
         assertFalse(cacheA.exists())
         assertEquals("account b", mirrorB.readText())
-        assertEquals(accountB, settings.activeAccountId.first())
         assertNull(settings.lastShareAccountId.first())
         assertTrue(serverB.client().health())
     }

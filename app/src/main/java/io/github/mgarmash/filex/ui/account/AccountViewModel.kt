@@ -18,7 +18,6 @@ import kotlinx.coroutines.launch
 
 data class AccountListItem(
     val account: ServerAccount,
-    val active: Boolean,
     val authState: AuthState,
     val signingOut: Boolean,
 ) {
@@ -43,15 +42,13 @@ class AccountViewModel(
 
     val uiState: StateFlow<AccountsUiState> = combine(
         repository.observeAccounts(),
-        repository.activeAccountId,
         repository.observeAuthStates(),
         repository.signingOutAccountIds,
-    ) { accounts, activeAccountId, authStates, signingOut ->
+    ) { accounts, authStates, signingOut ->
         AccountsUiState(
             items = accounts.map { account ->
                 AccountListItem(
                     account = account,
-                    active = account.id == activeAccountId,
                     authState = authStates[account.id] ?: AuthState.SignedOut,
                     signingOut = account.id in signingOut,
                 )
@@ -59,10 +56,6 @@ class AccountViewModel(
             loaded = true,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountsUiState())
-
-    fun selectActive(accountId: AccountId) {
-        viewModelScope.launch { repository.selectActive(accountId) }
-    }
 
     fun rename(accountId: AccountId, displayName: String?) {
         viewModelScope.launch { repository.rename(accountId, displayName) }

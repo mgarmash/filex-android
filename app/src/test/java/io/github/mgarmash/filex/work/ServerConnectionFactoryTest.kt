@@ -66,7 +66,6 @@ class ServerConnectionFactoryTest {
         assertEquals("Bearer token-a", server.takeRequest().getHeader("Authorization"))
         assertEquals("Bearer token-b", server.takeRequest().getHeader("Authorization"))
 
-        settings.setActiveAccount(other)
         assertSame(first, provider.connection(LEGACY_ACCOUNT_ID)!!)
         assertSame(second, provider.connection(other)!!)
         db.close()

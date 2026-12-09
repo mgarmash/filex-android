@@ -112,6 +112,7 @@
 
     <string name="settings_title">Settings</string>
     <string name="notifications_title">Notifications</string>
+    <string name="notifications_for_account_format">Notifications · %1$s</string>
     <string name="mark_all_read">Mark all read</string>
     <string name="load_more">Load more</string>
     <string name="notifications_empty_title">No notifications</string>
@@ -204,7 +205,7 @@
     <string name="instant_push_reauth_notification_body">The push endpoint changed. Tap to sign in once and register the new endpoint.</string>
 
     <string name="shares_title">Shares</string>
-    <string name="shares_menu_summary">Create and manage your public links</string>
+    <string name="shares_for_account_format">Shares · %1$s</string>
     <string name="share_create_title">Create share link</string>
     <string name="share_expiry_label">Expiry</string>
     <string name="share_expiry_none">No expiry</string>
@@ -251,9 +252,6 @@
     <string name="share_revoke_confirm_body">The public link stops working immediately.</string>
     <string name="share_revoked">Link revoked</string>
 
-    <string name="settings_account_section">Account</string>
-    <string name="settings_signed_in_as">Signed in as</string>
-    <string name="settings_server_version">Server version</string>
     <string name="settings_sync_section">Sync</string>
     <string name="settings_sync_interval">Sync interval</string>
     <string name="sync_interval_15_min">15 minutes</string>
@@ -286,7 +284,6 @@
     <string name="diagnostics_export_failed">Could not export the diagnostic report.</string>
     <string name="about_title">About</string>
     <string name="about_app_version">App version</string>
-    <string name="about_server_release">Server release</string>
     <string name="about_license">License</string>
     <string name="about_source">Source code</string>
     <string name="open_source_licenses">Open-source licenses</string>
@@ -448,9 +445,6 @@ PIN: %2$s</string>
 
     <string name="accounts_title">Accounts</string>
     <string name="add_account">Add account</string>
-    <string name="choose_account">Choose account</string>
-    <string name="switch_account">Switch account</string>
-    <string name="active_account">Active account</string>
     <string name="account_needs_sign_in">Sign-in required</string>
     <string name="duplicate_account_error">This account is already added for this server.</string>
     <string name="account_not_found">Account not found</string>
@@ -458,7 +452,6 @@ PIN: %2$s</string>
     <string name="account_display_name_label">Display name</string>
     <string name="account_display_name_hint">Leave empty to use the server host</string>
     <string name="save">Save</string>
-    <string name="make_active_account">Use as active account</string>
     <string name="sign_out_account_confirm_title">Sign out of %1$s?</string>
     <string name="sign_out_account_confirm_body">This deletes only this account’s offline copies, transfer queue entries and sign-in token from this device. Other accounts and app settings stay unchanged. The server token remains valid until you revoke it in the web UI.</string>
     <string name="reauth_banner_account">%1$s was signed out by the server — sign in again</string>
@@ -468,7 +461,6 @@ PIN: %2$s</string>
 
     <string name="servers_title">Servers</string>
     <string name="open_server_format">Open %1$s</string>
-    <string name="switch_account_format">Switch to %1$s</string>
     <string name="server_status_no_pins">No offline pins</string>
     <string name="server_status_sync_idle">Sync idle</string>
     <string name="server_status_sync_queued">Sync queued</string>

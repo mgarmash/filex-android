@@ -30,8 +30,8 @@ private data class ConnectionKey(
 
 /**
  * Lazily creates account-owned FilexClient/Uploader pairs. Cached instances are keyed by
- * account identity, normalized server URL and diagnostics logging, so switching the active
- * account never mutates another account's in-flight connection.
+ * account identity, normalized server URL and diagnostics logging, so opening another
+ * account never mutates the first account's in-flight connection.
  */
 class AccountConnectionProvider(
     private val accountDaoProvider: () -> AccountDao,

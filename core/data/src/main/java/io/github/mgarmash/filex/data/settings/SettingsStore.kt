@@ -38,9 +38,6 @@ class SettingsStore internal constructor(
     val serverInfo: Flow<ServerInfoSnapshot?> = dataStore.data.map { preferences ->
         preferences[SERVER_INFO]?.let(::decodeServerInfoSnapshot)
     }
-    val activeAccountId: Flow<AccountId?> = dataStore.data.map { preferences ->
-        preferences[ACTIVE_ACCOUNT_ID]?.let { raw -> runCatching { AccountId(raw) }.getOrNull() }
-    }
     val lastShareAccountId: Flow<AccountId?> = dataStore.data.map { preferences ->
         preferences[LAST_SHARE_ACCOUNT_ID]?.let { raw -> runCatching { AccountId(raw) }.getOrNull() }
     }
@@ -138,8 +135,6 @@ class SettingsStore internal constructor(
     }
 
     suspend fun clearServerInfo() = setServerInfo(null)
-
-    suspend fun setActiveAccount(accountId: AccountId?) = putOrRemove(ACTIVE_ACCOUNT_ID, accountId?.value)
 
     suspend fun setLastShareAccount(accountId: AccountId?) = putOrRemove(LAST_SHARE_ACCOUNT_ID, accountId?.value)
 
@@ -304,7 +299,6 @@ class SettingsStore internal constructor(
     }
 
     private companion object {
-        val ACTIVE_ACCOUNT_ID = stringPreferencesKey("active_account_id")
         val LAST_SHARE_ACCOUNT_ID = stringPreferencesKey("last_share_account_id")
         val SERVER_URL = stringPreferencesKey("server_url")
         val ACCOUNT = stringPreferencesKey("account")
