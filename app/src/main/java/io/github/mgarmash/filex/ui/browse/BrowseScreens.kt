@@ -1414,6 +1414,13 @@ private fun EntryActionsContent(
             headlineContent = {
                 Text(stringResource(if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites))
             },
+            leadingContent = {
+                Icon(
+                    Icons.Default.Star,
+                    contentDescription = null,
+                    tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
             modifier = Modifier
                 .clickable(onClick = onToggleFavorite)
                 .testTag("entry-action-favorite"),
