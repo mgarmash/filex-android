@@ -33,6 +33,17 @@ recorded in `docs/QA.md` (T-18).
 | FR-7 | T-13, T-14 | – | T-13, T-14 |
 | FR-8 | T-15 Redactor/report, T-11 status | – | T-15 export check |
 
+## Multi-server requirements
+
+| ID | U | I | D |
+| --- | --- | --- | --- |
+| MS-1 | T-20/T-21 scoped credentials and duplicate-account tests, T-25 account switching | T-27 two-server independent connection/401 isolation | QA rows 23–25 |
+| MS-2 | T-20 schema v3 and migration tests, T-22 storage ownership, T-24 provider ids | T-27 generated v0.1 fixture migration + identical-path isolation | QA rows 21–23 |
+| MS-3 | T-22/T-23 worker and notification ownership tests, T-25 selective sign-out tests | T-27 concurrent work, offline server and selective sign-out | QA rows 24–26 |
+| MS-4 | T-25 share-target/account-selection tests | – | Manual share-in with two accounts |
+| MS-5 | T-25/T-26 navigation and aggregate-screen tests | – | Manual switching/rotation checks |
+| MS-6 | T-23 UnifiedPush instance routing tests, T-24 DocumentsProvider id tests | – | QA row 27 |
+
 ## Non-functional requirements
 
 | ID | Check |
@@ -40,10 +51,10 @@ recorded in `docs/QA.md` (T-18).
 | NFR-1 | T-01 build config review; `aapt2 dump badging` minSdk 26 |
 | NFR-2 | Review: UI observes Room (T-08), WorkManager only (T-09/T-11/T-13) |
 | NFR-3 | T-02 log redaction test, T-04 TokenStore, T-15 Redactor; manual: no token in `adb logcat` during sign-in |
-| NFR-4 | T-06 E-1k/E-5/E-6/E-10, T-09 resume, atomic install review |
+| NFR-4 | T-06 E-1k/E-5/E-6/E-10, T-09 resume, atomic install review, T-27 migration restart/offline-no-delete coverage |
 | NFR-5 | T-05 streaming test, T-08 mapping benchmark, T-10 20 000-row baseline; device: 20 000-file pin |
-| NFR-6 | CI runs `lint`, unit tests, build on every PR (T-01); integration workflow (T-19) |
+| NFR-6 | CI runs `lint`, unit tests, build on every PR (T-01); integration workflow (T-19) extended to two disposable servers (T-27) |
 | NFR-7 | `licensee` task in CI (T-01); `docs/DEPENDENCIES.md` |
 | NFR-8 | T-17 lint + fontScale tests; manual TalkBack |
-| NFR-9 | T-02 unknown-field tests; T-19 against v0.62.1; About shows server release (T-15) |
-| NFR-10 | T-01 debug artifact; T-18 signed release |
+| NFR-9 | T-02 unknown-field tests; T-19 and T-27 against disposable v0.62.1 servers; About shows server release (T-15) |
+| NFR-10 | T-01 debug artifact; T-18 signed release; T-27 upgrade/QA documentation |

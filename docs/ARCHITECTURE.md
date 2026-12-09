@@ -4,22 +4,11 @@ The binding contracts between modules. Task specs (`docs/tasks/`) refer to the
 names here; change a contract only in a PR that updates this file too.
 Decisions and their reasons are in `docs/adr/`.
 
-> **Planned v0.2 notice:** the final section of this file,
-> "Remaining planned multi-account contract deltas (ADR-0008)", contains target
-> contracts still waiting for T-27. T-20 account identity, schema v3,
-> credential scoping, migration and disk/cache ownership are implemented;
-> T-21 implemented the account directory, account-keyed connection ownership,
-> explicit account parameters in repositories and account-attributed 401
-> handling; T-22 implemented account-scoped sync/transfer worker identity,
-> scheduling, validation and legacy-work migration; T-23 implemented
-> account-scoped notification state, polling work, deep links and UnifiedPush
-> routing; T-24 implemented multi-root account-aware DocumentsProvider
-> ids; and T-25 implemented account management, scoped navigation/switching,
-> selective sign-out orchestration and account-aware share-target selection;
-> T-26 implemented the permanent `Servers` home hierarchy, strict per-account
-> server-location restoration and account-labelled aggregate Offline/Transfers
-> screens. Those implemented contracts are described by the earlier current-tree
-> sections. Two-server hardening remains planned.
+> **v0.2 multi-account status:** T-20…T-27 are implemented. The earlier
+> sections describe the current tree; the final multi-account section records
+> the ADR-0008 ownership and isolation contracts now enforced by schema,
+> repositories, workers, notifications, DocumentsProvider, sign-out and the
+> two-server integration suite.
 
 ## Modules and packages
 
@@ -461,23 +450,23 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   signing out unregister only that account's connector instance; the server-side
   device is not deleted because no session is retained.
 
-## Remaining planned multi-account contract deltas (ADR-0008)
+## Multi-account contract deltas (ADR-0008)
 
-This section is the binding target for the remaining T-26…T-27 work. T-20
-implemented the account identity model, schema v3, migration, scoped
-credentials and scoped disk/cache layout described above. T-21 implemented the
-account directory, explicit account-keyed repository/DAO operations,
-account-owned `ServerConnection` cache, and per-account unauthorized
-attribution. T-22 implemented account-scoped sync/transfer worker identity,
-manual fan-out, row validation, selective account cancellation and legacy
-sync/transfer work migration. T-23 implemented account-scoped notification
-state, polling identity, deep links and UnifiedPush routing. T-24 implemented
-the account-aware DocumentsProvider contract described above. T-25 implemented
-account management UI, account-aware server navigation/switching, selective
-sign-out orchestration and share-target account selection. T-26 implemented the
-permanent `Servers` hierarchy root and aggregate-screen account ownership.
-Two-server hardening remains planned. ADR-0008 is the rationale and migration
-authority.
+This section records the implemented ADR-0008 contracts. T-20 implemented
+account identity, schema v3, migration, scoped credentials and scoped
+disk/cache layout. T-21 implemented the account directory, explicit
+account-keyed repository/DAO operations, account-owned `ServerConnection`
+cache, and per-account unauthorized attribution. T-22 implemented
+account-scoped sync/transfer worker identity, manual fan-out, row validation,
+selective account cancellation and legacy sync/transfer work migration. T-23
+implemented account-scoped notification state, polling identity, deep links
+and UnifiedPush routing. T-24 implemented the account-aware DocumentsProvider
+contract. T-25 implemented account management UI, account-aware server
+navigation/switching, selective sign-out orchestration and share-target
+account selection. T-26 implemented the permanent `Servers` hierarchy root
+and aggregate-screen account ownership. T-27 hardened the implementation
+against two independent disposable servers and a generated v0.1 upgrade
+fixture. ADR-0008 remains the rationale and migration authority.
 
 ### Connection ownership
 
@@ -577,9 +566,13 @@ class TransferRepository {
 ```
 
 Share and notification repositories follow the same rule for refresh,
-creation/revocation and mark-read. `PinSpec` gains `accountId`; the shared
-`SyncStateStore` baseline/state/issue methods gain `accountId` alongside
-`pinId` even though pin ids remain globally unique. This redundancy is a
+creation/revocation and mark-read. The pure Kotlin `PinSpec` remains
+engine-local (`id`, `remoteRoot`, `isFile`); it deliberately has no account
+field so `:core:sync` stays independent of account persistence. Ownership is
+enforced at the boundary that constructs the engine: `SyncRunner` resolves the
+pin by `(accountId, pinId)`, `RoomSyncStateStore` is constructed for exactly
+one account, and baseline/state/issue rows are keyed by that account plus
+`pinId` even though pin row ids are globally unique. This redundancy is a
 safety contract, not an efficiency mistake.
 
 ### Worker identity deltas
