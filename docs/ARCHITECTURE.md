@@ -354,19 +354,19 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `AccountDetail(accountId)` and `AddAccount`. The optional folder fields are
   used only by notification deep links. Bottom bar: Files · Offline ·
   Transfers · More. `Servers` is the permanent Files home root, including the
-  one-account case; server rows expose account identity, active/auth/problem
-  state and add-account actions. Opening a server enters `Storages(accountId)`,
-  then folders form the strict `Servers → Storages(accountId) →
-  Folder(accountId,path)` hierarchy. Narrow storage layouts expose the account
-  switcher in the top app bar; wide layouts use the side navigation surface.
-  Switching pops the current server-scoped subtree, opens the target account's
-  remembered storage/folder location when one exists, never reuses another
-  account's path and does not schedule or cancel any background work. Unsafe,
-  malformed or server-missing remembered locations fall back to
-  `Storages(accountId)`.
+  one-account case; server rows expose account identity, auth/problem state and
+  add-account actions. Opening a server enters `Storages(accountId)`, then
+  folders form the strict `Servers → Storages(accountId) →
+  Folder(accountId,path)` hierarchy. Opening a server restores that same
+  account's remembered storage/folder location when one exists, never reuses
+  another account's path and does not schedule or cancel any background work.
+  Unsafe, malformed or server-missing remembered locations fall back to
+  `Storages(accountId)`. There is no UI-level active or current account.
   `Offline` and `Transfers` are aggregate screens labelled/grouped by account,
-  and row actions/details use the row-owning account rather than the active
-  account.
+  and row actions/details use the row-owning account. `Shares` and
+  `Notifications` are per-server screens reached from explicit account rows in
+  More; the bell badge aggregates unread counts across accounts but each row
+  opens its owning account.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_account_id`, `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`,
   `notif_id`, `nav_open_notification_settings` (instant-push re-authentication),
@@ -432,9 +432,9 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   collision prompts. `ShareTargetActivity` provides the share-sheet folder
   picker and enqueues into the chosen writable folder. With one account it
   keeps the original folder-first flow; with several it first shows an account
-  picker whose default is `lastShareAccountId` (falling back to the active,
-  then first, account). Enqueueing stores the explicit account id and remembers
-  that account for the next picker.
+  picker whose default is `lastShareAccountId` (falling back to the first
+  account). Enqueueing stores the explicit account id and remembers that
+  account for the next picker.
 - UnifiedPush (`.push`): `FilexPushService` is the non-exported connector
   `PushService`. `push_registrations.up_instance` is the connector default
   instance for the migrated legacy account and `acct-<accountId>` for accounts
@@ -462,7 +462,7 @@ selective account cancellation and legacy sync/transfer work migration. T-23
 implemented account-scoped notification state, polling identity, deep links
 and UnifiedPush routing. T-24 implemented the account-aware DocumentsProvider
 contract. T-25 implemented account management UI, account-aware server
-navigation/switching, selective sign-out orchestration and share-target
+navigation, selective sign-out orchestration and share-target
 account selection. T-26 implemented the permanent `Servers` hierarchy root
 and aggregate-screen account ownership. T-27 hardened the implementation
 against two independent disposable servers and a generated v0.1 upgrade
@@ -497,10 +497,8 @@ transfer parallelism, browse sort, cache limit, notification category toggles,
 theme, diagnostics logging and onboarding state. It also exposes:
 
 ```kotlin
-val activeAccountId: Flow<AccountId?>
 val lastShareAccountId: Flow<AccountId?>
 val serverLocations: Flow<Map<AccountId, String?>>  // present null = storage list
-suspend fun setActiveAccount(accountId: AccountId?)
 suspend fun setLastShareAccount(accountId: AccountId?)
 suspend fun setServerLocation(accountId: AccountId, path: String?)
 suspend fun clearServerLocation(accountId: AccountId)
@@ -516,10 +514,8 @@ minimum operations are:
 
 ```kotlin
 fun observeAccounts(): Flow<List<ServerAccount>>
-fun observeActiveAccount(): Flow<ServerAccount?>
 fun observeAuthState(accountId: AccountId): Flow<AuthState>
 val browserAuthResults: SharedFlow<AuthResult>  // lets in-progress browser auth UI observe external callbacks
-suspend fun selectActive(accountId: AccountId)
 suspend fun beginAddAccount(serverUrl: String): PendingAuth
 suspend fun beginReauthenticate(accountId: AccountId): PendingAuth
 suspend fun rename(accountId: AccountId, displayName: String?)
@@ -566,9 +562,11 @@ class TransferRepository {
 ```
 
 Share and notification repositories follow the same rule for refresh,
-creation/revocation and mark-read. The pure Kotlin `PinSpec` remains
-engine-local (`id`, `remoteRoot`, `isFile`); it deliberately has no account
-field so `:core:sync` stays independent of account persistence. Ownership is
+creation/revocation and mark-read. `NotificationRepository` also exposes a
+read-only map of per-account unread counts for the shell badge; aggregation
+there is presentational only and never chooses an execution owner. The pure
+Kotlin `PinSpec` remains engine-local (`id`, `remoteRoot`, `isFile`); it
+deliberately has no account field so `:core:sync` stays independent of account persistence. Ownership is
 enforced at the boundary that constructs the engine: `SyncRunner` resolves the
 pin by `(accountId, pinId)`, `RoomSyncStateStore` is constructed for exactly
 one account, and baseline/state/issue rows are keyed by that account plus
@@ -590,7 +588,7 @@ Implemented sync and transfer unique names and tags:
 
 Sync, transfer and notification workers receive account id in input data and verify it against
 the durable row before executing. A missing row or account mismatch is a
-successful no-op; workers never fall back to the active account. Legacy v0.1
+successful no-op; workers never fall back to any other account. Legacy v0.1
 sync/transfer names (`sync-all`, `sync-<pinId>`, `transfer-<id>`) are migration
 inputs only: cancel and requeue unfinished work once, idempotently, without
 duplicating already migrated scoped work. Legacy notification names
@@ -628,11 +626,13 @@ these type-safe routes:
 
 `Offline` and `Transfers` remain aggregate bottom-level screens, labelled or
 grouped by account with row-owned mutations/details. `Servers` is the permanent
-home root even with one account. The account switcher replaces the current
-server-scoped subtree with the target account's remembered location or storage
-list. It never reuses a remote path across accounts and never schedules or
-cancels background work. The implemented hierarchy is `Servers →
-Storages(accountId) → Folder(accountId,path)`.
+home root even with one account. Opening a server enters the remembered
+location or storage list for exactly that account. It never reuses a remote
+path across accounts and never schedules or cancels background work. The
+implemented hierarchy is `Servers → Storages(accountId) →
+Folder(accountId,path)`. Shares and notifications use per-server reachability:
+More lists explicit account rows for `Shares(accountId)` and
+`Notifications(accountId)` rather than aggregating or inferring an account.
 
 ### Selective sign-out contract
 
@@ -640,5 +640,5 @@ Storages(accountId) → Folder(accountId,path)`.
 block new enqueueing, cancel `account:<accountId>` work, unregister that UP
 instance, clear that token/alias, delete only
 `filesDir/pins/<accountId>` and `cacheDir/open/<accountId>`, delete the account
-row (cascading owned rows), then clear active/share defaults if needed.
+row (cascading owned rows), then clear the share-picker default if needed.
 `Wipe.wipeAll` must not be used for ordinary sign-out.
