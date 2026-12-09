@@ -50,7 +50,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +69,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.BuildConfig
 import io.github.mgarmash.filex.R
-import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.AuthState
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.settings.Theme
@@ -123,7 +121,6 @@ fun SettingsRoute(
             authState = authState,
             serverUrl = serverUrl,
             serverInfo = serverInfo,
-            accountRepository = container.accountRepository,
             onSyncIntervalChange = viewModel::setSyncInterval,
             onWifiOnlyChange = viewModel::setWifiOnly,
             onChargingOnlyChange = viewModel::setChargingOnly,
@@ -149,7 +146,6 @@ private fun SettingsContent(
     authState: AuthState,
     serverUrl: String?,
     serverInfo: ServerInfo?,
-    accountRepository: AccountRepository,
     onSyncIntervalChange: (SyncInterval) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onChargingOnlyChange: (Boolean) -> Unit,
@@ -189,13 +185,6 @@ private fun SettingsContent(
             InfoRow(
                 stringResource(R.string.settings_server_version),
                 serverInfo?.release?.ifBlank { serverInfo.version } ?: stringResource(R.string.unknown),
-            )
-            SignOutControl(
-                repository = accountRepository,
-                serverUrl = serverUrl,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
 
@@ -645,61 +634,6 @@ private fun <T> ChoiceDialog(
             }
         },
     )
-}
-
-@Composable
-private fun SignOutControl(
-    repository: AccountRepository,
-    serverUrl: String?,
-    modifier: Modifier = Modifier,
-) {
-    val scope = rememberCoroutineScope()
-    val uriHandler = LocalUriHandler.current
-    var confirmVisible by remember { mutableStateOf(false) }
-    var signingOut by remember { mutableStateOf(false) }
-
-    OutlinedButton(
-        onClick = { confirmVisible = true },
-        modifier = modifier.testTag("settings-sign-out"),
-    ) {
-        Text(stringResource(R.string.sign_out))
-    }
-
-    if (confirmVisible) {
-        AlertDialog(
-            onDismissRequest = { if (!signingOut) confirmVisible = false },
-            title = { Text(stringResource(R.string.sign_out_confirm_title)) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.sign_out_confirm_body))
-                    TextButton(
-                        onClick = { serverUrl?.let { uriHandler.openUri("$it/drive/") } },
-                        enabled = serverUrl != null,
-                    ) {
-                        Text(stringResource(R.string.open_web_ui))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        signingOut = true
-                        scope.launch {
-                            repository.activeAccountId.value?.let { repository.signOut(it) }
-                        }
-                    },
-                    enabled = !signingOut,
-                ) {
-                    Text(stringResource(R.string.confirm_sign_out))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmVisible = false }, enabled = !signingOut) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
 }
 
 @Composable

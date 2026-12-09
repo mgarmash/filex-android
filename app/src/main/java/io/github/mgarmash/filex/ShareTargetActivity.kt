@@ -37,16 +37,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.mgarmash.filex.data.repo.AuthState
 import io.github.mgarmash.filex.data.repo.TransferRepository
 import io.github.mgarmash.filex.data.repo.UploadCollisionDecision
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.ui.theme.FilexTheme
 import io.github.mgarmash.filex.work.ServerConnection
 import kotlinx.coroutines.flow.first
@@ -117,6 +119,9 @@ private fun SharePickerScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf<Boolean?>(null) }
+    var accounts by remember { mutableStateOf<List<ServerAccount>>(emptyList()) }
+    var selectedAccountId by remember { mutableStateOf<AccountId?>(null) }
+    var accountPickerVisible by remember { mutableStateOf(false) }
     var connection by remember { mutableStateOf<ServerConnection?>(null) }
     var stack by remember { mutableStateOf<List<RemotePath>>(emptyList()) }
     var rows by remember { mutableStateOf<List<PickerRow>>(emptyList()) }
@@ -129,12 +134,35 @@ private fun SharePickerScreen(
 
     LaunchedEffect(Unit) {
         container.accountRepository.initialized.first { it }
-        if (container.accountRepository.authState.value !is AuthState.SignedIn) {
+        val signingOut = container.accountRepository.signingOutAccountIds.first()
+        val availableAccounts = container.accountRepository.observeAccounts().first()
+            .filter { it.id !in signingOut }
+        if (availableAccounts.isEmpty()) {
             Toast.makeText(context, R.string.share_sign_in_first, Toast.LENGTH_LONG).show()
             finish()
         } else {
-            connection = container.accountRepository.activeAccountId.value?.let { container.connectionProvider.connection(it) }
+            accounts = availableAccounts
+            selectedAccountId = chooseInitialShareAccount(
+                accounts = availableAccounts,
+                lastShareAccountId = container.settingsStore.lastShareAccountId.first(),
+                activeAccountId = container.accountRepository.activeAccountId.value,
+            )
+            accountPickerVisible = availableAccounts.size > 1
             signedIn = true
+        }
+    }
+
+    LaunchedEffect(selectedAccountId, accountPickerVisible) {
+        val accountId = selectedAccountId
+        connection = if (accountId != null && !accountPickerVisible) {
+            stack = emptyList()
+            rows = emptyList()
+            listingEntries = emptyList()
+            pending = emptyList()
+            collision = null
+            container.connectionProvider.connection(accountId)
+        } else {
+            null
         }
     }
 
@@ -162,6 +190,17 @@ private fun SharePickerScreen(
     }
 
     if (signedIn != true) return
+
+    if (accountPickerVisible) {
+        ShareAccountPicker(
+            accounts = accounts,
+            selectedAccountId = selectedAccountId,
+            onSelect = { selectedAccountId = it },
+            onContinue = { accountPickerVisible = false },
+            onCancel = finish,
+        )
+        return
+    }
 
     lateinit var processNext: () -> Unit
     processNext = processNext@{
@@ -243,6 +282,9 @@ private fun SharePickerScreen(
             Button(
                 onClick = {
                     requestNotificationPermission()
+                    selectedAccountId?.let { accountId ->
+                        scope.launch { container.settingsStore.setLastShareAccount(accountId) }
+                    }
                     pending = sharedUris.map { SharedUpload(it, context.displayNameFor(it)) }
                     processNext()
                 },
@@ -313,6 +355,54 @@ private fun SharePickerScreen(
                 }
             },
         )
+    }
+}
+
+
+@Composable
+internal fun ShareAccountPicker(
+    accounts: List<ServerAccount>,
+    selectedAccountId: AccountId?,
+    onSelect: (AccountId) -> Unit,
+    onContinue: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Scaffold { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(16.dp),
+        ) {
+            Text(stringResource(R.string.choose_share_account), style = MaterialTheme.typography.headlineSmall)
+            LazyColumn(modifier = Modifier.weight(1f).padding(top = 12.dp)) {
+                items(accounts, key = { it.id.value }) { account ->
+                    val selected = account.id == selectedAccountId
+                    Text(
+                        text = listOf(account.displayName ?: account.serverUrl, account.email).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .clickable(role = Role.Button) { onSelect(account.id) }
+                            .padding(vertical = 14.dp)
+                            .testTag("share-account-${account.id.value}"),
+                    )
+                }
+            }
+            Button(
+                onClick = onContinue,
+                enabled = selectedAccountId != null,
+                modifier = Modifier.fillMaxWidth().testTag("share-account-continue"),
+            ) {
+                Text(stringResource(R.string.continue_button))
+            }
+            TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().testTag("share-account-cancel")) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
     }
 }
 
