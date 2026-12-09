@@ -114,7 +114,7 @@ class OfflineViewModelSyncAllTest {
             enqueueManualSyncAll(PinRepository(context.filesDir, db), SyncScheduler(workManager, ioDispatcher = Dispatchers.Unconfined))
             shadowOf(Looper.getMainLooper()).idle()
 
-            assertSingleActiveAccountWork(workManager, LEGACY_ACCOUNT_ID, offlinePinId)
+            assertSingleAccountWork(workManager, LEGACY_ACCOUNT_ID, offlinePinId)
             assertTrue(workManager.getWorkInfosForUniqueWork(SyncPinWorker.uniqueName(LEGACY_ACCOUNT_ID, plainFavoriteId)).get().isEmpty())
         } finally {
             db.close()
@@ -161,7 +161,6 @@ class OfflineViewModelSyncAllTest {
             db.close()
         }
     }
-
 
     private fun assertSingleAccountWork(workManager: WorkManager, accountId: AccountId, pinId: Long) {
         val unique = SyncPinWorker.uniqueName(accountId, pinId)
