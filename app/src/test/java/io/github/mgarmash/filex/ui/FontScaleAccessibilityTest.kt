@@ -21,6 +21,7 @@ import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.ui.browse.BrowseUiState
 import io.github.mgarmash.filex.ui.browse.FolderBrowseContent
 import io.github.mgarmash.filex.ui.browse.FolderTopBar
@@ -29,6 +30,8 @@ import io.github.mgarmash.filex.ui.offline.PinBadgeState
 import io.github.mgarmash.filex.ui.offline.PinFreshness
 import io.github.mgarmash.filex.ui.offline.OfflineUiState
 import io.github.mgarmash.filex.ui.offline.PinListItem
+import io.github.mgarmash.filex.ui.servers.ServerListItem
+import io.github.mgarmash.filex.ui.servers.ServersContent
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -102,10 +105,55 @@ class FontScaleAccessibilityTest {
             .assertHasClickAction()
     }
 
+
+    @Test
+    fun serversScreenRemainsUsableAtFontScale2() {
+        val account = ServerAccount(
+            id = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
+            serverUrl = "https://files.example",
+            userId = 1L,
+            email = "user@example.com",
+            username = "user",
+            locale = null,
+            displayName = "Work files",
+            serverInfo = null,
+            serverInfoFetchedAt = null,
+            createdAt = 1L,
+            lastUsedAt = 1L,
+        )
+
+        composeRule.setContent {
+            FontScale2Content {
+                ServersContent(
+                    items = listOf(
+                        ServerListItem(
+                            account = account,
+                            active = true,
+                            requiresReauth = false,
+                            signingOut = false,
+                            pinStatuses = listOf(PinStatus.SYNCING),
+                        ),
+                    ),
+                    invalidAccountLink = false,
+                    onOpenAccount = {},
+                    onAddAccount = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("server-row-${account.id.value}")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+        assertMinHeight("server-row-${account.id.value}")
+        composeRule.onNodeWithTag("servers-add-account-action")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+    }
+
     @Test
     fun offlineScreenRemainsUsableAtFontScale2() {
         val pin = PinRow(
-        accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
+            accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
             id = 1L,
             remotePath = "Files://docs",
             kind = PinKind.DIR,
@@ -124,6 +172,7 @@ class FontScaleAccessibilityTest {
                         pinsBytes = pin.localBytes,
                         cacheBytes = 1_024L,
                     ),
+                    accountLabels = mapOf(pin.accountId to "Test server"),
                     onSyncAll = {},
                     onClearCache = {},
                     onOpenPin = { _, _ -> },

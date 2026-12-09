@@ -11,6 +11,7 @@ import io.github.mgarmash.filex.data.db.FilexDatabase
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.repo.PinRepository
+import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.work.SyncPinWorker
@@ -19,6 +20,7 @@ import io.github.mgarmash.filex.work.insertLegacyAccountPlaceholder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -71,6 +73,45 @@ class OfflineViewModelSyncAllTest {
             db.close()
         }
     }
+    @Test
+    fun syncNowUsesThePinsOwningAccountRatherThanAnyActiveAccount() = runTest {
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(mainDispatcher)
+        val context = RuntimeEnvironment.getApplication()
+        val config = Configuration.Builder()
+            .setMinimumLoggingLevel(Log.DEBUG)
+            .setExecutor(SynchronousExecutor())
+            .build()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
+        val workManager = WorkManager.getInstance(context)
+        val db = Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            insertLegacyAccountPlaceholder(db)
+            val otherAccount = AccountId("00000000-0000-4000-8000-000000000002")
+            insertAccount(db, otherAccount)
+            val otherPinId = 7_700_102L
+            db.pinDao().insert(PinRow(id = otherPinId, accountId = otherAccount, remotePath = "Files://owned", kind = PinKind.DIR, createdAt = 1L))
+            val pinRepository = PinRepository(context.filesDir, db, workDispatcher = mainDispatcher)
+            val scheduler = SyncScheduler(workManager, ioDispatcher = Dispatchers.Unconfined)
+            val viewModel = OfflineViewModel(
+                context = context,
+                pinRepository = pinRepository,
+                syncScheduler = scheduler,
+                settingsStore = SettingsStore(context),
+                workManager = workManager,
+            )
+
+            viewModel.syncNow(db.pinDao().get(otherAccount, otherPinId)!!)
+            advanceUntilIdle()
+
+            assertSingleActiveAccountWork(workManager, otherAccount, otherPinId)
+        } finally {
+            db.close()
+        }
+    }
+
 
     private fun assertSingleActiveAccountWork(workManager: WorkManager, accountId: AccountId, pinId: Long) {
         val infos = workManager.getWorkInfosForUniqueWork(SyncPinWorker.uniqueName(accountId, pinId)).get()

@@ -6,7 +6,7 @@ Decisions and their reasons are in `docs/adr/`.
 
 > **Planned v0.2 notice:** the final section of this file,
 > "Remaining planned multi-account contract deltas (ADR-0008)", contains target
-> contracts still waiting for T-26…T-27. T-20 account identity, schema v3,
+> contracts still waiting for T-27. T-20 account identity, schema v3,
 > credential scoping, migration and disk/cache ownership are implemented;
 > T-21 implemented the account directory, account-keyed connection ownership,
 > explicit account parameters in repositories and account-attributed 401
@@ -15,10 +15,11 @@ Decisions and their reasons are in `docs/adr/`.
 > account-scoped notification state, polling work, deep links and UnifiedPush
 > routing; T-24 implemented multi-root account-aware DocumentsProvider
 > ids; and T-25 implemented account management, scoped navigation/switching,
-> selective sign-out orchestration and account-aware share-target selection.
-> Those implemented contracts are described by the earlier current-tree
-> sections. The permanent `Servers` home root and two-server hardening remain
-> planned.
+> selective sign-out orchestration and account-aware share-target selection;
+> T-26 implemented the permanent `Servers` home hierarchy, strict per-account
+> server-location restoration and account-labelled aggregate Offline/Transfers
+> screens. Those implemented contracts are described by the earlier current-tree
+> sections. Two-server hardening remains planned.
 
 ## Modules and packages
 
@@ -356,24 +357,36 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   classifier; `OpenFileIntents` builds the FileProvider-backed external intents
   and the internal trampoline intent.
 - Navigation (type-safe routes): `Onboarding(reauth: Boolean = false, accountId: String? = null)`,
-  `FilesBootstrap`, `Storages(accountId)`,
+  `Servers`, `Storages(accountId)`,
   `Folder(accountId, path, selectedPath: String? = null, trashPath: String? = null)`,
   `Offline`, `PinDetail(accountId, id)`, `Transfers`, `Shares(accountId)`,
   `Notifications(accountId)`, `Settings`, `NotificationSettings(accountId: String? = null)`,
   `Diagnostics`, `Licenses`, `About`, `More`, `AccountList`,
   `AccountDetail(accountId)` and `AddAccount`. The optional folder fields are
   used only by notification deep links. Bottom bar: Files · Offline ·
-  Transfers · More. Until the T-26 permanent server root exists, the storage
-  list is the account-switching surface. Switching pops the current
-  server-scoped subtree, opens the target account's remembered storage/folder
-  location when one exists, never reuses another account's path and does not
-  schedule or cancel any background work.
+  Transfers · More. `Servers` is the permanent Files home root, including the
+  one-account case; server rows expose account identity, active/auth/problem
+  state and add-account actions. Opening a server enters `Storages(accountId)`,
+  then folders form the strict `Servers → Storages(accountId) →
+  Folder(accountId,path)` hierarchy. Narrow storage layouts expose the account
+  switcher in the top app bar; wide layouts use the side navigation surface.
+  Switching pops the current server-scoped subtree, opens the target account's
+  remembered storage/folder location when one exists, never reuses another
+  account's path and does not schedule or cancel any background work. Unsafe,
+  malformed or server-missing remembered locations fall back to
+  `Storages(accountId)`.
+  `Offline` and `Transfers` are aggregate screens labelled/grouped by account,
+  and row actions/details use the row-owning account rather than the active
+  account.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_account_id`, `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`,
   `notif_id`, `nav_open_notification_settings` (instant-push re-authentication),
   `nav_pin_id` (sync notifications open pin details). New notifications always
   carry the owning account id; a legacy pre-T-23 link without `nav_account_id`
-  resolves only to the preserved legacy account when that row exists.
+  resolves only to the preserved legacy account when that row exists. Folder deep
+  links are opened through the full server hierarchy. Unknown, malformed or
+  unowned account ids do not fall back to another account: the user lands on
+  `Servers` with a non-destructive error state.
 - Workers (`.work`): `SyncAccountWorker` (periodic per-account fan-out, unique
   `sync-account-<accountId>`), `SyncPinWorker` (unique
   `sync-<accountId>-<pinId>`, one pin per run, `KEEP` unless replacing an idle
@@ -461,9 +474,10 @@ sync/transfer work migration. T-23 implemented account-scoped notification
 state, polling identity, deep links and UnifiedPush routing. T-24 implemented
 the account-aware DocumentsProvider contract described above. T-25 implemented
 account management UI, account-aware server navigation/switching, selective
-sign-out orchestration and share-target account selection. The permanent
-`Servers` hierarchy root and two-server hardening remain planned. ADR-0008 is
-the rationale and migration authority.
+sign-out orchestration and share-target account selection. T-26 implemented the
+permanent `Servers` hierarchy root and aggregate-screen account ownership.
+Two-server hardening remains planned. ADR-0008 is the rationale and migration
+authority.
 
 ### Connection ownership
 
@@ -599,9 +613,11 @@ signed in. Selective sign-out cancels by tag
 
 ### Navigation deltas
 
-T-25 implements these type-safe account-aware routes:
+T-25 implemented account-aware routes and T-26 completed the hierarchy with
+these type-safe routes:
 
 ```kotlin
+@Serializable data object Servers
 @Serializable data class Storages(val accountId: String)
 @Serializable data class Folder(
     val accountId: String,
@@ -617,12 +633,12 @@ T-25 implements these type-safe account-aware routes:
 @Serializable data object AddAccount
 ```
 
-`Offline` and `Transfers` remain aggregate bottom-level screens. T-25 does not
-implement the permanent `Servers` home root (T-26); until then the storage list
-is the switching surface. The account switcher replaces the current
+`Offline` and `Transfers` remain aggregate bottom-level screens, labelled or
+grouped by account with row-owned mutations/details. `Servers` is the permanent
+home root even with one account. The account switcher replaces the current
 server-scoped subtree with the target account's remembered location or storage
 list. It never reuses a remote path across accounts and never schedules or
-cancels background work. The final hierarchy remains `Servers →
+cancels background work. The implemented hierarchy is `Servers →
 Storages(accountId) → Folder(accountId,path)`.
 
 ### Selective sign-out contract
