@@ -80,7 +80,9 @@ class PinRepositoryTest {
         val parent = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
 
         assertEquals(1, parent.absorbedPins)
-        assertNull(db.pinDao().get(LEGACY_ACCOUNT_ID, child.pinId))
+        val absorbedChild = db.pinDao().get(LEGACY_ACCOUNT_ID, child.pinId)
+        assertNotNull(absorbedChild)
+        assertFalse(absorbedChild!!.offlineEnabled)
         assertEquals(listOf("child/one.txt"), db.baselineDao().load(LEGACY_ACCOUNT_ID, parent.pinId).map { it.rel })
         assertEquals("one", file.readText())
     }
@@ -110,9 +112,72 @@ class PinRepositoryTest {
         val parent = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
 
         assertEquals(1, parent.absorbedPins)
-        assertNull(db.pinDao().get(LEGACY_ACCOUNT_ID, legacyChild.pinId))
+        assertNotNull(db.pinDao().get(LEGACY_ACCOUNT_ID, legacyChild.pinId))
+        assertFalse(db.pinDao().get(LEGACY_ACCOUNT_ID, legacyChild.pinId)!!.offlineEnabled)
         assertNotNull(db.pinDao().get(otherAccount, otherChild.pinId))
+        assertTrue(db.pinDao().get(otherAccount, otherChild.pinId)!!.offlineEnabled)
         assertEquals(listOf("Files://docs/child"), repository.observePins(otherAccount).first().map { it.remotePath })
+    }
+
+    @Test
+    fun favoriteIsLightweightAndHasNoOfflineStateOrMirror() = runTest {
+        val favorited = repository.favorite(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as FavoriteResult.Favorited
+
+        val row = db.pinDao().get(LEGACY_ACCOUNT_ID, favorited.pinId)
+        assertNotNull(row)
+        assertFalse(row!!.offlineEnabled)
+        assertFalse(File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs").exists())
+        assertEquals(Availability.ONLINE, repository.availability(LEGACY_ACCOUNT_ID, "Files://docs").first())
+        assertNull(repository.coveringPin(LEGACY_ACCOUNT_ID, "Files://docs"))
+    }
+
+    @Test
+    fun enablingOfflineKeepsTheFavoriteIdAndCreatesTheMirrorRoot() = runTest {
+        val favorited = repository.favorite(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as FavoriteResult.Favorited
+
+        val enabled = repository.enableOffline(LEGACY_ACCOUNT_ID, favorited.pinId) as PinResult.Pinned
+
+        assertEquals(favorited.pinId, enabled.pinId)
+        assertEquals(0, enabled.absorbedPins)
+        val row = db.pinDao().get(LEGACY_ACCOUNT_ID, favorited.pinId)!!
+        assertTrue(row.offlineEnabled)
+        assertEquals(PinStatus.QUEUED, row.status)
+        assertTrue(File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs").isDirectory)
+    }
+
+    @Test
+    fun nestedPlainFavoriteIsAllowedButCannotBecomeADuplicateOfflineRoot() = runTest {
+        val parent = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+        val child = repository.favorite(LEGACY_ACCOUNT_ID, entry("Files://docs/child", EntryType.DIR)) as FavoriteResult.Favorited
+
+        val result = repository.enableOffline(LEGACY_ACCOUNT_ID, child.pinId)
+
+        assertEquals(PinResult.CoveredByParent(parent.pinId, "Files://docs"), result)
+        assertFalse(db.pinDao().get(LEGACY_ACCOUNT_ID, child.pinId)!!.offlineEnabled)
+    }
+
+    @Test
+    fun disablingOfflineKeepsTheFavoriteAndDeletesMirrorAndBaseline() = runTest {
+        val pinned = repository.pin(LEGACY_ACCOUNT_ID, entry("Files://docs", EntryType.DIR)) as PinResult.Pinned
+        val root = File(filesDir, "pins/00000000-0000-4000-8000-000000000001/Files/docs")
+        val file = File(root, "a.txt")
+        file.writeText("alpha")
+        val signature = localSignature(file)
+        RoomSyncStateStore(db, LEGACY_ACCOUNT_ID).saveBaseline(
+            pinned.pinId,
+            mapOf("a.txt" to BaselineEntry(signature, signature, isDir = false)),
+        )
+
+        val result = repository.disableOffline(LEGACY_ACCOUNT_ID, pinned.pinId, discardLocalChanges = true)
+
+        assertEquals(UnpinResult.Removed, result)
+        val row = db.pinDao().get(LEGACY_ACCOUNT_ID, pinned.pinId)
+        assertNotNull(row)
+        assertFalse(row!!.offlineEnabled)
+        assertFalse(root.exists())
+        assertEquals(0L, db.baselineDao().count(LEGACY_ACCOUNT_ID, pinned.pinId))
+        assertEquals(0L, row.localBytes)
+        assertFalse(row.hasBaseline)
     }
 
     @Test

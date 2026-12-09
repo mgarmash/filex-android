@@ -44,6 +44,7 @@ interface PinDao {
         """
         SELECT * FROM pins
         WHERE account_id = :accountId
+          AND offline_enabled = 1
           AND substr(:path, 1, length(remote_path)) = remote_path
           AND (
             length(:path) = length(remote_path)
@@ -60,6 +61,7 @@ interface PinDao {
         """
         SELECT * FROM pins
         WHERE account_id = :accountId
+          AND offline_enabled = 1
           AND remote_path != :prefix
           AND substr(remote_path, 1, length(:prefix)) = :prefix
           AND (
@@ -104,5 +106,27 @@ interface PinDao {
 
     @Query("UPDATE pins SET has_baseline = :hasBaseline WHERE account_id = :accountId AND id = :pinId")
     suspend fun setHasBaseline(accountId: AccountId, pinId: Long, hasBaseline: Boolean)
+
+    @Query("UPDATE pins SET offline_enabled = :offlineEnabled WHERE account_id = :accountId AND id = :pinId")
+    suspend fun setOfflineEnabled(accountId: AccountId, pinId: Long, offlineEnabled: Boolean)
+
+    @Query(
+        """
+        UPDATE pins
+        SET offline_enabled = 0,
+            status = 'IDLE',
+            status_detail = NULL,
+            last_success_at = NULL,
+            last_run_json = NULL,
+            cursor = NULL,
+            last_full_walk_at = NULL,
+            holding = 0,
+            held_count = 0,
+            local_bytes = 0,
+            has_baseline = 0
+        WHERE account_id = :accountId AND id = :pinId
+        """,
+    )
+    suspend fun resetOfflineState(accountId: AccountId, pinId: Long)
 
 }

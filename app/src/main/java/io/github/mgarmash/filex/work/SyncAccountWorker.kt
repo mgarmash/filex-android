@@ -21,7 +21,7 @@ class SyncAccountWorker(
         val container = (applicationContext as FilexApp).container
         if (container.database.accountDao().get(accountId) == null) return Result.success()
         val pins = container.database.pinDao().observeForAccount(accountId).first()
-        for (pin in pins) {
+        for (pin in pins.filter { it.offlineEnabled }) {
             if (pin.status != PinStatus.SYNCING) {
                 container.database.pinDao().updateStatus(pin.accountId, pin.id, PinStatus.QUEUED, null)
             }

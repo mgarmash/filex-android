@@ -354,4 +354,11 @@ object FilexMigrations {
             db.execSQL("ALTER TABLE `new_shown_notifications` RENAME TO `shown_notifications`")
         }
     }
+    /** Existing pins become offline-enabled favorites; new favorites may choose offline sync later. */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE pins ADD COLUMN offline_enabled INTEGER NOT NULL DEFAULT 1")
+        }
+    }
+
 }

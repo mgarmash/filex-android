@@ -42,7 +42,7 @@ class SyncPinExecutor(
         setProgress: (Data) -> Unit,
     ): Result {
         val pin = database.pinDao().getByIdAnyAccount(pinId) ?: return Result.success()
-        if (pin.accountId != accountId) return Result.success()
+        if (pin.accountId != accountId || !pin.offlineEnabled) return Result.success()
         val pinName = pin.remotePath.substringAfterLast('/').ifEmpty { pin.remotePath.substringBefore(':') }
         var foreground = false
         var latestPhase = SyncPhase.INVENTORY

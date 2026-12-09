@@ -49,6 +49,7 @@ class SyncRunner(
 
     suspend fun run(accountId: AccountId, pinId: Long, mode: RunMode = RunMode.SCHEDULED): RunResult {
         val pin = pinDao.get(accountId, pinId) ?: throw IllegalArgumentException("pin $pinId does not exist")
+        if (!pin.offlineEnabled) return RunResult(status = RunStatus.SUCCESS)
         pinDao.updateStatus(pin.accountId, pinId, PinStatus.SYNCING, null)
         return try {
             val remotePath = RemotePath.parse(pin.remotePath)
