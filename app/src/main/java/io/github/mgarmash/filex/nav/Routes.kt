@@ -20,7 +20,7 @@ data class Folder(
 )
 
 @Serializable
-data object Offline
+data object Favorites
 
 @Serializable
 data class PinDetail(val accountId: String, val id: Long)

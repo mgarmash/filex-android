@@ -10,9 +10,11 @@ import androidx.work.WorkQuery
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.repo.PinRepository
+import io.github.mgarmash.filex.data.repo.PinResult
 import io.github.mgarmash.filex.data.repo.UnpinResult
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.settings.SyncInterval
+import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.work.SyncPinWorker
 import io.github.mgarmash.filex.work.SyncScheduler
@@ -36,6 +38,7 @@ data class PinListItem(
     val pin: PinRow,
     val progress: WorkInfo? = null,
     val freshness: PinFreshness = PinFreshness.OFFLINE_UNKNOWN,
+    val coveringPin: PinRow? = null,
 )
 
 data class OfflineUiState(
@@ -55,15 +58,22 @@ private data class FreshnessContext(
 sealed interface OfflineEvent {
     data object CacheCleared : OfflineEvent
     data object Removed : OfflineEvent
+    data object OfflineEnabled : OfflineEvent
+    data object OfflineDisabled : OfflineEvent
     data object ActionFailed : OfflineEvent
-    data class NeedsDecision(val pin: PinRow, val decision: UnpinResult.NeedsDecision) : OfflineEvent
+    data class CoveredByParent(val parentPath: String) : OfflineEvent
+    data class NeedsDecision(
+        val pin: PinRow,
+        val decision: UnpinResult.NeedsDecision,
+        val disableOnly: Boolean,
+    ) : OfflineEvent
 }
 
 internal suspend fun enqueueManualSyncAll(
     pinRepository: PinRepository,
     syncScheduler: SyncScheduler,
 ) {
-    pinRepository.observeAllPins().first().forEach { pin ->
+    pinRepository.observeAllPins().first().filter { it.offlineEnabled }.forEach { pin ->
         if (pin.status != PinStatus.SYNCING) pinRepository.markQueued(pin.accountId, pin.id)
         syncScheduler.enqueuePin(pin.accountId, pin.id, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
     }
@@ -113,15 +123,29 @@ class OfflineViewModel(
                 null
             }
         }.toMap()
+        val offlinePins = pins.filter { it.offlineEnabled }
         OfflineUiState(
             pins = pins.map { pin ->
+                val covering = if (pin.offlineEnabled) {
+                    null
+                } else {
+                    val remote = RemotePath.parse(pin.remotePath)
+                    offlinePins
+                        .filter { PinRepository.rowCovers(it.remotePath, it.kind, remote) }
+                        .maxByOrNull { it.remotePath.length }
+                }
                 PinListItem(
                     pin = pin,
-                    progress = progressByPin[pin.id],
-                    freshness = classifyPinFreshness(pin, freshness.interval, freshness.nowMillis),
+                    progress = if (pin.offlineEnabled) progressByPin[pin.id] else null,
+                    freshness = if (pin.offlineEnabled) {
+                        classifyPinFreshness(pin, freshness.interval, freshness.nowMillis)
+                    } else {
+                        PinFreshness.OFFLINE_UNKNOWN
+                    },
+                    coveringPin = covering,
                 )
             },
-            pinsBytes = pins.sumOf { it.localBytes },
+            pinsBytes = pins.filter { it.offlineEnabled }.sumOf { it.localBytes },
             cacheBytes = cache,
             actionInProgress = acting,
             networkAvailable = freshness.networkAvailable,
@@ -160,9 +184,50 @@ class OfflineViewModel(
     }
 
     fun syncNow(pin: PinRow) {
+        if (!pin.offlineEnabled) return
         viewModelScope.launch {
             if (pin.status != PinStatus.SYNCING) pinRepository.markQueued(pin.accountId, pin.id)
             syncScheduler.enqueuePin(pin.accountId, pin.id, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
+        }
+    }
+
+    fun enableOffline(pin: PinRow) {
+        if (actionInProgress.value || pin.offlineEnabled) return
+        viewModelScope.launch {
+            actionInProgress.value = true
+            val result = try {
+                pinRepository.enableOffline(pin.accountId, pin.id)
+            } finally {
+                actionInProgress.value = false
+            }
+            when (result) {
+                is PinResult.Pinned -> {
+                    result.absorbedPinIds.forEach { syncScheduler.cancelPin(pin.accountId, it) }
+                    syncScheduler.enqueuePin(pin.accountId, result.pinId, RunMode.MANUAL, expedited = true, replaceWhenIdle = true)
+                    _events.emit(OfflineEvent.OfflineEnabled)
+                }
+                is PinResult.AlreadyPinned -> _events.emit(OfflineEvent.OfflineEnabled)
+                is PinResult.CoveredByParent -> _events.emit(OfflineEvent.CoveredByParent(result.parentPath))
+                is PinResult.Error -> _events.emit(OfflineEvent.ActionFailed)
+            }
+        }
+    }
+
+    fun disableOffline(pin: PinRow, discardLocalChanges: Boolean = false) {
+        if (actionInProgress.value || !pin.offlineEnabled) return
+        viewModelScope.launch {
+            actionInProgress.value = true
+            syncScheduler.cancelPin(pin.accountId, pin.id)
+            val result = try {
+                pinRepository.disableOffline(pin.accountId, pin.id, discardLocalChanges)
+            } finally {
+                actionInProgress.value = false
+            }
+            when (result) {
+                UnpinResult.Removed -> _events.emit(OfflineEvent.OfflineDisabled)
+                is UnpinResult.NeedsDecision -> _events.emit(OfflineEvent.NeedsDecision(pin, result, disableOnly = true))
+                UnpinResult.Missing, is UnpinResult.Error -> _events.emit(OfflineEvent.ActionFailed)
+            }
         }
     }
 
@@ -176,7 +241,7 @@ class OfflineViewModel(
             }
             when (result) {
                 UnpinResult.Removed -> _events.emit(OfflineEvent.Removed)
-                is UnpinResult.NeedsDecision -> _events.emit(OfflineEvent.NeedsDecision(pin, result))
+                is UnpinResult.NeedsDecision -> _events.emit(OfflineEvent.NeedsDecision(pin, result, disableOnly = false))
                 UnpinResult.Missing, is UnpinResult.Error -> _events.emit(OfflineEvent.ActionFailed)
             }
         }

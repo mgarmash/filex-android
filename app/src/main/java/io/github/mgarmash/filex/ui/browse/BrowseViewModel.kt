@@ -63,11 +63,12 @@ private fun pinBadgeState(
     pins: List<PinRow>,
     inputs: BrowseDisplayInputs,
 ): PinBadgeState {
-    val covering = pins
+    val offlinePins = pins.filter { it.offlineEnabled }
+    val covering = offlinePins
         .filter { PinRepository.rowCovers(it.remotePath, it.kind, entry.path) }
         .maxByOrNull { it.remotePath.length }
     val descendants = if (entry.type == io.github.mgarmash.filex.model.EntryType.DIR) {
-        pins.filter { row ->
+        offlinePins.filter { row ->
             row.id != covering?.id && PinRepository.pinIsInside(RemotePath.parse(row.remotePath), entry.path)
         }
     } else {

@@ -79,6 +79,48 @@ class OfflineViewModelSyncAllTest {
             db.close()
         }
     }
+
+    @Test
+    fun manualSyncAllSkipsFavoritesWithoutOfflineSync() = runTest {
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(mainDispatcher)
+        val context = RuntimeEnvironment.getApplication()
+        val config = Configuration.Builder()
+            .setMinimumLoggingLevel(Log.DEBUG)
+            .setExecutor(SynchronousExecutor())
+            .setTaskExecutor(workManagerTaskExecutor)
+            .build()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, config)
+        val workManager = WorkManager.getInstance(context)
+        val db = Room.inMemoryDatabaseBuilder(context, FilexDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            insertLegacyAccountPlaceholder(db)
+            val offlinePinId = 7_700_201L
+            val plainFavoriteId = 7_700_202L
+            db.pinDao().insert(PinRow(id = offlinePinId, accountId = LEGACY_ACCOUNT_ID, remotePath = "Files://offline", kind = PinKind.DIR, createdAt = 1L))
+            db.pinDao().insert(
+                PinRow(
+                    id = plainFavoriteId,
+                    accountId = LEGACY_ACCOUNT_ID,
+                    remotePath = "Files://bookmark",
+                    kind = PinKind.DIR,
+                    offlineEnabled = false,
+                    createdAt = 2L,
+                ),
+            )
+
+            enqueueManualSyncAll(PinRepository(context.filesDir, db), SyncScheduler(workManager, ioDispatcher = Dispatchers.Unconfined))
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertSingleActiveAccountWork(workManager, LEGACY_ACCOUNT_ID, offlinePinId)
+            assertTrue(workManager.getWorkInfosForUniqueWork(SyncPinWorker.uniqueName(LEGACY_ACCOUNT_ID, plainFavoriteId)).get().isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
     @Test
     fun syncNowUsesThePinsOwningAccount() = runTest {
         val mainDispatcher = UnconfinedTestDispatcher(testScheduler)
