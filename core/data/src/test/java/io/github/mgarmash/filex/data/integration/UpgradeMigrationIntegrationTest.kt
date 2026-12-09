@@ -12,17 +12,17 @@ import io.github.mgarmash.filex.data.db.FilexMigrations
 import io.github.mgarmash.filex.data.migration.AccountMigrationManager
 import io.github.mgarmash.filex.data.migration.AccountMigrationResult
 import io.github.mgarmash.filex.data.syncstore.PinRoots
+import io.github.mgarmash.filex.data.syncstore.RoomSyncStateStore
 import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.PinSpec
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.sync.RunStatus
-import io.github.mgarmash.filex.sync.fake.InMemoryStateStore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
-import java.util.UUID
 import java.lang.reflect.Proxy
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -150,13 +150,14 @@ class UpgradeMigrationIntegrationTest {
             // and downloads the file that existed only on the server.
             val engine = remoteFixture.engine(
                 localRoot = scopedMirror,
-                store = InMemoryStateStore(),
+                store = RoomSyncStateStore(db, LEGACY_ACCOUNT_ID),
                 bookmarks = InMemoryUploadBookmarkStore(),
                 api = migratedApi,
             )
             val pin = PinSpec(id = 11L, remoteRoot = root.toString(), isFile = false)
             val result = engine.run(pin, RunMode.MANUAL)
             assertEquals(RunStatus.SUCCESS, result.status)
+            assertTrue(db.baselineDao().count(LEGACY_ACCOUNT_ID, 11L) > 0L)
             assertEquals("server seed\n", File(scopedMirror, "server-seed.txt").readText())
             assertTrue(remoteFixture.remoteExists(root.child("legacy-local.txt")))
 
@@ -172,7 +173,6 @@ class UpgradeMigrationIntegrationTest {
             context.deleteDatabase(databaseName)
         }
     }
-
 
     @Test
     fun interruptedSqlMigrationTransactionRollsBackAndPreservesV2SourceTables() {
@@ -193,7 +193,8 @@ class UpgradeMigrationIntegrationTest {
                     sqlite.asCrashingSupportDatabase("DROP TABLE `remote_entries`"),
                 )
                 sqlite.setTransactionSuccessful()
-            } catch (_: SQLiteException) {
+            } catch (expected: SQLiteException) {
+                assertEquals("injected migration crash", expected.message)
                 crashed = true
             } finally {
                 sqlite.endTransaction()
@@ -288,8 +289,6 @@ class UpgradeMigrationIntegrationTest {
             }
         }
     }
-
-
 
     private fun SQLiteDatabase.asCrashingSupportDatabase(failOn: String): SupportSQLiteDatabase = Proxy.newProxyInstance(
         SupportSQLiteDatabase::class.java.classLoader,

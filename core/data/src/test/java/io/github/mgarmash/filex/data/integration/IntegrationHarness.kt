@@ -11,6 +11,7 @@ import io.github.mgarmash.filex.data.syncstore.ApiRemoteFs
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.RemoteFs
+import io.github.mgarmash.filex.sync.SyncStateStore
 import io.github.mgarmash.filex.sync.engine.SyncEngine
 import io.github.mgarmash.filex.sync.fake.InMemoryStateStore
 import io.github.mgarmash.filex.sync.local.JvmLocalFs
@@ -161,7 +162,7 @@ class SyncIntegrationFixture(
 
     fun engine(
         localRoot: File,
-        store: InMemoryStateStore,
+        store: SyncStateStore,
         bookmarks: UploadBookmarkStore,
         wrapRemote: (RemoteFs) -> RemoteFs = { it },
         api: FilexApi = this.api,

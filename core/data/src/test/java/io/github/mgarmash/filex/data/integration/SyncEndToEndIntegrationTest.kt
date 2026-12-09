@@ -29,7 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class SyncEndToEndIntegrationTest {
+open class SyncEndToEndIntegrationTest {
     @get:Rule
     val temp = TemporaryFolder()
 
@@ -39,9 +39,11 @@ class SyncEndToEndIntegrationTest {
     private lateinit var pin: PinSpec
     private lateinit var localRoot: File
 
+    protected open fun serverEnvPrefix(): String = "FILEX_IT"
+
     @Before
     fun setUp() {
-        server = IntegrationServer.require()
+        server = IntegrationServer.require(serverEnvPrefix())
         val api = server.client()
         root = RemotePath.parse("Files://it-" + UUID.randomUUID().toString().replace("-", ""))
         runBlocking { api.mkdir(root) }

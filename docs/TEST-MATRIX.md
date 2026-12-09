@@ -38,7 +38,7 @@ recorded in `docs/QA.md` (T-18).
 | ID | U | I | D |
 | --- | --- | --- | --- |
 | MS-1 | T-20/T-21 scoped credentials and duplicate-account tests, T-25 account switching | T-27 two-server independent connection/401 isolation | QA rows 23–25 |
-| MS-2 | T-20 schema v3 and migration tests, T-22 storage ownership, T-24 provider ids | T-27 generated v0.1 fixture migration + identical-path isolation | QA rows 21–23 |
+| MS-2 | T-20 schema v3 and migration tests, T-22 storage ownership, T-24 provider ids | T-27 generated v0.1 fixture migration, identical-path isolation, second-server ADR-0004 matrix | QA rows 21–23 |
 | MS-3 | T-22/T-23 worker and notification ownership tests, T-25 selective sign-out tests | T-27 concurrent work, offline server and selective sign-out | QA rows 24–26 |
 | MS-4 | T-25 share-target/account-selection tests | – | Manual share-in with two accounts |
 | MS-5 | T-25/T-26 navigation and aggregate-screen tests | – | Manual switching/rotation checks |
