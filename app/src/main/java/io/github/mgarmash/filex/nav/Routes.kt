@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 data class Onboarding(val reauth: Boolean = false, val accountId: String? = null)
 
 @Serializable
-data object FilesBootstrap
+data object Servers
 
 @Serializable
 data class Storages(val accountId: String)

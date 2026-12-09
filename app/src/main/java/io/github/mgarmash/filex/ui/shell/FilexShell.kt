@@ -34,6 +34,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -55,12 +57,14 @@ import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.repo.AuthState
 import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.nav.About
-import io.github.mgarmash.filex.nav.accountSwitchDestinations
+import io.github.mgarmash.filex.nav.isValidRememberedServerPath
+import io.github.mgarmash.filex.nav.openFolderInFilesHierarchy
+import io.github.mgarmash.filex.nav.replaceServerSubtreeWithAccount
 import io.github.mgarmash.filex.nav.AccountDetail
 import io.github.mgarmash.filex.nav.AccountList
 import io.github.mgarmash.filex.nav.AddAccount
-import io.github.mgarmash.filex.nav.FilesBootstrap
 import io.github.mgarmash.filex.nav.Folder
 import io.github.mgarmash.filex.nav.Licenses
 import io.github.mgarmash.filex.nav.More
@@ -71,6 +75,7 @@ import io.github.mgarmash.filex.nav.Notifications
 import io.github.mgarmash.filex.nav.Offline
 import io.github.mgarmash.filex.nav.Onboarding
 import io.github.mgarmash.filex.nav.PinDetail
+import io.github.mgarmash.filex.nav.Servers
 import io.github.mgarmash.filex.nav.Settings
 import io.github.mgarmash.filex.nav.Shares
 import io.github.mgarmash.filex.nav.Storages
@@ -89,6 +94,7 @@ import io.github.mgarmash.filex.ui.onboarding.OnboardingScreen
 import io.github.mgarmash.filex.ui.settings.AboutRoute
 import io.github.mgarmash.filex.ui.settings.LicensesRoute
 import io.github.mgarmash.filex.ui.settings.SettingsRoute
+import io.github.mgarmash.filex.ui.servers.ServersRoute
 import io.github.mgarmash.filex.ui.share.SharesRoute
 import io.github.mgarmash.filex.ui.transfers.TransfersScreen
 import kotlinx.coroutines.flow.flowOf
@@ -175,14 +181,54 @@ private fun SignedInNavHost(
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
 
-    fun clearToServerLocation(accountId: AccountId) {
-        val destinations = accountSwitchDestinations(accountId, serverLocations)
-        navController.navigate(Storages(accountId.value)) {
-            popUpTo<FilesBootstrap> { inclusive = true }
+    var invalidAccountLink by remember { mutableStateOf(false) }
+
+    fun navigateFilesHome() {
+        invalidAccountLink = false
+        navController.navigate(Servers) {
+            popUpTo<Servers> { inclusive = true }
             launchSingleTop = true
         }
-        (destinations.getOrNull(1) as? Folder)?.let(navController::navigate)
+    }
+
+    fun openInvalidAccountFallback() {
+        invalidAccountLink = true
+        navController.navigate(Servers) {
+            popUpTo<Servers> { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
+    fun selectActiveAccount(accountId: AccountId) {
         scope.launch { runCatching { container.accountRepository.selectActive(accountId) } }
+    }
+
+    fun openAccountStorages(accountId: AccountId) {
+        invalidAccountLink = false
+        navController.navigate(Storages(accountId.value)) {
+            launchSingleTop = true
+        }
+        selectActiveAccount(accountId)
+    }
+
+    fun clearToServerLocation(accountId: AccountId) {
+        invalidAccountLink = false
+        navController.replaceServerSubtreeWithAccount(accountId, serverLocations)
+        selectActiveAccount(accountId)
+    }
+
+    fun openFolderInHierarchy(
+        accountId: AccountId,
+        path: String,
+        selectedPath: String? = null,
+        trashPath: String? = null,
+    ) {
+        navController.openFolderInFilesHierarchy(
+            accountId = accountId,
+            path = path,
+            selectedPath = selectedPath,
+            trashPath = trashPath,
+        )
     }
 
     suspend fun selectAccountForIntent(intent: Intent): AccountId? {
@@ -202,21 +248,13 @@ private fun SignedInNavHost(
         return resolved
     }
 
-    fun openUnresolvedIntentFallback(intent: Intent) {
-        if (!intent.hasExtra(NotificationDeepLinkRouter.EXTRA_ACCOUNT_ID)) {
-            activeAccountId?.let { navController.navigate(Notifications(it.value)) }
-        }
-    }
-
     fun performDeepLink(action: NotificationDeepLinkAction, accountId: AccountId) {
         when (action) {
-            is NotificationDeepLinkAction.OpenFolder -> navController.navigate(
-                Folder(
-                    accountId = accountId.value,
-                    path = action.path,
-                    selectedPath = action.selectedPath,
-                    trashPath = action.trashPath,
-                ),
+            is NotificationDeepLinkAction.OpenFolder -> openFolderInHierarchy(
+                accountId = accountId,
+                path = action.path,
+                selectedPath = action.selectedPath,
+                trashPath = action.trashPath,
             )
             is NotificationDeepLinkAction.OpenBrowser -> uriHandler.openUri(action.url)
             NotificationDeepLinkAction.OpenNotifications -> navController.navigate(Notifications(accountId.value))
@@ -231,7 +269,7 @@ private fun SignedInNavHost(
         if (accountId != null) {
             performDeepLink(deepLinkRouter.actionFor(target, accountId), accountId)
         } else {
-            activeAccountId?.let { navController.navigate(Notifications(it.value)) }
+            openInvalidAccountFallback()
         }
         if (notifId > 0) {
             scope.launch {
@@ -246,7 +284,10 @@ private fun SignedInNavHost(
             entry.destination.hasRoute<Folder>() -> {
                 val route = entry.toRoute<Folder>()
                 parseAccountId(route.accountId)?.let { accountId ->
-                    container.settingsStore.setServerLocation(accountId, route.path)
+                    container.settingsStore.setServerLocation(
+                        accountId,
+                        route.path.takeIf(::isValidRememberedServerPath),
+                    )
                 }
             }
             entry.destination.hasRoute<Storages>() -> {
@@ -265,7 +306,7 @@ private fun SignedInNavHost(
             if (accountId != null) {
                 navController.navigate(NotificationSettings(accountId.value))
             } else {
-                openUnresolvedIntentFallback(intent)
+                openInvalidAccountFallback()
             }
             onDeepLinkConsumed()
             return@LaunchedEffect
@@ -276,7 +317,7 @@ private fun SignedInNavHost(
             if (accountId != null) {
                 navController.navigate(PinDetail(accountId = accountId.value, id = pinId))
             } else {
-                openUnresolvedIntentFallback(intent)
+                openInvalidAccountFallback()
             }
             onDeepLinkConsumed()
             return@LaunchedEffect
@@ -285,7 +326,7 @@ private fun SignedInNavHost(
         if (link != null) {
             val accountId = selectAccountForIntent(intent)
             if (accountId == null) {
-                openUnresolvedIntentFallback(intent)
+                openInvalidAccountFallback()
             } else {
                 openNotificationTarget(link.target, link.notifId, accountId)
             }
@@ -297,7 +338,8 @@ private fun SignedInNavHost(
         activeAccountId?.let { container.notificationRepository.refreshUnreadCount(it) }
     }
 
-    val onBottomLevel = destination?.hasRoute<Storages>() == true ||
+    val onBottomLevel = destination?.hasRoute<Servers>() == true ||
+        destination?.hasRoute<Storages>() == true ||
         destination?.hasRoute<Offline>() == true ||
         destination?.hasRoute<Transfers>() == true ||
         destination?.hasRoute<More>() == true
@@ -309,9 +351,7 @@ private fun SignedInNavHost(
                 FilexBottomBar(
                     navController = navController,
                     unreadCount = unreadCount ?: 0,
-                    onFiles = {
-                        (activeAccountId ?: accounts.firstOrNull()?.id)?.let(::clearToServerLocation)
-                    },
+                    onFiles = ::navigateFilesHome,
                 )
             }
         },
@@ -333,57 +373,80 @@ private fun SignedInNavHost(
             }
             NavHost(
                 navController = navController,
-                startDestination = FilesBootstrap,
+                startDestination = Servers,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                composable<FilesBootstrap> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                    LaunchedEffect(activeAccountId, accounts) {
-                        val target = activeAccountId ?: accounts.firstOrNull()?.id
-                        if (target != null) {
-                            navController.navigate(Storages(target.value)) {
-                                popUpTo<FilesBootstrap> { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-                    }
+                composable<Servers> {
+                    ServersRoute(
+                        container = container,
+                        invalidAccountLink = invalidAccountLink,
+                        onOpenAccount = ::openAccountStorages,
+                        onAddAccount = { navController.navigate(AddAccount) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 composable<Storages> { entry ->
                     val route = entry.toRoute<Storages>()
-                    val accountId = parseAccountId(route.accountId) ?: return@composable
-                    StoragesRoute(
-                        container = container,
-                        accountId = accountId,
-                        onOpenStorage = { path ->
-                            navController.navigate(Folder(accountId = accountId.value, path = path))
-                        },
-                        switcherItems = accounts.map { account ->
-                            AccountSwitcherItem(
-                                account = account,
-                                active = account.id == activeAccountId,
-                                requiresReauth = authStates[account.id] is AuthState.Reauthenticate,
-                            )
-                        },
-                        onSwitchAccount = ::clearToServerLocation,
-                        onAddAccount = { navController.navigate(AddAccount) },
-                    )
+                    AccountScopedDestination(
+                        rawAccountId = route.accountId,
+                        accounts = accounts,
+                        onInvalidAccount = ::openInvalidAccountFallback,
+                    ) { accountId ->
+                        StoragesRoute(
+                            container = container,
+                            accountId = accountId,
+                            onOpenStorage = { path ->
+                                navController.navigate(Folder(accountId = accountId.value, path = path))
+                            },
+                            switcherItems = accounts.map { account ->
+                                AccountSwitcherItem(
+                                    account = account,
+                                    active = account.id == activeAccountId,
+                                    requiresReauth = authStates[account.id] is AuthState.Reauthenticate,
+                                )
+                            },
+                            onSwitchAccount = ::clearToServerLocation,
+                            onAddAccount = { navController.navigate(AddAccount) },
+                        )
+                    }
                 }
                 composable<Folder> { entry ->
                     val route = entry.toRoute<Folder>()
-                    val accountId = parseAccountId(route.accountId) ?: return@composable
-                    FolderRoute(
-                        container = container,
-                        accountId = accountId,
-                        path = route.path,
-                        initialSelectedPath = route.selectedPath,
-                        initialTrashPath = route.trashPath,
-                        onOpenFolder = { path ->
-                            navController.navigate(Folder(accountId = accountId.value, path = path))
-                        },
-                        onBack = { navController.popBackStack() },
-                    )
+                    AccountScopedDestination(
+                        rawAccountId = route.accountId,
+                        accounts = accounts,
+                        onInvalidAccount = ::openInvalidAccountFallback,
+                    ) { accountId ->
+                        if (!isValidRememberedServerPath(route.path)) {
+                            LaunchedEffect(route.accountId, route.path) {
+                                navController.navigate(Storages(accountId.value)) {
+                                    popUpTo<Servers>()
+                                    launchSingleTop = true
+                                }
+                            }
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        } else {
+                            FolderRoute(
+                                container = container,
+                                accountId = accountId,
+                                path = route.path,
+                                initialSelectedPath = route.selectedPath,
+                                initialTrashPath = route.trashPath,
+                                onOpenFolder = { path ->
+                                    navController.navigate(Folder(accountId = accountId.value, path = path))
+                                },
+                                onBack = { navController.popBackStack() },
+                                onMissingLocation = {
+                                    navController.navigate(Storages(accountId.value)) {
+                                        popUpTo<Servers>()
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
                 composable<Offline> {
                     OfflineRoute(
@@ -392,29 +455,34 @@ private fun SignedInNavHost(
                             navController.navigate(PinDetail(accountId = accountId.value, id = pinId))
                         },
                         onOpenFolder = { accountId, path ->
-                            navController.navigate(Folder(accountId = accountId.value, path = path))
+                            openFolderInHierarchy(accountId, path)
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
                 composable<PinDetail> { entry ->
                     val route = entry.toRoute<PinDetail>()
-                    val accountId = parseAccountId(route.accountId) ?: return@composable
-                    PinDetailRoute(
-                        container = container,
-                        accountId = accountId,
-                        pinId = route.id,
-                        onOpenFolder = { path ->
-                            navController.navigate(Folder(accountId = accountId.value, path = path))
-                        },
-                        onBack = { navController.popBackStack() },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    AccountScopedDestination(
+                        rawAccountId = route.accountId,
+                        accounts = accounts,
+                        onInvalidAccount = ::openInvalidAccountFallback,
+                    ) { accountId ->
+                        PinDetailRoute(
+                            container = container,
+                            accountId = accountId,
+                            pinId = route.id,
+                            onOpenFolder = { path ->
+                                openFolderInHierarchy(accountId, path)
+                            },
+                            onBack = { navController.popBackStack() },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
                 composable<Transfers> {
                     TransfersScreen(
                         repository = container.transferRepository,
-                        activeAccountId = activeAccountId,
+                        accountLabels = accounts.associate { it.id to it.displayLabel() },
                         openFileBus = container.openFileBus,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -438,23 +506,33 @@ private fun SignedInNavHost(
                 }
                 composable<Shares> { entry ->
                     val route = entry.toRoute<Shares>()
-                    val accountId = parseAccountId(route.accountId) ?: return@composable
-                    SharesRoute(
-                        container = container,
-                        accountId = accountId,
-                        onBack = { navController.popBackStack() },
-                    )
+                    AccountScopedDestination(
+                        rawAccountId = route.accountId,
+                        accounts = accounts,
+                        onInvalidAccount = ::openInvalidAccountFallback,
+                    ) { accountId ->
+                        SharesRoute(
+                            container = container,
+                            accountId = accountId,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                 }
                 composable<Notifications> { entry ->
                     val route = entry.toRoute<Notifications>()
-                    val accountId = parseAccountId(route.accountId) ?: return@composable
-                    NotificationsRoute(
-                        container = container,
-                        accountId = accountId,
-                        onBack = { navController.popBackStack() },
-                        onOpenNotification = { row -> openNotificationTarget(row.target, row.id, accountId) },
-                        onOpenSettings = { navController.navigate(NotificationSettings(accountId.value)) },
-                    )
+                    AccountScopedDestination(
+                        rawAccountId = route.accountId,
+                        accounts = accounts,
+                        onInvalidAccount = ::openInvalidAccountFallback,
+                    ) { accountId ->
+                        NotificationsRoute(
+                            container = container,
+                            accountId = accountId,
+                            onBack = { navController.popBackStack() },
+                            onOpenNotification = { row -> openNotificationTarget(row.target, row.id, accountId) },
+                            onOpenSettings = { navController.navigate(NotificationSettings(accountId.value)) },
+                        )
+                    }
                 }
                 composable<Settings> {
                     SettingsRoute(
@@ -495,20 +573,25 @@ private fun SignedInNavHost(
                 }
                 composable<AccountDetail> { entry ->
                     val route = entry.toRoute<AccountDetail>()
-                    val accountId = parseAccountId(route.accountId) ?: return@composable
-                    AccountDetailRoute(
-                        container = container,
-                        accountId = accountId,
-                        onBack = { navController.popBackStack() },
-                        onReauthenticate = {
-                            navController.navigate(Onboarding(reauth = true, accountId = it.value))
-                        },
-                        onSignedOut = {
-                            navController.navigate(AccountList) {
-                                popUpTo<FilesBootstrap> { inclusive = true }
-                            }
-                        },
-                    )
+                    AccountScopedDestination(
+                        rawAccountId = route.accountId,
+                        accounts = accounts,
+                        onInvalidAccount = ::openInvalidAccountFallback,
+                    ) { accountId ->
+                        AccountDetailRoute(
+                            container = container,
+                            accountId = accountId,
+                            onBack = { navController.popBackStack() },
+                            onReauthenticate = {
+                                navController.navigate(Onboarding(reauth = true, accountId = it.value))
+                            },
+                            onSignedOut = {
+                                navController.navigate(Servers) {
+                                    popUpTo<Servers> { inclusive = true }
+                                }
+                            },
+                        )
+                    }
                 }
                 composable<AddAccount> {
                     OnboardingScreen(
@@ -536,6 +619,27 @@ private fun SignedInNavHost(
 private fun parseAccountId(raw: String): AccountId? = runCatching { AccountId(raw) }.getOrNull()
 
 @Composable
+private fun AccountScopedDestination(
+    rawAccountId: String,
+    accounts: List<ServerAccount>,
+    onInvalidAccount: () -> Unit,
+    content: @Composable (AccountId) -> Unit,
+) {
+    val accountId = parseAccountId(rawAccountId)
+    val invalid = accountId == null || (accounts.isNotEmpty() && accounts.none { it.id == accountId })
+    if (invalid) {
+        LaunchedEffect(rawAccountId, accounts.size) {
+            if (accountId == null || accounts.isNotEmpty()) onInvalidAccount()
+        }
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+    } else {
+        content(accountId)
+    }
+}
+
+@Composable
 private fun FilexBottomBar(
     navController: NavHostController,
     unreadCount: Int,
@@ -545,7 +649,7 @@ private fun FilexBottomBar(
     val destination = backStackEntry?.destination
     NavigationBar {
         NavigationBarItem(
-            selected = destination?.hasRoute<Storages>() == true,
+            selected = destination?.hasRoute<Servers>() == true || destination?.hasRoute<Storages>() == true,
             onClick = onFiles,
             icon = { Icon(Icons.Default.Folder, contentDescription = null) },
             label = { Text(stringResource(R.string.nav_files)) },

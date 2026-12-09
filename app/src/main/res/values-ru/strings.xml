@@ -485,4 +485,16 @@ PIN-код: %2$s</string>
     <string name="instant_notifications_account_format">Аккаунт: %1$s</string>
     <string name="choose_notification_account">Аккаунт уведомлений</string>
     <string name="choose_share_account">Выберите аккаунт</string>
+
+    <string name="servers_title">Серверы</string>
+    <string name="open_server_format">Открыть %1$s</string>
+    <string name="switch_account_format">Переключиться на %1$s</string>
+    <string name="server_status_no_pins">Нет автономных закреплений</string>
+    <string name="server_status_sync_idle">Синхронизация бездействует</string>
+    <string name="server_status_sync_queued">Синхронизация в очереди</string>
+    <string name="server_status_syncing">Синхронизируется</string>
+    <string name="server_status_attention">Синхронизация требует внимания</string>
+    <string name="server_status_signing_out">Выход…</string>
+    <string name="invalid_account_link_title">Ссылка не соответствует вошедшему аккаунту</string>
+    <string name="invalid_account_link_body">Ничего не изменено. Выберите сервер ниже.</string>
 </resources>
