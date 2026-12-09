@@ -50,19 +50,20 @@ import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.api.BellNotification
 import io.github.mgarmash.filex.data.repo.BellState
+import io.github.mgarmash.filex.model.AccountId
 import java.time.Instant
 import kotlinx.coroutines.launch
 
 @Composable
 fun NotificationsRoute(
     container: AppContainer,
+    accountId: AccountId,
     onBack: () -> Unit,
     onOpenNotification: (BellNotification) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val repository = container.notificationRepository
-    val accountId = container.accountRepository.activeAccountId.collectAsStateWithLifecycle().value ?: return
     val state by repository.observeBell(accountId).collectAsStateWithLifecycle(initialValue = BellState())
     val scope = rememberCoroutineScope()
 

@@ -52,6 +52,7 @@ import io.github.mgarmash.filex.data.repo.AccountRepository
 import io.github.mgarmash.filex.data.repo.AuthResult
 import io.github.mgarmash.filex.data.repo.ServerCheckErrorKind
 import io.github.mgarmash.filex.data.repo.ServerCheckFailure
+import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.ServerInfo
 
 private const val INSTALL_CERTIFICATES_URL =
@@ -61,11 +62,17 @@ private const val INSTALL_CERTIFICATES_URL =
 fun OnboardingScreen(
     repository: AccountRepository,
     reauth: Boolean,
+    reauthAccountId: AccountId? = null,
+    onAuthenticated: ((AccountId) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val viewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory(repository, reauth))
+    val viewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory(repository, reauth, reauthAccountId))
     val state = viewModel.uiState
     val context = LocalContext.current
+
+    LaunchedEffect(state.authSucceeded) {
+        if (state.authSucceeded) state.authenticatedAccountId?.let { onAuthenticated?.invoke(it) }
+    }
 
     LaunchedEffect(state.browserUrlToOpen) {
         val url = state.browserUrlToOpen ?: return@LaunchedEffect
@@ -390,6 +397,7 @@ private fun AuthErrorText(result: AuthResult, modifier: Modifier = Modifier) {
     when (result) {
         AuthResult.TokenRejected -> ErrorText(stringResource(R.string.token_rejected), modifier)
         AuthResult.DifferentUser -> ErrorText(stringResource(R.string.different_user_reauth_refused), modifier)
+        AuthResult.DuplicateAccount -> ErrorText(stringResource(R.string.duplicate_account_error), modifier)
         AuthResult.StateMismatch, AuthResult.AttemptExpired -> ErrorText(stringResource(R.string.sign_in_link_expired), modifier)
         is AuthResult.ServerCheckFailed -> ServerErrorText(result.failure, modifier)
         else -> ErrorText(stringResource(R.string.sign_in_failed), modifier)

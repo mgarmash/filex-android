@@ -29,9 +29,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -74,9 +77,10 @@ sealed interface ServerCheckResult {
 }
 
 sealed interface AuthResult {
-    data object Success : AuthResult
+    data class Success(val accountId: AccountId) : AuthResult
     data object TokenRejected : AuthResult
     data object DifferentUser : AuthResult
+    data object DuplicateAccount : AuthResult
     data object StateMismatch : AuthResult
     data object AttemptExpired : AuthResult
     data class ServerCheckFailed(val failure: ServerCheckFailure) : AuthResult
@@ -104,6 +108,11 @@ class AccountRepository(
     scope: CoroutineScope,
 ) {
     private val credentialStates = MutableStateFlow<Map<AccountId, CredentialState>>(emptyMap())
+    private val _browserAuthResults = MutableSharedFlow<AuthResult>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _signingOutAccountIds = MutableStateFlow<Set<AccountId>>(emptySet())
+
+    /** Accounts currently being removed. Enqueue entry points must treat them as unavailable. */
+    val signingOutAccountIds: StateFlow<Set<AccountId>> = _signingOutAccountIds.asStateFlow()
 
     private val accountRows = accountDaoProvider().observeAll()
         .map { rows -> rows.filter { it.serverUrl.isNotBlank() }.map(AccountRow::toServerAccount) }
@@ -118,6 +127,9 @@ class AccountRepository(
         .stateIn(scope, SharingStarted.Eagerly, false)
 
     val pendingAuth: Flow<PendingAuth?> = settingsStore.pendingAuth
+
+    /** Browser-attempt completions, including callbacks completed outside any onboarding composable. */
+    val browserAuthResults = _browserAuthResults.asSharedFlow()
 
     val authState: StateFlow<AuthState> = combine(
         accountRows,
@@ -174,6 +186,13 @@ class AccountRepository(
         credentialStates,
     ) { accounts, credentials ->
         authStateFor(accounts.firstOrNull { it.id == accountId }, credentials[accountId])
+    }
+
+    fun observeAuthStates(): Flow<Map<AccountId, AuthState>> = combine(
+        accountRows,
+        credentialStates,
+    ) { accounts, credentials ->
+        accounts.associate { account -> account.id to authStateFor(account, credentials[account.id]) }
     }
 
     suspend fun selectActive(accountId: AccountId) {
@@ -310,7 +329,7 @@ class AccountRepository(
             return AuthResult.AttemptExpired
         }
 
-        return try {
+        val result = try {
             val token = apiFactory(pending.serverUrl) { null }
                 .exchangeDesktopCode(state = state, code = code.trim(), verifier = pending.verifier)
             validateAndSaveToken(pending.serverUrl, token, pending.accountId)
@@ -321,6 +340,8 @@ class AccountRepository(
         } finally {
             settingsStore.setPendingAuth(null)
         }
+        _browserAuthResults.tryEmit(result)
+        return result
     }
 
     suspend fun signInWithToken(serverUrl: String, token: String, reauthenticateAccountId: AccountId? = null): AuthResult =
@@ -355,6 +376,9 @@ class AccountRepository(
         }
 
         val existingIdentity = dao.getByServerAndUser(success.serverUrl, profile.userId)
+        if (reauthenticateAccountId == null && existingIdentity != null) {
+            return AuthResult.DuplicateAccount
+        }
         val accountId = reauthenticateAccountId ?: existingIdentity?.id ?: accountIdGenerator()
         val existing = existingForReauth ?: existingIdentity
         val now = nowMillis()
@@ -378,7 +402,9 @@ class AccountRepository(
             current + (accountId to CredentialState(hasToken = true, reauthenticate = false))
         }
         settingsStore.setOnboardingDone(true)
-        settingsStore.setActiveAccount(accountId)
+        if (reauthenticateAccountId == null || settingsStore.activeAccountId.first() == null) {
+            settingsStore.setActiveAccount(accountId)
+        }
 
         try {
             onSignedIn(accountId, client)
@@ -387,7 +413,7 @@ class AccountRepository(
         } catch (error: IOException) {
             // Notification baseline setup must not turn a valid sign-in into a failure.
         }
-        return AuthResult.Success
+        return AuthResult.Success(accountId)
     }
 
     suspend fun clearPendingAuth() {
@@ -398,27 +424,35 @@ class AccountRepository(
         nowMillis() - pendingAuth.createdAt >= PENDING_AUTH_TTL_MILLIS
 
     suspend fun signOut(accountId: AccountId) {
+        if (_signingOutAccountIds.value.contains(accountId)) return
+        _signingOutAccountIds.update { current -> current + accountId }
         try {
-            beforeSignOut(accountId)
-        } finally {
             try {
-                cancelWork(accountId)
-            } finally {
                 try {
-                    tokenStore.clear(accountId)
-                    wipeLocalData(accountId)
+                    cancelWork(accountId)
                 } finally {
-                    if (settingsStore.activeAccountId.first() == accountId) {
-                        settingsStore.setActiveAccount(null)
-                    }
-                    if (settingsStore.lastShareAccountId.first() == accountId) {
-                        settingsStore.setLastShareAccount(null)
-                    }
-                    credentialStates.update { current -> current - accountId }
+                    beforeSignOut(accountId)
                 }
+            } finally {
+                tokenStore.clear(accountId)
+                wipeLocalData(accountId)
             }
+        } finally {
+            val remainingAccounts = accountDaoProvider().observeAll().first()
+                .filter { it.id != accountId && it.serverUrl.isNotBlank() }
+            if (settingsStore.activeAccountId.first() == accountId) {
+                settingsStore.setActiveAccount(remainingAccounts.firstOrNull()?.id)
+            }
+            if (settingsStore.lastShareAccountId.first() == accountId) {
+                settingsStore.setLastShareAccount(null)
+            }
+            settingsStore.clearServerLocation(accountId)
+            credentialStates.update { current -> current - accountId }
+            _signingOutAccountIds.update { current -> current - accountId }
         }
     }
+
+    fun isSigningOut(accountId: AccountId): Boolean = _signingOutAccountIds.value.contains(accountId)
 
     private suspend fun ensureActiveAccount(accounts: List<ServerAccount>) {
         val active = settingsStore.activeAccountId.first()

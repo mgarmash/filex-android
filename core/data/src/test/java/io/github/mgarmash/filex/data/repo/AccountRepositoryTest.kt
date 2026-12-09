@@ -12,11 +12,18 @@ import io.github.mgarmash.filex.data.secure.EncryptedSecret
 import io.github.mgarmash.filex.data.secure.SecretCipher
 import io.github.mgarmash.filex.data.secure.TokenStore
 import io.github.mgarmash.filex.data.settings.PendingAuth
+import io.github.mgarmash.filex.data.settings.BrowseSort
+import io.github.mgarmash.filex.data.settings.BrowseSortDirection
+import io.github.mgarmash.filex.data.settings.BrowseSortField
+import io.github.mgarmash.filex.data.settings.NotificationCategory
 import io.github.mgarmash.filex.data.settings.SettingsStore
+import io.github.mgarmash.filex.data.settings.SyncInterval
+import io.github.mgarmash.filex.data.settings.Theme
 import io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID
 import java.io.File
 import java.security.GeneralSecurityException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -153,9 +160,11 @@ class AccountRepositoryTest {
 
         repository.beginAddAccount(baseUrl)
         val pending = settings.pendingAuth.first()!!
+        val emittedResult = backgroundScope.async { repository.browserAuthResults.first() }
         val result = repository.completeBrowserSignIn(pending.state, "manual-code")
 
-        assertEquals(AuthResult.Success, result)
+        assertAuthSuccess(result)
+        assertEquals(result, emittedResult.await())
         val state = repository.authState.value as AuthState.SignedIn
         assertEquals(7L, state.account.userId)
         assertEquals("v0.62.1", state.serverInfo.release)
@@ -206,7 +215,7 @@ class AccountRepositoryTest {
         val (settings, tokens) = newStores(backgroundScope)
         val repository = newRepository(backgroundScope, settings, tokens)
         advanceUntilIdle()
-        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "good-token"))
         advanceUntilIdle()
         val signedIn = awaitAuthState<AuthState.SignedIn>(repository)
         val account = signedIn.account
@@ -227,10 +236,10 @@ class AccountRepositoryTest {
         tokenUserIds["good-token"] = 7L
         tokenUserIds["new-token"] = 8L
 
-        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "good-token"))
         advanceUntilIdle()
         val firstAccount = repository.observeAccounts().first().single { it.userId == 7L }
-        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "new-token"))
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "new-token"))
         advanceUntilIdle()
         val secondAccount = repository.observeAccounts().first().single { it.userId == 8L }
 
@@ -247,11 +256,37 @@ class AccountRepositoryTest {
     }
 
     @Test
+    fun browserReauthenticationTargetsTheRequestedAccountWithoutChangingActiveAccount() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+        tokenUserIds["good-token"] = 7L
+        tokenUserIds["new-token"] = 8L
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "good-token"))
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "new-token"))
+        advanceUntilIdle()
+        val first = repository.observeAccounts().first().single { it.userId == 7L }
+        val second = repository.observeAccounts().first().single { it.userId == 8L }
+        repository.selectActive(second.id)
+
+        val pending = repository.beginReauthenticate(first.id)
+        assertEquals(first.id, settings.pendingAuth.first()?.accountId)
+        val result = repository.completeBrowserSignIn(pending.state, "manual-code")
+
+        assertAuthSuccess(result)
+        assertEquals("browser-token", tokens.read(first.id))
+        assertEquals("new-token", tokens.read(second.id))
+        assertEquals(second.id, settings.activeAccountId.first())
+        assertTrue(repository.observeAuthState(first.id).first() is AuthState.SignedIn)
+        assertTrue(repository.observeAuthState(second.id).first() is AuthState.SignedIn)
+    }
+
+    @Test
     fun reauthenticationWithADifferentUserIsRefused() = runTest {
         val (settings, tokens) = newStores(backgroundScope)
         val repository = newRepository(backgroundScope, settings, tokens)
         advanceUntilIdle()
-        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "good-token"))
         advanceUntilIdle()
         validTokens.remove("good-token")
         val signedIn = awaitAuthState<AuthState.SignedIn>(repository)
@@ -280,7 +315,7 @@ class AccountRepositoryTest {
             database = database,
         )
         advanceUntilIdle()
-        assertEquals(AuthResult.Success, repository.signInWithToken(server.url("/").toString(), "good-token"))
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "good-token"))
         advanceUntilIdle()
         val signedIn = awaitAuthState<AuthState.SignedIn>(repository)
         database.pinDao().insert(PinRow(accountId = signedIn.accountId, remotePath = "Files://", kind = PinKind.DIR, createdAt = 1L))
@@ -295,6 +330,122 @@ class AccountRepositoryTest {
         assertTrue(repository.observeAccounts().first().isEmpty())
         assertTrue(database.pinDao().observeAll().first().isEmpty())
         database.close()
+    }
+
+
+    @Test
+    fun addingTheSameNormalizedServerAndUserIsRejectedAsDuplicate() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val repository = newRepository(backgroundScope, settings, tokens)
+        advanceUntilIdle()
+        val baseUrl = server.url("/").toString()
+
+        assertAuthSuccess(repository.signInWithToken(baseUrl, "good-token"))
+        advanceUntilIdle()
+        val accountId = repository.observeAccounts().first().single().id
+
+        val duplicate = repository.signInWithToken("$baseUrl/", "new-token")
+
+        assertEquals(AuthResult.DuplicateAccount, duplicate)
+        assertEquals("good-token", tokens.read(accountId))
+        assertEquals(1, repository.observeAccounts().first().size)
+    }
+
+    @Test
+    fun selectActiveAndRenameUpdateOnlyUiAccountMetadata() = runTest {
+        val (settings, tokens) = newStores(backgroundScope)
+        val cancelled = mutableListOf<io.github.mgarmash.filex.model.AccountId>()
+        val repository = newRepository(
+            backgroundScope,
+            settings,
+            tokens,
+            cancelWork = { cancelled += it },
+            nowMillis = { 1_000L },
+        )
+        advanceUntilIdle()
+        tokenUserIds["good-token"] = 7L
+        tokenUserIds["new-token"] = 8L
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "good-token"))
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "new-token"))
+        advanceUntilIdle()
+        val first = repository.observeAccounts().first().single { it.userId == 7L }
+        val second = repository.observeAccounts().first().single { it.userId == 8L }
+        assertEquals(second.id, settings.activeAccountId.first())
+
+        repository.selectActive(first.id)
+        repository.rename(first.id, "  Work files  ")
+        repository.rename(second.id, "   ")
+
+        assertEquals(first.id, settings.activeAccountId.first())
+        val updatedFirst = repository.observeAccounts().first().single { it.id == first.id }
+        val updatedSecond = repository.observeAccounts().first().single { it.id == second.id }
+        assertEquals("Work files", updatedFirst.displayName)
+        assertNull(updatedSecond.displayName)
+        assertEquals("good-token", tokens.read(first.id))
+        assertEquals("new-token", tokens.read(second.id))
+        assertTrue(cancelled.isEmpty())
+    }
+
+    @Test
+    fun signingOutActiveAccountSelectsRemainingAccountAndClearsOnlyItsDefaults() = runTest {
+        val database = newTestDatabase(RuntimeEnvironment.getApplication())
+        val (settings, tokens) = newStores(backgroundScope)
+        val events = mutableListOf<String>()
+        val repository = newRepository(
+            backgroundScope,
+            settings,
+            tokens,
+            cancelWork = { events += "cancel:${it.value}" },
+            beforeSignOut = { events += "push:${it.value}" },
+            wipeLocalData = {
+                events += "wipe:${it.value}"
+                database.accountDao().delete(it)
+            },
+            database = database,
+        )
+        advanceUntilIdle()
+        tokenUserIds["good-token"] = 7L
+        tokenUserIds["new-token"] = 8L
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "good-token"))
+        assertAuthSuccess(repository.signInWithToken(server.url("/").toString(), "new-token"))
+        advanceUntilIdle()
+        val first = repository.observeAccounts().first().single { it.userId == 7L }
+        val second = repository.observeAccounts().first().single { it.userId == 8L }
+        settings.setLastShareAccount(second.id)
+        settings.setServerLocation(second.id, "Files://Docs")
+        settings.setServerLocation(first.id, "Files://Docs")
+        settings.setSyncInterval(SyncInterval.M15)
+        settings.setWifiOnly(true)
+        settings.setTransfers(4)
+        settings.setNotificationCategories(setOf(NotificationCategory.COMMENTS))
+        settings.setTheme(Theme.DARK)
+        settings.setBrowseSort(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING))
+
+        repository.signOut(second.id)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("cancel:${second.id.value}", "push:${second.id.value}", "wipe:${second.id.value}"),
+            events,
+        )
+        assertEquals(first.id, settings.activeAccountId.first())
+        assertNull(settings.lastShareAccountId.first())
+        assertTrue(settings.serverLocations.first().containsKey(first.id))
+        assertFalse(settings.serverLocations.first().containsKey(second.id))
+        assertNull(tokens.read(second.id))
+        assertEquals("good-token", tokens.read(first.id))
+        assertEquals(listOf(first.id), repository.observeAccounts().first().map { it.id })
+        assertEquals(SyncInterval.M15, settings.syncInterval.first())
+        assertEquals(true, settings.wifiOnly.first())
+        assertEquals(4, settings.transfers.first())
+        assertEquals(setOf(NotificationCategory.COMMENTS), settings.notificationCategories.first())
+        assertEquals(Theme.DARK, settings.theme.first())
+        assertEquals(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING), settings.browseSort.first())
+        database.close()
+    }
+
+    private fun assertAuthSuccess(result: AuthResult) {
+        assertTrue("expected sign-in success but was $result", result is AuthResult.Success)
     }
 
     private fun newStores(scope: CoroutineScope): Pair<SettingsStore, TokenStore> {
@@ -312,6 +463,7 @@ class AccountRepositoryTest {
         settings: SettingsStore,
         tokens: TokenStore,
         cancelWork: suspend (io.github.mgarmash.filex.model.AccountId) -> Unit = {},
+        beforeSignOut: suspend (io.github.mgarmash.filex.model.AccountId) -> Unit = {},
         wipeLocalData: suspend (io.github.mgarmash.filex.model.AccountId) -> Unit = {},
         nowMillis: () -> Long = System::currentTimeMillis,
         database: FilexDatabase = newTestDatabase(RuntimeEnvironment.getApplication()),
@@ -331,6 +483,7 @@ class AccountRepositoryTest {
         },
         accountDaoProvider = { database.accountDao() },
         cancelWork = cancelWork,
+        beforeSignOut = beforeSignOut,
         wipeLocalData = wipeLocalData,
         nowMillis = nowMillis,
         scope = scope,

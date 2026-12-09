@@ -71,6 +71,9 @@ import io.github.mgarmash.filex.push.PushRegistrationFailureReason
 import io.github.mgarmash.filex.push.UnifiedPushControllerState
 import io.github.mgarmash.filex.push.UnifiedPushError
 import io.github.mgarmash.filex.push.UnifiedPushPhase
+import io.github.mgarmash.filex.ui.account.AccountSwitcher
+import io.github.mgarmash.filex.ui.account.AccountSwitcherItem
+import io.github.mgarmash.filex.data.repo.AuthState
 import java.util.Date
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -89,7 +92,10 @@ fun NotificationSettingsRoute(
         initialValue = DEFAULT_NOTIFICATION_CATEGORIES,
     )
     val activeAccountId by container.accountRepository.activeAccountId.collectAsStateWithLifecycle()
-    val effectiveAccountId = accountId ?: activeAccountId
+    val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
+    val authStates by container.accountRepository.observeAuthStates().collectAsStateWithLifecycle(initialValue = emptyMap())
+    var chosenAccountId by remember(accountId) { mutableStateOf(accountId) }
+    val effectiveAccountId = chosenAccountId ?: activeAccountId
     val unifiedPushController = remember(container, effectiveAccountId) {
         effectiveAccountId?.let(container::unifiedPushController)
     }
@@ -101,6 +107,15 @@ fun NotificationSettingsRoute(
     val activity = remember(context) { context.findActivity() }
 
     NotificationSettingsContent(
+        accountItems = accounts.map { account ->
+            AccountSwitcherItem(
+                account = account,
+                active = account.id == activeAccountId,
+                requiresReauth = authStates[account.id] is AuthState.Reauthenticate,
+            )
+        },
+        currentAccountId = effectiveAccountId,
+        onAccountSelected = { chosenAccountId = it },
         enabledCategories = categories,
         onCategoryChange = { category, enabled ->
             scope.launch {
@@ -133,6 +148,9 @@ fun NotificationSettingsRoute(
 
 @Composable
 fun NotificationSettingsContent(
+    accountItems: List<AccountSwitcherItem> = emptyList(),
+    currentAccountId: AccountId? = null,
+    onAccountSelected: (AccountId) -> Unit = {},
     enabledCategories: Set<NotificationCategory>,
     onCategoryChange: (NotificationCategory, Boolean) -> Unit,
     unifiedPushState: UnifiedPushControllerState,
@@ -216,6 +234,28 @@ fun NotificationSettingsContent(
                             Text(stringResource(R.string.allow_notifications))
                         }
                     }
+                }
+            }
+
+            if (accountItems.size > 1 && currentAccountId != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.choose_notification_account),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AccountSwitcher(
+                        items = accountItems,
+                        currentAccountId = currentAccountId,
+                        onSelect = onAccountSelected,
+                        onAddAccount = {},
+                        showAddAccount = false,
+                    )
                 }
             }
 

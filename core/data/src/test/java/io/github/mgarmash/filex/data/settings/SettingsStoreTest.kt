@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -177,6 +178,31 @@ class SettingsStoreTest {
         assertNull(store.account.first())
         assertNull(store.serverInfo.first())
         assertNull(store.pendingAuth.first())
+    }
+
+
+    @Test
+    fun serverLocationsRoundTripAndClearPerAccount() = runTest {
+        val store = newStore(backgroundScope)
+        val first = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
+        val second = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000003")
+
+        assertEquals(emptyMap<io.github.mgarmash.filex.model.AccountId, String?>(), store.serverLocations.first())
+
+        store.setServerLocation(first, "Files://Documents/a")
+        store.setServerLocation(second, null)
+
+        assertEquals("Files://Documents/a", store.serverLocations.first()[first])
+        assertTrue(store.serverLocations.first().containsKey(second))
+        assertNull(store.serverLocations.first()[second])
+
+        store.setServerLocation(first, null)
+        assertNull(store.serverLocations.first()[first])
+        assertTrue(store.serverLocations.first().containsKey(first))
+
+        store.clearServerLocation(first)
+        assertFalse(store.serverLocations.first().containsKey(first))
+        assertTrue(store.serverLocations.first().containsKey(second))
     }
 
     @Test

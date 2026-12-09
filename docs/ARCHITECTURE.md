@@ -6,16 +6,19 @@ Decisions and their reasons are in `docs/adr/`.
 
 > **Planned v0.2 notice:** the final section of this file,
 > "Remaining planned multi-account contract deltas (ADR-0008)", contains target
-> contracts still waiting for T-25…T-27. T-20 account identity, schema v3,
+> contracts still waiting for T-26…T-27. T-20 account identity, schema v3,
 > credential scoping, migration and disk/cache ownership are implemented;
 > T-21 implemented the account directory, account-keyed connection ownership,
 > explicit account parameters in repositories and account-attributed 401
 > handling; T-22 implemented account-scoped sync/transfer worker identity,
 > scheduling, validation and legacy-work migration; T-23 implemented
 > account-scoped notification state, polling work, deep links and UnifiedPush
-> routing; and T-24 implemented multi-root account-aware DocumentsProvider
-> ids. Those implemented contracts are described by the earlier current-tree
-> sections.
+> routing; T-24 implemented multi-root account-aware DocumentsProvider
+> ids; and T-25 implemented account management, scoped navigation/switching,
+> selective sign-out orchestration and account-aware share-target selection.
+> Those implemented contracts are described by the earlier current-tree
+> sections. The permanent `Servers` home root and two-server hardening remain
+> planned.
 
 ## Modules and packages
 
@@ -298,10 +301,10 @@ writes `last_run_json` with the pass counters (`planned`, `applied`,
 
 
 `PinRepository` is the offline-pin facade. It implements the ADR-0003 pin
-rules (`pin(entry)`, including parent coverage no-ops and child absorption;
-`unpin(pinId, discardLocalChanges)` with a dry-run planner decision),
-`observePins()`, `observePin(pinId)`, `availability(path)`,
-`localFile(path)`, `localChildren(path)` for offline browsing, hold/queue
+rules (`pin(accountId, entry)`, including parent coverage no-ops and child absorption;
+`unpin(accountId, pinId, discardLocalChanges)` with a dry-run planner decision),
+`observePins(accountId)`, `observePin(accountId, pinId)`, `availability(accountId, path)`,
+`localFile(accountId, path)`, `localChildren(accountId, path)` for offline browsing, hold/queue
 helpers, and `localBytes` recomputation. Availability values are
 `OFFLINE/PARTIAL/SYNCING/ONLINE/ISSUE`; offline availability requires a
 baseline row whose local signature still matches the mirror file.
@@ -326,10 +329,10 @@ data class FolderState(
 )
 
 class BrowseRepository {
-    fun observeFolder(path: String): Flow<FolderState>
-    suspend fun refresh(path: String): RefreshResult
-    suspend fun createFolder(parentPath: String, name: String): RefreshResult
-    suspend fun delete(path: String): RefreshResult
+    fun observeFolder(accountId: AccountId, path: String): Flow<FolderState>
+    suspend fun refresh(accountId: AccountId, path: String): RefreshResult
+    suspend fun createFolder(accountId: AccountId, parentPath: String, name: String): RefreshResult
+    suspend fun delete(accountId: AccountId, path: String): RefreshResult
 }
 
 enum class BrowseSortField { NAME, MODIFIED, SIZE }
@@ -352,13 +355,19 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `OpenFileMimeTypes` is the single MIME/extension resolver and file-family
   classifier; `OpenFileIntents` builds the FileProvider-backed external intents
   and the internal trampoline intent.
-- Navigation (type-safe routes): `Onboarding`, `Storages`,
-  `Folder(path: String, selectedPath: String? = null, trashPath: String? = null)`,
-  `Offline`, `PinDetail(id)`, `Transfers`, `Shares`, `Notifications`,
-  `Settings`, `NotificationSettings`, `Diagnostics`, `Licenses`, `About`,
-  `More`, `Account`. The optional fields are used only by notification deep
-  links. Bottom bar:
-  Files · Offline · Transfers · More.
+- Navigation (type-safe routes): `Onboarding(reauth: Boolean = false, accountId: String? = null)`,
+  `FilesBootstrap`, `Storages(accountId)`,
+  `Folder(accountId, path, selectedPath: String? = null, trashPath: String? = null)`,
+  `Offline`, `PinDetail(accountId, id)`, `Transfers`, `Shares(accountId)`,
+  `Notifications(accountId)`, `Settings`, `NotificationSettings(accountId: String? = null)`,
+  `Diagnostics`, `Licenses`, `About`, `More`, `AccountList`,
+  `AccountDetail(accountId)` and `AddAccount`. The optional folder fields are
+  used only by notification deep links. Bottom bar: Files · Offline ·
+  Transfers · More. Until the T-26 permanent server root exists, the storage
+  list is the account-switching surface. Switching pops the current
+  server-scoped subtree, opens the target account's remembered storage/folder
+  location when one exists, never reuses another account's path and does not
+  schedule or cancel any background work.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_account_id`, `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`,
   `notif_id`, `nav_open_notification_settings` (instant-push re-authentication),
@@ -419,7 +428,11 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   and Save to device (`ACTION_CREATE_DOCUMENT` + SAVE_AS), and the writable-folder FAB wires
   multi-file `ACTION_OPEN_DOCUMENT` uploads with replace/keep-both/cancel
   collision prompts. `ShareTargetActivity` provides the share-sheet folder
-  picker and enqueues into the chosen writable folder.
+  picker and enqueues into the chosen writable folder. With one account it
+  keeps the original folder-first flow; with several it first shows an account
+  picker whose default is `lastShareAccountId` (falling back to the active,
+  then first, account). Enqueueing stores the explicit account id and remembers
+  that account for the next picker.
 - UnifiedPush (`.push`): `FilexPushService` is the non-exported connector
   `PushService`. `push_registrations.up_instance` is the connector default
   instance for the migrated legacy account and `acct-<accountId>` for accounts
@@ -437,7 +450,7 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 
 ## Remaining planned multi-account contract deltas (ADR-0008)
 
-This section is the binding target for the remaining T-25…T-27 work. T-20
+This section is the binding target for the remaining T-26…T-27 work. T-20
 implemented the account identity model, schema v3, migration, scoped
 credentials and scoped disk/cache layout described above. T-21 implemented the
 account directory, explicit account-keyed repository/DAO operations,
@@ -446,9 +459,11 @@ attribution. T-22 implemented account-scoped sync/transfer worker identity,
 manual fan-out, row validation, selective account cancellation and legacy
 sync/transfer work migration. T-23 implemented account-scoped notification
 state, polling identity, deep links and UnifiedPush routing. T-24 implemented
-the account-aware DocumentsProvider contract described above. Account UI,
-hierarchical navigation and hardening remain planned. ADR-0008 is the
-rationale and migration authority.
+the account-aware DocumentsProvider contract described above. T-25 implemented
+account management UI, account-aware server navigation/switching, selective
+sign-out orchestration and share-target account selection. The permanent
+`Servers` hierarchy root and two-server hardening remain planned. ADR-0008 is
+the rationale and migration authority.
 
 ### Connection ownership
 
@@ -481,8 +496,11 @@ theme, diagnostics logging and onboarding state. It also exposes:
 ```kotlin
 val activeAccountId: Flow<AccountId?>
 val lastShareAccountId: Flow<AccountId?>
+val serverLocations: Flow<Map<AccountId, String?>>  // present null = storage list
 suspend fun setActiveAccount(accountId: AccountId?)
 suspend fun setLastShareAccount(accountId: AccountId?)
+suspend fun setServerLocation(accountId: AccountId, path: String?)
+suspend fun clearServerLocation(accountId: AccountId)
 ```
 
 `PendingAuth.accountId` is null for add-account and non-null when
@@ -497,6 +515,7 @@ minimum operations are:
 fun observeAccounts(): Flow<List<ServerAccount>>
 fun observeActiveAccount(): Flow<ServerAccount?>
 fun observeAuthState(accountId: AccountId): Flow<AuthState>
+val browserAuthResults: SharedFlow<AuthResult>  // lets in-progress browser auth UI observe external callbacks
 suspend fun selectActive(accountId: AccountId)
 suspend fun beginAddAccount(serverUrl: String): PendingAuth
 suspend fun beginReauthenticate(accountId: AccountId): PendingAuth
@@ -580,10 +599,9 @@ signed in. Selective sign-out cancels by tag
 
 ### Navigation deltas
 
-Planned type-safe routes:
+T-25 implements these type-safe account-aware routes:
 
 ```kotlin
-@Serializable data object Servers
 @Serializable data class Storages(val accountId: String)
 @Serializable data class Folder(
     val accountId: String,
@@ -591,7 +609,7 @@ Planned type-safe routes:
     val selectedPath: String? = null,
     val trashPath: String? = null,
 )
-@Serializable data class PinDetail(val accountId: String, val pinId: Long)
+@Serializable data class PinDetail(val accountId: String, val id: Long)
 @Serializable data class Shares(val accountId: String)
 @Serializable data class Notifications(val accountId: String)
 @Serializable data object AccountList
@@ -599,11 +617,13 @@ Planned type-safe routes:
 @Serializable data object AddAccount
 ```
 
-`Offline` and `Transfers` remain aggregate bottom-level screens. The Files tab
-hierarchy is always `Servers → Storages(accountId) → Folder(accountId,path)`.
-The account switcher replaces the current server-scoped subtree with the
-target account's remembered location or storage list. It never reuses a remote
-path across accounts and never schedules/cancels background work.
+`Offline` and `Transfers` remain aggregate bottom-level screens. T-25 does not
+implement the permanent `Servers` home root (T-26); until then the storage list
+is the switching surface. The account switcher replaces the current
+server-scoped subtree with the target account's remembered location or storage
+list. It never reuses a remote path across accounts and never schedules or
+cancels background work. The final hierarchy remains `Servers →
+Storages(accountId) → Folder(accountId,path)`.
 
 ### Selective sign-out contract
 

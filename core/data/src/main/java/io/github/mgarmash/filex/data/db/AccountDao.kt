@@ -29,6 +29,7 @@ interface AccountDao {
     @Query(
         """
         SELECT
+            (SELECT COUNT(*) FROM push_registrations WHERE account_id = :accountId) +
             (SELECT COUNT(*) FROM remote_entries WHERE account_id = :accountId) +
             (SELECT COUNT(*) FROM folder_fetches WHERE account_id = :accountId) +
             (SELECT COUNT(*) FROM pins WHERE account_id = :accountId) +

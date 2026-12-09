@@ -466,4 +466,23 @@
     <string name="share_text_with_pin_format">%1$s
 PIN-код: %2$s</string>
 
+    <string name="accounts_title">Аккаунты</string>
+    <string name="add_account">Добавить аккаунт</string>
+    <string name="choose_account">Выберите аккаунт</string>
+    <string name="switch_account">Сменить аккаунт</string>
+    <string name="active_account">Активный аккаунт</string>
+    <string name="account_needs_sign_in">Требуется вход</string>
+    <string name="duplicate_account_error">Этот аккаунт уже добавлен для этого сервера.</string>
+    <string name="account_not_found">Аккаунт не найден</string>
+    <string name="rename_account">Переименовать аккаунт</string>
+    <string name="account_display_name_label">Отображаемое имя</string>
+    <string name="account_display_name_hint">Оставьте пустым, чтобы использовать хост сервера</string>
+    <string name="save">Сохранить</string>
+    <string name="make_active_account">Сделать активным</string>
+    <string name="sign_out_account_confirm_title">Выйти из аккаунта %1$s?</string>
+    <string name="sign_out_account_confirm_body">С устройства будут удалены только автономные копии, элементы очереди передач и токен входа этого аккаунта. Другие аккаунты и настройки приложения не изменятся. Токен сервера останется действительным, пока вы не отзовёте его в веб-интерфейсе.</string>
+    <string name="reauth_banner_account">Сервер завершил сеанс %1$s — войдите снова</string>
+    <string name="instant_notifications_account_format">Аккаунт: %1$s</string>
+    <string name="choose_notification_account">Аккаунт уведомлений</string>
+    <string name="choose_share_account">Выберите аккаунт</string>
 </resources>

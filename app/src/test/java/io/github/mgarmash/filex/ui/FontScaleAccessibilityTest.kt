@@ -126,9 +126,9 @@ class FontScaleAccessibilityTest {
                     ),
                     onSyncAll = {},
                     onClearCache = {},
-                    onOpenPin = {},
+                    onOpenPin = { _, _ -> },
                     onSyncNow = {},
-                    onOpenFolder = {},
+                    onOpenFolder = { _, _ -> },
                     onRemove = {},
                     modifier = Modifier.fillMaxSize(),
                 )
