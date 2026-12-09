@@ -31,10 +31,16 @@ import kotlinx.coroutines.withContext
 enum class Availability { OFFLINE, PARTIAL, SYNCING, ONLINE, ISSUE }
 
 sealed interface PinResult {
-    data class Pinned(val pinId: Long, val absorbedPins: Int) : PinResult
+    data class Pinned(val pinId: Long, val absorbedPins: Int, val absorbedPinIds: List<Long> = emptyList()) : PinResult
     data class AlreadyPinned(val pinId: Long) : PinResult
     data class CoveredByParent(val parentPinId: Long, val parentPath: String) : PinResult
     data class Error(val message: String) : PinResult
+}
+
+sealed interface FavoriteResult {
+    data class Favorited(val pinId: Long) : FavoriteResult
+    data class AlreadyFavorite(val pinId: Long) : FavoriteResult
+    data class Error(val message: String) : FavoriteResult
 }
 
 sealed interface UnpinResult {
@@ -44,7 +50,7 @@ sealed interface UnpinResult {
     data class Error(val message: String) : UnpinResult
 }
 
-/** Offline-pin facade over Room and the pinned mirror under `filesDir/pins`. */
+/** Favorite facade over Room and the offline mirrors under `filesDir/pins`. */
 class PinRepository(
     private val filesDir: File,
     private val database: FilexDatabase,
@@ -55,56 +61,99 @@ class PinRepository(
     private val baselineDao = database.baselineDao()
     private val syncIssueDao = database.syncIssueDao()
 
-    suspend fun pin(accountId: AccountId, entry: RemoteEntry): PinResult = withContext(workDispatcher) {
+    /** Adds a lightweight favorite without creating a mirror or scheduling any sync work. */
+    suspend fun favorite(accountId: AccountId, entry: RemoteEntry): FavoriteResult = withContext(workDispatcher) {
         val path = entry.path
         val isFile = entry.type == EntryType.FILE
         if (isFile && path.isRoot) {
-            return@withContext PinResult.Error("a storage root cannot be pinned as a file")
+            return@withContext FavoriteResult.Error("a storage root cannot be favorited as a file")
         }
         val canonical = path.toString()
+        pinDao.getByPath(accountId, canonical)?.let { return@withContext FavoriteResult.AlreadyFavorite(it.id) }
+        try {
+            val pinId = pinDao.insert(
+                PinRow(
+                    accountId = accountId,
+                    remotePath = canonical,
+                    kind = if (isFile) PinKind.FILE else PinKind.DIR,
+                    offlineEnabled = false,
+                    createdAt = clock.millis(),
+                    status = PinStatus.IDLE,
+                ),
+            )
+            FavoriteResult.Favorited(pinId)
+        } catch (error: Exception) {
+            FavoriteResult.Error(error.message ?: error.javaClass.simpleName)
+        }
+    }
+
+    /** Enables offline sync for a new or existing favorite, preserving the ADR-0003 pin invariants. */
+    suspend fun pin(accountId: AccountId, entry: RemoteEntry): PinResult = withContext(workDispatcher) {
+        enableOfflineForTarget(accountId, entry.path, entry.type == EntryType.FILE)
+    }
+
+    /** Enables offline sync for a favorite already stored in Room. */
+    suspend fun enableOffline(accountId: AccountId, pinId: Long): PinResult = withContext(workDispatcher) {
+        val row = pinDao.get(accountId, pinId) ?: return@withContext PinResult.Error("favorite does not exist")
+        enableOfflineForTarget(accountId, RemotePath.parse(row.remotePath), row.kind == PinKind.FILE)
+    }
+
+    private suspend fun enableOfflineForTarget(accountId: AccountId, path: RemotePath, isFile: Boolean): PinResult {
+        if (isFile && path.isRoot) {
+            return PinResult.Error("a storage root cannot be pinned as a file")
+        }
+        val canonical = path.toString()
+        val exact = pinDao.getByPath(accountId, canonical)
+        if (exact?.offlineEnabled == true) {
+            return PinResult.AlreadyPinned(exact.id)
+        }
         val covering = pinDao.findCovering(accountId, canonical)?.takeIf { row ->
             rowCovers(row.remotePath, row.kind, path)
         }
         if (covering != null) {
-            return@withContext if (covering.remotePath == canonical) {
-                PinResult.AlreadyPinned(covering.id)
-            } else {
-                PinResult.CoveredByParent(covering.id, covering.remotePath)
-            }
+            return PinResult.CoveredByParent(covering.id, covering.remotePath)
         }
 
         val children = if (isFile) emptyList() else pinDao.findInside(accountId, canonical)
         val root = PinRoots.localRoot(filesDir, accountId, path, isFile)
         if (!root.exists() && !root.mkdirs()) {
-            return@withContext PinResult.Error("cannot create the local offline copy")
+            return PinResult.Error("cannot create the local offline copy")
         }
-        try {
+        return try {
             val pinId = database.withTransaction {
-                val newPinId = pinDao.insert(
+                val newPinId = exact?.id ?: pinDao.insert(
                     PinRow(
                         accountId = accountId,
                         remotePath = canonical,
                         kind = if (isFile) PinKind.FILE else PinKind.DIR,
+                        offlineEnabled = true,
                         createdAt = clock.millis(),
                         status = PinStatus.QUEUED,
                     ),
                 )
+                if (exact != null) {
+                    pinDao.setOfflineEnabled(accountId, newPinId, offlineEnabled = true)
+                    pinDao.updateStatus(accountId, newPinId, PinStatus.QUEUED, null)
+                }
                 for (child in children) {
                     val childPath = RemotePath.parse(child.remotePath)
                     val prefix = absorptionPrefix(path, childPath, child.kind)
                     baselineDao.rekey(accountId, child.id, newPinId, prefix)
-                    pinDao.deleteById(accountId, child.id)
+                    syncIssueDao.deleteForPin(accountId, child.id)
+                    pinDao.resetOfflineState(accountId, child.id)
                 }
                 newPinId
             }
-            PinResult.Pinned(pinId = pinId, absorbedPins = children.size)
+            PinResult.Pinned(pinId = pinId, absorbedPins = children.size, absorbedPinIds = children.map { it.id })
         } catch (error: Exception) {
             PinResult.Error(error.message ?: error.javaClass.simpleName)
         }
     }
 
-    suspend fun unpin(accountId: AccountId, pinId: Long, discardLocalChanges: Boolean): UnpinResult = withContext(workDispatcher) {
+    /** Disables offline sync but keeps the favorite row itself. */
+    suspend fun disableOffline(accountId: AccountId, pinId: Long, discardLocalChanges: Boolean): UnpinResult = withContext(workDispatcher) {
         val pin = pinDao.get(accountId, pinId) ?: return@withContext UnpinResult.Missing
+        if (!pin.offlineEnabled) return@withContext UnpinResult.Removed
         if (!discardLocalChanges) {
             val changes = try {
                 pendingLocalChanges(pin)
@@ -115,7 +164,40 @@ class PinRepository(
                 return@withContext UnpinResult.NeedsDecision(changes.uploads, changes.deletes)
             }
         }
+        if (!deletePinMirror(pin)) {
+            return@withContext UnpinResult.Error("could not delete the local offline copy")
+        }
+        database.withTransaction {
+            baselineDao.deleteForPin(pin.accountId, pinId)
+            syncIssueDao.deleteForPin(pin.accountId, pinId)
+            pinDao.resetOfflineState(pin.accountId, pinId)
+        }
+        UnpinResult.Removed
+    }
 
+    /** Removes a favorite. Offline-enabled favorites use the same safe mirror-removal flow as unpinning. */
+    suspend fun unpin(accountId: AccountId, pinId: Long, discardLocalChanges: Boolean): UnpinResult = withContext(workDispatcher) {
+        val pin = pinDao.get(accountId, pinId) ?: return@withContext UnpinResult.Missing
+        if (pin.offlineEnabled) {
+            if (!discardLocalChanges) {
+                val changes = try {
+                    pendingLocalChanges(pin)
+                } catch (error: Exception) {
+                    return@withContext UnpinResult.Error(error.message ?: error.javaClass.simpleName)
+                }
+                if (changes.uploads > 0 || changes.deletes > 0) {
+                    return@withContext UnpinResult.NeedsDecision(changes.uploads, changes.deletes)
+                }
+            }
+            if (!deletePinMirror(pin)) {
+                return@withContext UnpinResult.Error("could not delete the local offline copy")
+            }
+        }
+        pinDao.deleteById(pin.accountId, pinId)
+        UnpinResult.Removed
+    }
+
+    private fun deletePinMirror(pin: PinRow): Boolean {
         val remotePath = RemotePath.parse(pin.remotePath)
         val isFile = pin.kind == PinKind.FILE
         val target = PinRoots.pinnedFile(filesDir, pin.accountId, remotePath, isFile)
@@ -126,12 +208,8 @@ class PinRepository(
         } else {
             target.deleteRecursively()
         }
-        if (!deleted) {
-            return@withContext UnpinResult.Error("could not delete the local offline copy")
-        }
-        if (isFile) removeEmptyParents(target.parentFile, File(File(filesDir, "pins"), pin.accountId.value))
-        pinDao.deleteById(pin.accountId, pinId)
-        UnpinResult.Removed
+        if (deleted && isFile) removeEmptyParents(target.parentFile, File(File(filesDir, "pins"), pin.accountId.value))
+        return deleted
     }
 
     fun observePins(accountId: AccountId): Flow<List<PinRow>> = pinDao.observeForAccount(accountId)
@@ -215,10 +293,11 @@ class PinRepository(
     }
 
     private suspend fun computeAvailability(path: RemotePath, pins: List<PinRow>): Availability {
-        val covering = pins
+        val offlinePins = pins.filter { it.offlineEnabled }
+        val covering = offlinePins
             .filter { rowCovers(it.remotePath, it.kind, path) }
             .maxByOrNull { it.remotePath.length }
-        val descendants = pins.filter { row ->
+        val descendants = offlinePins.filter { row ->
             row.id != covering?.id && pinIsInside(RemotePath.parse(row.remotePath), path)
         }
         val relevant = (listOfNotNull(covering) + descendants).distinctBy { it.id }

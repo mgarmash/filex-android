@@ -29,7 +29,10 @@ class LegacyWorkMigration(
         workManager.cancelUniqueWork(SyncScheduler.LEGACY_SYNC_ALL_WORK).result.get()
         val pins = database.pinDao().observeAll().first()
         val transfers = database.transferDao().observeQueue().first()
-        val activeLegacyPins = pins.filter { isActiveUniqueWork(legacyPinWorkName(it.id)) }.map { it.id }.toSet()
+        val activeLegacyPins = pins
+            .filter { it.offlineEnabled && isActiveUniqueWork(legacyPinWorkName(it.id)) }
+            .map { it.id }
+            .toSet()
         val unfinishedTransfers = transfers
             .filter { it.state == TransferState.QUEUED || it.state == TransferState.RUNNING }
             .map { it.id }
@@ -42,7 +45,11 @@ class LegacyWorkMigration(
         for (pinId in pendingPins) {
             workManager.cancelUniqueWork(legacyPinWorkName(pinId)).result.get()
             val pin = database.pinDao().getByIdAnyAccount(pinId)
-            if (pin != null && !isActiveUniqueWork(SyncPinWorker.uniqueName(pin.accountId, pin.id))) {
+            if (
+                pin != null &&
+                pin.offlineEnabled &&
+                !isActiveUniqueWork(SyncPinWorker.uniqueName(pin.accountId, pin.id))
+            ) {
                 database.pinDao().updateStatus(pin.accountId, pin.id, PinStatus.QUEUED, null)
                 syncScheduler.enqueuePin(
                     accountId = pin.accountId,

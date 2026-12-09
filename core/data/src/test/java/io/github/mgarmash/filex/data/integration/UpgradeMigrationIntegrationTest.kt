@@ -106,12 +106,13 @@ class UpgradeMigrationIntegrationTest {
         createV2FixtureDatabase(databaseFile, root)
 
         val db = Room.databaseBuilder(context, FilexDatabase::class.java, databaseName)
-            .addMigrations(FilexMigrations.MIGRATION_1_2, FilexMigrations.MIGRATION_2_3)
+            .addMigrations(FilexMigrations.MIGRATION_1_2, FilexMigrations.MIGRATION_2_3, FilexMigrations.MIGRATION_3_4)
             .build()
         try {
             val migratedPin = db.pinDao().get(LEGACY_ACCOUNT_ID, 11L)
             assertNotNull(migratedPin)
             assertEquals(root.toString(), migratedPin?.remotePath)
+            assertTrue(migratedPin?.offlineEnabled == true)
             val migratedTransfer = db.transferDao().get(LEGACY_ACCOUNT_ID, 21L)
             assertNotNull(migratedTransfer)
             assertEquals(root.child("transfer.bin").toString(), migratedTransfer?.remotePath)

@@ -203,6 +203,57 @@ class MigrationTest {
         sqlite.close()
     }
 
+    @Test
+    fun migration3To4IsIdempotentAndPreservesOfflinePinStateAndMirror() {
+        val sqlite = SQLiteDatabase.create(null)
+        sqlite.createSchemaFromExportedJson(3)
+        val legacy = LEGACY_ACCOUNT_ID.value
+        sqlite.insertAccount(legacy, "https://server.example", 1)
+        sqlite.insertPin(legacy, 11, "Files://docs")
+        sqlite.execSQL(
+            "UPDATE pins SET status = 'QUEUED', last_success_at = 123, last_run_json = 'run-json', " +
+                "cursor = 'cursor-1', last_full_walk_at = 456, holding = 1, held_count = 2, " +
+                "local_bytes = 4096, has_baseline = 1 WHERE account_id = '" + legacy + "' AND id = 11",
+        )
+        sqlite.put(
+            "baseline",
+            "account_id" to legacy, "pin_id" to 11L, "rel" to "file.txt",
+            "local_sig" to "10:1000", "remote_sig" to "10:1000", "is_dir" to 0,
+        )
+        val mirrorRoot = java.nio.file.Files.createTempDirectory("favorite-migration").toFile()
+        val mirrorFile = File(mirrorRoot, "pins/$legacy/Files/docs/file.txt").apply {
+            parentFile?.mkdirs()
+            writeText("preserved mirror bytes")
+        }
+
+        try {
+            FilexMigrations.MIGRATION_3_4.migrate(sqlite.asSupportDatabase())
+            FilexMigrations.MIGRATION_3_4.migrate(sqlite.asSupportDatabase())
+
+            assertEquals("preserved mirror bytes", mirrorFile.readText())
+            assertEquals(
+                1,
+                sqlite.count(
+                    "SELECT COUNT(*) FROM pins WHERE account_id = '$legacy' AND id = 11 " +
+                        "AND remote_path = 'Files://docs' AND offline_enabled = 1 " +
+                        "AND status = 'QUEUED' AND last_success_at = 123 AND last_run_json = 'run-json' " +
+                        "AND cursor = 'cursor-1' AND last_full_walk_at = 456 AND holding = 1 " +
+                        "AND held_count = 2 AND local_bytes = 4096 AND has_baseline = 1",
+                ),
+            )
+            assertEquals(
+                1,
+                sqlite.count(
+                    "SELECT COUNT(*) FROM baseline WHERE account_id = '$legacy' AND pin_id = 11 " +
+                        "AND rel = 'file.txt' AND local_sig = '10:1000' AND remote_sig = '10:1000'",
+                ),
+            )
+        } finally {
+            sqlite.close()
+            mirrorRoot.deleteRecursively()
+        }
+    }
+
     private fun populateV2(sqlite: SQLiteDatabase) {
         sqlite.put(
             "remote_entries",

@@ -176,8 +176,10 @@ class FontScaleAccessibilityTest {
                     onClearCache = {},
                     onOpenPin = { _, _ -> },
                     onSyncNow = {},
-                    onOpenFolder = { _, _ -> },
+                    onOpenFolder = { _, _, _ -> },
                     onRemove = {},
+                    onEnableOffline = {},
+                    onDisableOffline = {},
                     modifier = Modifier.fillMaxSize(),
                 )
             }

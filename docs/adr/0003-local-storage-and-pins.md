@@ -1,7 +1,10 @@
 # ADR-0003: Local storage layout, pins, caches and file access
 
 Status: accepted (2026-12-07). Covers FR-2, FR-3, FR-4, NFR-4, NFR-5.
-Resolves REQUIREMENTS open question 6.
+Resolves REQUIREMENTS open question 6. Amended by ADR-0009: in product language
+a "pin" here is now an offline-enabled favorite; lightweight favorites without
+offline sync do not create mirrors or sync roots, and absorbed child rows are
+demoted to plain favorites rather than deleted as bookmarks.
 
 ## Decision
 

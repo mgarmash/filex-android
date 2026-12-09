@@ -109,6 +109,7 @@ data class PinRow(
     @ColumnInfo(name = "account_id") val accountId: AccountId,
     @ColumnInfo(name = "remote_path") val remotePath: String,
     val kind: PinKind,
+    @ColumnInfo(name = "offline_enabled", defaultValue = "1") val offlineEnabled: Boolean = true,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     val status: PinStatus = PinStatus.IDLE,
     @ColumnInfo(name = "status_detail") val statusDetail: String? = null,

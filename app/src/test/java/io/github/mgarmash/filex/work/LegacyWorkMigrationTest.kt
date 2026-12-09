@@ -101,6 +101,28 @@ class LegacyWorkMigrationTest {
         assertTrue(settings.legacyWorkMigrationJournal.first().completed)
     }
 
+
+    @Test
+    fun pendingLegacyWorkDoesNotRequeueAPlainFavorite() = runTest {
+        settings.clear()
+        val pinId = db.pinDao().insert(
+            PinRow(
+                accountId = LEGACY_ACCOUNT_ID,
+                remotePath = "Files://bookmark",
+                kind = PinKind.DIR,
+                offlineEnabled = false,
+                createdAt = 1L,
+                status = PinStatus.IDLE,
+            ),
+        )
+        settings.saveLegacyWorkMigrationPending(setOf(pinId), emptySet())
+
+        newMigration().migrate()
+
+        assertEquals(PinStatus.IDLE, db.pinDao().get(LEGACY_ACCOUNT_ID, pinId)?.status)
+        assertTrue(activeWork(SyncPinWorker.uniqueName(LEGACY_ACCOUNT_ID, pinId)).isEmpty())
+    }
+
     @Test
     fun legacyNotificationWorkIsCancelledAndRequeuedWithAccountIdentity() = runTest {
         settings.clear()

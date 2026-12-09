@@ -48,15 +48,15 @@ internal class ContainerPinsDocumentsBackend(context: Context) : PinsDocumentsBa
     }
 
     override fun listPins(accountId: AccountId): List<PinRow> = runBlocking {
-        container.database.pinDao().observeForAccount(accountId).first()
+        container.database.pinDao().observeForAccount(accountId).first().filter { it.offlineEnabled }
     }
 
     override fun getPin(accountId: AccountId, pinId: Long): PinRow? = runBlocking {
-        container.database.pinDao().get(accountId, pinId)
+        container.database.pinDao().get(accountId, pinId)?.takeIf { it.offlineEnabled }
     }
 
     override fun findPinsByIdAnyAccount(pinId: Long): List<PinRow> = runBlocking {
-        listOfNotNull(container.database.pinDao().getByIdAnyAccount(pinId))
+        listOfNotNull(container.database.pinDao().getByIdAnyAccount(pinId)?.takeIf { it.offlineEnabled })
     }
 
     override fun loadBaseline(accountId: AccountId, pinId: Long): List<BaselineRow> = runBlocking {
@@ -66,7 +66,7 @@ internal class ContainerPinsDocumentsBackend(context: Context) : PinsDocumentsBa
     override fun scheduleSyncAfterEdit(accountId: AccountId, pinId: Long) {
         container.applicationScope.launch {
             try {
-                val pin = container.database.pinDao().get(accountId, pinId) ?: return@launch
+                val pin = container.database.pinDao().get(accountId, pinId)?.takeIf { it.offlineEnabled } ?: return@launch
                 container.pinRepository.markQueued(pin.accountId, pin.id)
                 container.syncScheduler.enqueuePin(
                     accountId = pin.accountId,

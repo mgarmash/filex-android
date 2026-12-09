@@ -111,7 +111,7 @@ fun ServersRoute(
             account = account,
             requiresReauth = authStates[account.id] is AuthState.Reauthenticate,
             signingOut = account.id in signingOut,
-            pinStatuses = pins.filter { it.accountId == account.id }.map { it.status },
+            pinStatuses = pins.filter { it.accountId == account.id && it.offlineEnabled }.map { it.status },
             hasFailedTransfer = transfers.any { it.accountId == account.id && it.state == TransferState.FAILED },
         )
     }

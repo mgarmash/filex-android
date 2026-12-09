@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +69,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -95,6 +97,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,6 +115,7 @@ import io.github.mgarmash.filex.data.db.TransferState
 import io.github.mgarmash.filex.data.repo.Availability
 import io.github.mgarmash.filex.ui.offline.PinBadgeIcon
 import io.github.mgarmash.filex.ui.offline.PinBadgeState
+import io.github.mgarmash.filex.data.repo.FavoriteResult
 import io.github.mgarmash.filex.data.repo.PinResult
 import io.github.mgarmash.filex.data.repo.RefreshError
 import io.github.mgarmash.filex.data.repo.UnpinResult
@@ -202,6 +206,7 @@ fun FolderRoute(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var detailsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
+    var actionsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var deleteCandidate by remember { mutableStateOf<RemoteEntry?>(null) }
     var newFolderVisible by remember { mutableStateOf(false) }
     var shareEntry by remember { mutableStateOf<RemoteEntry?>(null) }
@@ -210,7 +215,7 @@ fun FolderRoute(
     var createdShare by remember { mutableStateOf<CreatedShare?>(null) }
     var saveAsEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var uploadCollision by remember { mutableStateOf<PendingUploadCollision?>(null) }
-    var unpinDecision by remember { mutableStateOf<Pair<RemoteEntry, UnpinResult.NeedsDecision>?>(null) }
+    var unpinDecision by remember { mutableStateOf<Triple<RemoteEntry, UnpinResult.NeedsDecision, Boolean>?>(null) }
     val pins by container.pinRepository.observePins(accountId).collectAsStateWithLifecycle(initialValue = emptyList())
     val transfers by container.transferRepository.observeQueue().collectAsStateWithLifecycle(initialValue = emptyList())
     val downloadProgress = remember(transfers) {
@@ -223,9 +228,12 @@ fun FolderRoute(
 
     val transferEnqueuedMessage = stringResource(R.string.transfer_enqueued)
     val notAvailableOfflineMessage = stringResource(R.string.not_available_offline)
-    val pinErrorMessage = stringResource(R.string.pin_error)
-    val alreadyPinnedMessage = stringResource(R.string.already_available_offline)
-    val removedOfflineMessage = stringResource(R.string.offline_copy_removed)
+    val favoriteErrorMessage = stringResource(R.string.favorite_error)
+    val addedFavoriteMessage = stringResource(R.string.added_to_favorites)
+    val alreadyFavoriteMessage = stringResource(R.string.already_favorite)
+    val removedFavoriteMessage = stringResource(R.string.removed_from_favorites)
+    val offlineEnabledMessage = stringResource(R.string.offline_sync_enabled)
+    val offlineDisabledMessage = stringResource(R.string.offline_sync_disabled)
     val uploadsEnqueuedMessage = stringResource(R.string.uploads_enqueued)
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -290,6 +298,7 @@ fun FolderRoute(
 
     fun exactPin(entry: RemoteEntry) = pins.firstOrNull { it.remotePath == entry.path.toString() }
     fun coveringPin(entry: RemoteEntry) = pins
+        .filter { it.offlineEnabled }
         .filter { io.github.mgarmash.filex.data.repo.PinRepository.rowCovers(it.remotePath, it.kind, entry.path) }
         .maxByOrNull { it.remotePath.length }
 
@@ -325,23 +334,12 @@ fun FolderRoute(
         }
     }
 
-    fun pinEntry(entry: RemoteEntry) {
+    fun favoriteEntry(entry: RemoteEntry) {
         scope.launch {
-            when (val result = container.pinRepository.pin(accountId, entry)) {
-                is PinResult.Pinned -> {
-                    container.syncScheduler.enqueuePin(
-                        accountId,
-                        result.pinId,
-                        io.github.mgarmash.filex.sync.RunMode.MANUAL,
-                        expedited = true,
-                        replaceWhenIdle = true,
-                    )
-                }
-                is PinResult.AlreadyPinned -> snackbarHostState.showSnackbar(alreadyPinnedMessage)
-                is PinResult.CoveredByParent -> snackbarHostState.showSnackbar(
-                    resources.getString(R.string.available_via_parent_format, result.parentPath),
-                )
-                is PinResult.Error -> snackbarHostState.showSnackbar(pinErrorMessage)
+            when (container.pinRepository.favorite(accountId, entry)) {
+                is FavoriteResult.Favorited -> snackbarHostState.showSnackbar(addedFavoriteMessage)
+                is FavoriteResult.AlreadyFavorite -> snackbarHostState.showSnackbar(alreadyFavoriteMessage)
+                is FavoriteResult.Error -> snackbarHostState.showSnackbar(favoriteErrorMessage)
             }
         }
     }
@@ -349,14 +347,47 @@ fun FolderRoute(
     fun unpinEntry(entry: RemoteEntry, discard: Boolean = false) {
         val pin = exactPin(entry) ?: return
         scope.launch {
-            container.syncScheduler.cancelPin(accountId, pin.id)
+            if (pin.offlineEnabled) container.syncScheduler.cancelPin(accountId, pin.id)
             when (val result = container.pinRepository.unpin(accountId, pin.id, discard)) {
                 UnpinResult.Removed -> {
                     detailsEntry = null
-                    snackbarHostState.showSnackbar(removedOfflineMessage)
+                    snackbarHostState.showSnackbar(removedFavoriteMessage)
                 }
-                is UnpinResult.NeedsDecision -> unpinDecision = entry to result
-                UnpinResult.Missing, is UnpinResult.Error -> snackbarHostState.showSnackbar(pinErrorMessage)
+                is UnpinResult.NeedsDecision -> unpinDecision = Triple(entry, result, false)
+                UnpinResult.Missing, is UnpinResult.Error -> snackbarHostState.showSnackbar(favoriteErrorMessage)
+            }
+        }
+    }
+
+    fun setOffline(entry: RemoteEntry, enabled: Boolean, discard: Boolean = false) {
+        scope.launch {
+            if (enabled) {
+                when (val result = container.pinRepository.pin(accountId, entry)) {
+                    is PinResult.Pinned -> {
+                        result.absorbedPinIds.forEach { container.syncScheduler.cancelPin(accountId, it) }
+                        container.syncScheduler.enqueuePin(
+                            accountId,
+                            result.pinId,
+                            io.github.mgarmash.filex.sync.RunMode.MANUAL,
+                            expedited = true,
+                            replaceWhenIdle = true,
+                        )
+                        snackbarHostState.showSnackbar(offlineEnabledMessage)
+                    }
+                    is PinResult.AlreadyPinned -> snackbarHostState.showSnackbar(offlineEnabledMessage)
+                    is PinResult.CoveredByParent -> snackbarHostState.showSnackbar(
+                        resources.getString(R.string.available_via_parent_format, result.parentPath),
+                    )
+                    is PinResult.Error -> snackbarHostState.showSnackbar(favoriteErrorMessage)
+                }
+            } else {
+                val pin = exactPin(entry)?.takeIf { it.offlineEnabled } ?: return@launch
+                container.syncScheduler.cancelPin(accountId, pin.id)
+                when (val result = container.pinRepository.disableOffline(accountId, pin.id, discard)) {
+                    UnpinResult.Removed -> snackbarHostState.showSnackbar(offlineDisabledMessage)
+                    is UnpinResult.NeedsDecision -> unpinDecision = Triple(entry, result, true)
+                    UnpinResult.Missing, is UnpinResult.Error -> snackbarHostState.showSnackbar(favoriteErrorMessage)
+                }
             }
         }
     }
@@ -431,6 +462,7 @@ fun FolderRoute(
             onOpenFolder = onOpenFolder,
             onOpenFile = { openPinnedOrRemote(it, OpenFileAction.VIEW) },
             onShowDetails = { detailsEntry = it },
+            onShowActions = { actionsEntry = it },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -451,7 +483,27 @@ fun FolderRoute(
         )
     }
 
+    actionsEntry?.let { entry ->
+        ModalBottomSheet(onDismissRequest = { actionsEntry = null }) {
+            EntryActionsContent(
+                entry = entry,
+                favorite = exactPin(entry) != null,
+                onToggleFavorite = {
+                    actionsEntry = null
+                    if (exactPin(entry) == null) favoriteEntry(entry) else unpinEntry(entry)
+                },
+                onShowDetails = {
+                    actionsEntry = null
+                    detailsEntry = entry
+                },
+            )
+        }
+    }
+
     detailsEntry?.let { entry ->
+        val exact = exactPin(entry)
+        val covering = coveringPin(entry)
+        val coveredByParentPath = if (exact?.offlineEnabled == true) null else covering?.remotePath
         ModalBottomSheet(onDismissRequest = { detailsEntry = null }) {
             FileDetailsContent(
                 entry = entry,
@@ -472,15 +524,18 @@ fun FolderRoute(
                     shareCreateError = null
                     shareEntry = entry
                 },
-                exactPin = exactPin(entry) != null,
-                coveredOffline = coveringPin(entry) != null,
-                onPin = { pinEntry(entry) },
+                exactPin = exact != null,
+                offlineEnabled = exact?.offlineEnabled == true,
+                coveredOffline = covering != null,
+                coveredByParentPath = coveredByParentPath,
+                onPin = { favoriteEntry(entry) },
                 onUnpin = { unpinEntry(entry) },
+                onOfflineToggle = { enabled -> setOffline(entry, enabled) },
             )
         }
     }
 
-    unpinDecision?.let { (entry, decision) ->
+    unpinDecision?.let { (entry, decision, disableOnly) ->
         UnpinDecisionDialog(
             decision = decision,
             onDismiss = { unpinDecision = null },
@@ -500,7 +555,11 @@ fun FolderRoute(
             },
             onDiscard = {
                 unpinDecision = null
-                unpinEntry(entry, discard = true)
+                if (disableOnly) {
+                    setOffline(entry, enabled = false, discard = true)
+                } else {
+                    unpinEntry(entry, discard = true)
+                }
             },
         )
     }
@@ -697,6 +756,7 @@ fun FolderBrowseContent(
     onOpenFolder: (String) -> Unit,
     onOpenFile: (RemoteEntry) -> Unit,
     onShowDetails: (RemoteEntry) -> Unit,
+    onShowActions: (RemoteEntry) -> Unit = onShowDetails,
     modifier: Modifier = Modifier,
     availability: Map<String, PinBadgeState> = emptyMap(),
     downloadProgress: Map<String, Pair<Long, Long>> = emptyMap(),
@@ -747,6 +807,7 @@ fun FolderBrowseContent(
                             }
                         },
                         onShowDetails = { onShowDetails(entry) },
+                        onShowActions = { onShowActions(entry) },
                         badge = availability[entry.path.toString()] ?: PinBadgeState(Availability.ONLINE),
                         downloadProgress = downloadProgress[entry.path.toString()],
                         offlineMode = state.refreshError == RefreshError.OFFLINE || state.offlineOnly,
@@ -771,6 +832,7 @@ private fun BrowseEntryRow(
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     onShowDetails: () -> Unit,
+    onShowActions: () -> Unit = onShowDetails,
     badge: PinBadgeState = PinBadgeState(Availability.ONLINE),
     downloadProgress: Pair<Long, Long>? = null,
     offlineMode: Boolean = false,
@@ -826,6 +888,14 @@ private fun BrowseEntryRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (badge.favorite) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = stringResource(R.string.favorite),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 4.dp).size(18.dp),
+                    )
+                }
                 val pinId = badge.pinId
                 if (pinId != null) {
                     IconButton(
@@ -862,7 +932,7 @@ private fun BrowseEntryRow(
                 onClickLabel = stringResource(R.string.open),
                 role = Role.Button,
                 onClick = onClick,
-                onLongClick = onShowDetails,
+                onLongClick = onShowActions,
             )
             .testTag("browse-row-${entry.path}"),
     )
@@ -1326,11 +1396,52 @@ private fun NewFolderDialog(
 }
 
 @Composable
+private fun EntryActionsContent(
+    entry: RemoteEntry,
+    favorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onShowDetails: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
+        Text(
+            entry.path.name,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+        ListItem(
+            headlineContent = {
+                Text(stringResource(if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites))
+            },
+            leadingContent = {
+                Icon(
+                    Icons.Default.Star,
+                    contentDescription = null,
+                    tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            modifier = Modifier
+                .clickable(onClick = onToggleFavorite)
+                .testTag("entry-action-favorite"),
+        )
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.details)) },
+            modifier = Modifier
+                .clickable(onClick = onShowDetails)
+                .testTag("entry-action-details"),
+        )
+    }
+}
+
+@Composable
 private fun FileDetailsContent(
     entry: RemoteEntry,
     readOnly: Boolean,
     exactPin: Boolean,
+    offlineEnabled: Boolean,
     coveredOffline: Boolean,
+    coveredByParentPath: String?,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onShareContent: () -> Unit,
@@ -1339,6 +1450,7 @@ private fun FileDetailsContent(
     onShareLink: () -> Unit,
     onPin: () -> Unit,
     onUnpin: () -> Unit,
+    onOfflineToggle: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     Column(
@@ -1409,12 +1521,40 @@ private fun FileDetailsContent(
         )
         ActionButtonRow(
             firstLabel = stringResource(
-                if (exactPin) R.string.remove_offline_copy else R.string.make_available_offline,
+                if (exactPin) R.string.remove_from_favorites else R.string.add_to_favorites,
             ),
-            firstEnabled = !coveredOffline || exactPin,
+            firstEnabled = true,
             firstOnClick = if (exactPin) onUnpin else onPin,
             firstTestTag = "details-pin-button",
         )
+        val offlineSyncLabel = stringResource(R.string.offline_sync)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        ) {
+            Text(
+                offlineSyncLabel,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = offlineEnabled || coveredByParentPath != null,
+                enabled = coveredByParentPath == null,
+                onCheckedChange = onOfflineToggle,
+                modifier = Modifier
+                    .semantics { contentDescription = offlineSyncLabel }
+                    .testTag("details-offline-toggle"),
+            )
+        }
+        coveredByParentPath?.let { parentPath ->
+            Text(
+                stringResource(R.string.available_via_parent_format, parentPath),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         if (coveredOffline && entry.type == EntryType.FILE) {
             OutlinedButton(
                 onClick = onEdit,

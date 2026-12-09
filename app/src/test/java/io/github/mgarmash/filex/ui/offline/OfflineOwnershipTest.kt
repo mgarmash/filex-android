@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
@@ -48,8 +49,10 @@ class OfflineOwnershipTest {
                     onClearCache = {},
                     onOpenPin = { _, _ -> },
                     onSyncNow = { syncPin = it },
-                    onOpenFolder = { _, _ -> },
+                    onOpenFolder = { _, _, _ -> },
                     onRemove = {},
+                    onEnableOffline = {},
+                    onDisableOffline = {},
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -65,6 +68,45 @@ class OfflineOwnershipTest {
 
         assertEquals(secondPin, syncPin)
         assertEquals(second, syncPin?.accountId)
+    }
+
+
+    @Test
+    fun plainFavoriteShowsNoOfflineStateAndToggleEnablesSync() {
+        val plain = pin(id = 33L, accountId = first, path = "Files://bookmarked").copy(
+            offlineEnabled = false,
+            status = PinStatus.ERROR,
+            localBytes = 99L,
+        )
+        var enablePin: PinRow? = null
+
+        composeRule.setContent {
+            FilexTheme {
+                OfflineContent(
+                    state = OfflineUiState(
+                        pins = listOf(PinListItem(plain, freshness = PinFreshness.STALE_ERROR)),
+                    ),
+                    accountLabels = mapOf(first to "Alpha server"),
+                    onSyncAll = {},
+                    onClearCache = {},
+                    onOpenPin = { _, _ -> },
+                    onSyncNow = {},
+                    onOpenFolder = { _, _, _ -> },
+                    onRemove = {},
+                    onEnableOffline = { enablePin = it },
+                    onDisableOffline = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Bookmark only — not offline").assertIsDisplayed()
+        composeRule.onNodeWithTag("pin-sync-${plain.id}", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-offline-toggle-${plain.id}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(plain, enablePin)
     }
 
     private fun pin(id: Long, accountId: AccountId, path: String) = PinRow(

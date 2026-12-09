@@ -12,7 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.SwapVert
@@ -72,7 +72,7 @@ import io.github.mgarmash.filex.nav.NotificationDeepLinkAction
 import io.github.mgarmash.filex.nav.NotificationDeepLinkRouter
 import io.github.mgarmash.filex.nav.NotificationSettings
 import io.github.mgarmash.filex.nav.Notifications
-import io.github.mgarmash.filex.nav.Offline
+import io.github.mgarmash.filex.nav.Favorites
 import io.github.mgarmash.filex.nav.Onboarding
 import io.github.mgarmash.filex.nav.PinDetail
 import io.github.mgarmash.filex.nav.Servers
@@ -324,7 +324,7 @@ private fun SignedInNavHost(
 
     val onBottomLevel = destination?.hasRoute<Servers>() == true ||
         destination?.hasRoute<Storages>() == true ||
-        destination?.hasRoute<Offline>() == true ||
+        destination?.hasRoute<Favorites>() == true ||
         destination?.hasRoute<Transfers>() == true ||
         destination?.hasRoute<More>() == true
 
@@ -423,14 +423,14 @@ private fun SignedInNavHost(
                         }
                     }
                 }
-                composable<Offline> {
+                composable<Favorites> {
                     OfflineRoute(
                         container = container,
                         onOpenPin = { accountId, pinId ->
                             navController.navigate(PinDetail(accountId = accountId.value, id = pinId))
                         },
-                        onOpenFolder = { accountId, path ->
-                            openFolderInHierarchy(accountId, path)
+                        onOpenFolder = { accountId, path, selectedPath ->
+                            openFolderInHierarchy(accountId, path, selectedPath)
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -626,10 +626,10 @@ private fun FilexBottomBar(
             label = { Text(stringResource(R.string.nav_files)) },
         )
         NavigationBarItem(
-            selected = destination?.hasRoute<Offline>() == true,
-            onClick = { navController.navigate(Offline) { launchSingleTop = true } },
-            icon = { Icon(Icons.Default.CloudOff, contentDescription = null) },
-            label = { Text(stringResource(R.string.nav_offline)) },
+            selected = destination?.hasRoute<Favorites>() == true,
+            onClick = { navController.navigate(Favorites) { launchSingleTop = true } },
+            icon = { Icon(Icons.Default.Star, contentDescription = null) },
+            label = { Text(stringResource(R.string.nav_favorites)) },
         )
         NavigationBarItem(
             selected = destination?.hasRoute<Transfers>() == true,

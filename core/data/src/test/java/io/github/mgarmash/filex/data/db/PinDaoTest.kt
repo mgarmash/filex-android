@@ -86,6 +86,45 @@ class PinDaoTest {
     }
 
     @Test
+    fun offlineDisabledRowsAreNotCoveringOrAbsorbableSyncRoots() = runTest {
+        val parentId = dao.insert(testPin("a://x"))
+        val plainChildId = dao.insert(testPin("a://x/plain").copy(offlineEnabled = false))
+        val offlineChildId = dao.insert(testPin("a://x/offline"))
+
+        assertEquals(parentId, dao.findCovering(TEST_ACCOUNT_ID, "a://x/plain")?.id)
+        assertEquals(offlineChildId, dao.findCovering(TEST_ACCOUNT_ID, "a://x/offline")?.id)
+        assertEquals(
+            listOf(offlineChildId),
+            dao.findInside(TEST_ACCOUNT_ID, "a://x").map { it.id }.filter { it != plainChildId },
+        )
+    }
+
+    @Test
+    fun resetOfflineStateKeepsTheFavoriteButClearsSyncOwnership() = runTest {
+        val id = dao.insert(testPin("a://docs"))
+        dao.updateStatus(TEST_ACCOUNT_ID, id, PinStatus.ERROR, "io")
+        dao.updateRunResult(TEST_ACCOUNT_ID, id, 123L, "run-json")
+        dao.updateSyncState(TEST_ACCOUNT_ID, id, "cursor", 456L, holding = true, heldCount = 2)
+        dao.updateLocalBytes(TEST_ACCOUNT_ID, id, 99L)
+        dao.setHasBaseline(TEST_ACCOUNT_ID, id, true)
+
+        dao.resetOfflineState(TEST_ACCOUNT_ID, id)
+
+        val row = dao.get(TEST_ACCOUNT_ID, id)!!
+        assertFalse(row.offlineEnabled)
+        assertEquals(PinStatus.IDLE, row.status)
+        assertNull(row.statusDetail)
+        assertNull(row.lastSuccessAt)
+        assertNull(row.lastRunJson)
+        assertNull(row.cursor)
+        assertNull(row.lastFullWalkAt)
+        assertFalse(row.holding)
+        assertEquals(0, row.heldCount)
+        assertEquals(0L, row.localBytes)
+        assertFalse(row.hasBaseline)
+    }
+
+    @Test
     fun updateMethodsPersistStatusProgressAndSyncFields() = runTest {
         val id = dao.insert(testPin("a://docs"))
 

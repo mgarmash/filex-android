@@ -229,7 +229,7 @@ interface SyncListener {
 }
 ```
 
-## :core:data — Room schema v3 (`FilexDatabase`, migrated from v1/v2)
+## :core:data — Room schema v4 (`FilexDatabase`, migrated from v1/v2/v3)
 
 | Table | Columns (PK first) | Notes |
 | --- | --- | --- |
@@ -237,7 +237,7 @@ interface SyncListener {
 | `push_registrations` | `account_id` PK/FK, `enabled`, `distributor`, `endpoint_hash`, `device_id`, `registered_at`, `reauth_required`, `up_instance` | per-account UnifiedPush metadata |
 | `remote_entries` | (`account_id`, `path`) PK (`storage://rel`), `parent`, `name`, `type`, `size`, `last_modified`, `node_id`, `mime`, `thumb_url`, `fetched_at` | folder cache, replaced per `(account_id, parent)`; index `(account_id, parent)` |
 | `folder_fetches` | (`account_id`, `parent`) PK, `fetched_at`, `read_only` | when an account folder was last listed |
-| `pins` | `id` PK auto, `account_id` FK, `remote_path`, `kind` (FILE/DIR), `created_at`, `status`, `status_detail`, `last_success_at`, `last_run_json`, `cursor`, `last_full_walk_at`, `holding`, `held_count`, `local_bytes`, `has_baseline` (false until the first baseline save) | `UNIQUE(account_id, remote_path)` and `UNIQUE(account_id, id)` |
+| `pins` | `id` PK auto, `account_id` FK, `remote_path`, `kind` (FILE/DIR), `offline_enabled`, `created_at`, `status`, `status_detail`, `last_success_at`, `last_run_json`, `cursor`, `last_full_walk_at`, `holding`, `held_count`, `local_bytes`, `has_baseline` (false until the first baseline save) | `UNIQUE(account_id, remote_path)` and `UNIQUE(account_id, id)` |
 | `baseline` | (`account_id`, `pin_id`, `rel`) PK, `local_sig`, `remote_sig`, `is_dir` | composite FK `(account_id, pin_id)` → pins ON DELETE CASCADE |
 | `sync_issues` | `id` PK, `account_id`, `pin_id`, `rel`, `kind` (CONFLICT_COPY/MIXED/NAME_TOO_LONG/FAILED), `detail`, `created_at` | composite FK `(account_id, pin_id)` → pins ON DELETE CASCADE |
 | `transfers` | `id` PK, `account_id` FK, `direction` (UP/DOWN), `remote_path`, `local_uri` (content:// or file path), `display_name`, `size`, `bytes_done`, `state` (QUEUED/RUNNING/DONE/FAILED/CANCELLED), `error`, `created_at`, `updated_at`, `work_id`, `purpose` (USER/OPEN/SAVE_AS/SHARE), `mime`, `remote_sig`, `expect` | user transfers only; sync has its own progress. Index `(account_id, state)`. `remote_sig` (`size:lastModified`) guards partial-download resume; `expect` is the conditional upload precondition |
@@ -250,7 +250,10 @@ interface SyncListener {
 Schemas exported to `core/data/schemas/`; every schema change ships a
 migration and a migration test. `MIGRATION_2_3` rebuilds v0.1 account-owned
 tables under `LEGACY_ACCOUNT_ID`, preserving pin/transfer ids, timestamps,
-cursors, baselines, bookmark keys and notification state. Startup
+cursors, baselines, bookmark keys and notification state. `MIGRATION_3_4` adds
+`pins.offline_enabled` with default true, so every existing pin becomes an
+offline-enabled favorite atomically without moving mirrors, baselines, cursors
+or ledger state. Startup
 `AccountMigrationManager` fills the legacy account from legacy DataStore inputs,
 re-encrypts the legacy token, migrates push metadata and pin mirrors, rewrites
 unfinished managed view-cache downloads to `cacheDir/open/<accountId>/<sha1(remotePath)>/<name>`,
@@ -290,14 +293,22 @@ writes `last_run_json` with the pass counters (`planned`, `applied`,
 `identical`, `held`, `failed`, `durationMs`, `status`).
 
 
-`PinRepository` is the offline-pin facade. It implements the ADR-0003 pin
-rules (`pin(accountId, entry)`, including parent coverage no-ops and child absorption;
-`unpin(accountId, pinId, discardLocalChanges)` with a dry-run planner decision),
-`observePins(accountId)`, `observePin(accountId, pinId)`, `availability(accountId, path)`,
-`localFile(accountId, path)`, `localChildren(accountId, path)` for offline browsing, hold/queue
-helpers, and `localBytes` recomputation. Availability values are
-`OFFLINE/PARTIAL/SYNCING/ONLINE/ISSUE`; offline availability requires a
-baseline row whose local signature still matches the mirror file.
+`PinRepository` is the favorite/offline facade (ADR-0009). Internally a
+favorite is the account-scoped pin row: plain favorites have
+`offline_enabled = false`, while offline-enabled favorites are the ADR-0003
+pins. It implements lightweight `favorite(accountId, entry)` creation,
+`pin/enableOffline` transitions (including parent coverage no-ops and child
+absorption that demotes absorbed children to plain favorites), and
+`disableOffline/unpin` transitions with the dry-run planner decision.
+Plain favorites are excluded from sync fan-out, coverage, mirror lookup,
+DocumentsProvider roots and freshness/availability state. The facade also has
+`observePins(accountId)`, `observeAllPins()`, `observePin(accountId, pinId)`,
+`availability(accountId, path)`, `localFile(accountId, path)`,
+`localChildren(accountId, path)` for offline browsing, hold/queue helpers, and
+`localBytes` recomputation. Availability values are
+`OFFLINE/PARTIAL/SYNCING/ONLINE/ISSUE`; offline availability requires an
+offline-enabled covering row and a baseline row whose local signature still
+matches the mirror file.
 
 `BrowseRepository` is the offline-first browsing contract. The storage list is
 cached in the pseudo-parent `""` (`BrowseRepository.STORAGES_PARENT`); real
@@ -348,25 +359,28 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 - Navigation (type-safe routes): `Onboarding(reauth: Boolean = false, accountId: String? = null)`,
   `Servers`, `Storages(accountId)`,
   `Folder(accountId, path, selectedPath: String? = null, trashPath: String? = null)`,
-  `Offline`, `PinDetail(accountId, id)`, `Transfers`, `Shares(accountId)`,
+  `Favorites`, `PinDetail(accountId, id)`, `Transfers`, `Shares(accountId)`,
   `Notifications(accountId)`, `Settings`, `NotificationSettings(accountId: String? = null)`,
   `Diagnostics`, `Licenses`, `About`, `More`, `AccountList`,
   `AccountDetail(accountId)` and `AddAccount`. The optional folder fields are
-  used only by notification deep links. Bottom bar: Files · Offline ·
-  Transfers · More. `Servers` is the permanent Files home root, including the
-  one-account case; server rows expose account identity, auth/problem state and
-  add-account actions. Opening a server enters `Storages(accountId)`, then
-  folders form the strict `Servers → Storages(accountId) →
-  Folder(accountId,path)` hierarchy. Opening a server restores that same
-  account's remembered storage/folder location when one exists, never reuses
-  another account's path and does not schedule or cancel any background work.
-  Unsafe, malformed or server-missing remembered locations fall back to
-  `Storages(accountId)`. There is no UI-level active or current account.
-  `Offline` and `Transfers` are aggregate screens labelled/grouped by account,
-  and row actions/details use the row-owning account. `Shares` and
-  `Notifications` are per-server screens reached from explicit account rows in
-  More; the bell badge aggregates unread counts across accounts but each row
-  opens its owning account.
+  used only by notification deep links and favorite navigation. Bottom bar:
+  Files · Favorites · Transfers · More. `Servers` is the permanent Files home
+  root, including the one-account case; server rows expose account identity,
+  auth/problem state and add-account actions. Opening a server enters
+  `Storages(accountId)`, then folders form the strict
+  `Servers → Storages(accountId) → Folder(accountId,path)` hierarchy. Opening a
+  server restores that same account's remembered storage/folder location when
+  one exists, never reuses another account's path and does not schedule or
+  cancel any background work. Unsafe, malformed or server-missing remembered
+  locations fall back to `Storages(accountId)`. There is no UI-level active or
+  current account.
+  `Favorites` and `Transfers` are aggregate screens labelled/grouped by
+  account, and row actions/details use the row-owning account. Favorites
+  include plain bookmarks and offline-enabled rows; only offline-enabled rows
+  expose sync state, while plain rows navigate back to their browse location
+  online. `Shares` and `Notifications` are per-server screens reached from
+  explicit account rows in More; the bell badge aggregates unread counts across
+  accounts but each row opens its owning account.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_account_id`, `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`,
   `notif_id`, `nav_open_notification_settings` (instant-push re-authentication),
@@ -385,8 +399,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `notif-now-<accountId>` for exactly one account; input validation and durable
   account existence checks make missing/mismatched work a successful no-op),
   `CacheSweepWorker` (daily and global over both legacy and account-scoped
-  view-cache layouts). Manual "sync all" fans out to every account but has no
-  durable global WorkManager identity.
+  view-cache layouts). Manual "sync all" fans out to offline-enabled favorites
+  in every account but has no durable global WorkManager identity.
 - Foreground notifications: channel `progress` (low importance),
   `foregroundServiceType="dataSync"` declared on WorkManager's
   `SystemForegroundService` in the manifest with
@@ -402,8 +416,9 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   sign-in-required marker when that account must re-authenticate. Canonical pin
   documents are `pin:<accountId>:<pinId>:<rel>` (`rel` empty for a folder-pin
   root and the basename for a file pin). It lists only baseline-matching
-  working-copy entries plus local-only additions, opens files directly from the
-  owning account's pin mirror, and schedules the owning pin's debounced
+  working-copy entries plus local-only additions from offline-enabled favorites,
+  opens files directly from the owning account's pin mirror, and schedules the
+  owning pin's debounced
   account-scoped sync after writable closes and after create/delete/rename of
   entries below a folder pin. Pin roots themselves are structural sync roots
   and are not mutable through SAF. Legacy `pin:<pinId>:<rel>` inputs are a
@@ -540,7 +555,10 @@ class BrowseRepository {
 }
 
 class PinRepository {
-    suspend fun pin(accountId: AccountId, entry: RemoteEntry): PinResult
+    suspend fun favorite(accountId: AccountId, entry: RemoteEntry): FavoriteResult
+    suspend fun pin(accountId: AccountId, entry: RemoteEntry): PinResult          // enable/create offline sync
+    suspend fun enableOffline(accountId: AccountId, pinId: Long): PinResult
+    suspend fun disableOffline(accountId: AccountId, pinId: Long, discardLocalChanges: Boolean): UnpinResult
     suspend fun unpin(accountId: AccountId, pinId: Long, discardLocalChanges: Boolean): UnpinResult
     fun observePins(accountId: AccountId): Flow<List<PinRow>>
     fun observeAllPins(): Flow<List<PinRow>>                 // aggregate read-only UI
@@ -616,6 +634,7 @@ these type-safe routes:
     val selectedPath: String? = null,
     val trashPath: String? = null,
 )
+@Serializable data object Favorites
 @Serializable data class PinDetail(val accountId: String, val id: Long)
 @Serializable data class Shares(val accountId: String)
 @Serializable data class Notifications(val accountId: String)
@@ -624,7 +643,7 @@ these type-safe routes:
 @Serializable data object AddAccount
 ```
 
-`Offline` and `Transfers` remain aggregate bottom-level screens, labelled or
+`Favorites` and `Transfers` remain aggregate bottom-level screens, labelled or
 grouped by account with row-owned mutations/details. `Servers` is the permanent
 home root even with one account. Opening a server enters the remembered
 location or storage list for exactly that account. It never reuses a remote

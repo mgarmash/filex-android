@@ -40,6 +40,7 @@ data class PinBadgeState(
     val freshness: PinFreshness? = null,
     val lastSuccessAt: Long? = null,
     val pinId: Long? = null,
+    val favorite: Boolean = false,
 )
 
 fun classifyPinFreshness(pin: PinRow, interval: SyncInterval, nowMillis: Long): PinFreshness = when (pin.status) {

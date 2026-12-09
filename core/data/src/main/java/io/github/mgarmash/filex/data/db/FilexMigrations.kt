@@ -354,4 +354,21 @@ object FilexMigrations {
             db.execSQL("ALTER TABLE `new_shown_notifications` RENAME TO `shown_notifications`")
         }
     }
+    /** Existing pins become offline-enabled favorites; new favorites may choose offline sync later. */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            val alreadyAdded = db.query("PRAGMA table_info(pins)").use { cursor ->
+                val nameColumn = cursor.getColumnIndex("name")
+                var found = false
+                while (cursor.moveToNext()) {
+                    found = found || cursor.getString(nameColumn) == "offline_enabled"
+                }
+                found
+            }
+            if (!alreadyAdded) {
+                db.execSQL("ALTER TABLE pins ADD COLUMN offline_enabled INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+    }
+
 }
