@@ -9,11 +9,36 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Changed
 
-- The Android DocumentsProvider now exposes one root per signed-in filex
-  account. Document ids from v0.1 are accepted as compatibility aliases when
-  they identify exactly one migrated pin, but tree access granted to the old
-  single "pins" root may need to be re-granted in the Android Files app after
-  upgrading.
+- The active-account concept is removed: the Servers home no longer marks any
+  account as active, and notifications/shares are per-server destinations.
+- Pins are reframed as favorites: starring a file or folder is a lightweight
+  bookmark; offline sync is a separate per-favorite toggle. Existing pins
+  migrate to offline-enabled favorites without re-downloading.
+
+## [0.2.0] - 2026-12-09
+
+### Added
+
+- Multi-server support: several filex accounts signed in simultaneously, each
+  with isolated credentials, data, pins, transfers, notifications and sync.
+- Servers home screen: hierarchy of servers, their storages and drill-down
+  into files.
+- Per-account roots in the Android DocumentsProvider (Files app), with legacy
+  document-id aliases accepted only when they resolve unambiguously.
+- Two-server integration test coverage: same remote paths on both servers,
+  concurrent syncs and transfers, stopped-server recovery, per-account
+  re-authentication and selective sign-out.
+
+### Changed
+
+- All background work (pin sync, transfers, notification polling) is scoped
+  per account and validated against durable rows; no global or active-account
+  fallback exists.
+- UnifiedPush instances are per account; the migrated account keeps the
+  existing registration.
+- On upgrade from v0.1.x, all existing data migrates in place to the legacy
+  account: pins, mirrors, baselines, transfer queue and notification state are
+  preserved; re-authentication is not required.
 
 ## [0.1.0] - 2026-12-08
 
