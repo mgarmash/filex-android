@@ -375,8 +375,11 @@
     <string name="removed_from_favorites">Удалено из избранного</string>
     <string name="favorite_error">Не удалось обновить избранное</string>
     <string name="offline_sync">Офлайн-синхронизация</string>
+    <string name="enable_offline_sync">Включить офлайн-синхронизацию</string>
+    <string name="disable_offline_sync">Отключить офлайн-синхронизацию</string>
     <string name="offline_sync_enabled">Офлайн-синхронизация включена</string>
     <string name="offline_sync_disabled">Офлайн-синхронизация отключена</string>
+    <string name="favorites_actions">Действия избранного</string>
     <string name="favorite_bookmark_only">Только закладка — не офлайн</string>
     <string name="unpin_changes_title">Удалить офлайн-данные?</string>
     <plurals name="unpin_pending_uploads">
@@ -410,11 +413,6 @@
     <string name="pin_freshness_offline_unknown">Офлайн-копия, актуальность неизвестна</string>
     <string name="pin_freshness_unknown_short">Офлайн · неизвестно</string>
 
-    <string name="offline_summary_title">Офлайн-хранилище</string>
-    <string name="offline_pins_size_format">Офлайн-копии: %1$s</string>
-    <string name="view_cache_size_format">Кэш просмотра: %1$s</string>
-    <string name="clear_cache">Очистить кэш</string>
-    <string name="cache_cleared">Кэш просмотра очищен</string>
     <string name="sync_all">Синхронизировать всё</string>
     <string name="no_pins_title">Пока нет избранного</string>
     <string name="no_pins_body">Отметьте файл или папку звездой, чтобы найти их здесь. Офлайн-синхронизация выключена, пока вы не включите её.</string>

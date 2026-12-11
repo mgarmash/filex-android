@@ -377,8 +377,16 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `Favorites` and `Transfers` are aggregate screens labelled/grouped by
   account, and row actions/details use the row-owning account. Favorites
   include plain bookmarks and offline-enabled rows; only offline-enabled rows
-  expose sync state, while plain rows navigate back to their browse location
-  online. `Shares` and `Notifications` are per-server screens reached from
+  expose freshness/sync state. Favorite folders open their browse location,
+  while favorite files use the same local-or-download open path as browse rows.
+  Each favorite row has exactly an offline-sync toggle and a filled unfavorite
+  star; a plain favorite covered by an offline-enabled parent shows that
+  inherited state as a disabled filled offline icon rather than an
+  independently syncable root. Cache sizes and cache reset actions live in
+  Settings, with only manual sync-all in the Favorites top-bar overflow.
+  Browse rows carry a reactive star fast path for the same
+  favorite/unfavorite operations.
+  `Shares` and `Notifications` are per-server screens reached from
   `AccountDetail(accountId)`; More lists each account once in its Accounts
   section instead of duplicating per-account destination rows. The bell badge
   aggregates unread counts across accounts, while notification rows and deep

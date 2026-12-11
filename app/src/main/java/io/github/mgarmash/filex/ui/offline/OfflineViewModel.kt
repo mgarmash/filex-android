@@ -18,8 +18,6 @@ import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.work.SyncPinWorker
 import io.github.mgarmash.filex.work.SyncScheduler
-import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +30,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class PinListItem(
     val pin: PinRow,
@@ -43,8 +40,6 @@ data class PinListItem(
 
 data class OfflineUiState(
     val pins: List<PinListItem> = emptyList(),
-    val pinsBytes: Long = 0,
-    val cacheBytes: Long = 0,
     val actionInProgress: Boolean = false,
     val networkAvailable: Boolean = true,
 )
@@ -56,7 +51,6 @@ private data class FreshnessContext(
 )
 
 sealed interface OfflineEvent {
-    data object CacheCleared : OfflineEvent
     data object Removed : OfflineEvent
     data object OfflineEnabled : OfflineEvent
     data object OfflineDisabled : OfflineEvent
@@ -86,7 +80,6 @@ class OfflineViewModel(
     private val settingsStore: SettingsStore,
     workManager: WorkManager,
 ) : ViewModel() {
-    private val cacheBytes = MutableStateFlow(0L)
     private val actionInProgress = MutableStateFlow(false)
     private val _events = MutableSharedFlow<OfflineEvent>(extraBufferCapacity = 2)
     val events: SharedFlow<OfflineEvent> = _events.asSharedFlow()
@@ -111,10 +104,9 @@ class OfflineViewModel(
     val uiState: StateFlow<OfflineUiState> = combine(
         pinRepository.observeAllPins(),
         workInfos,
-        cacheBytes,
         actionInProgress,
         freshnessContext,
-    ) { pins, infos, cache, acting, freshness ->
+    ) { pins, infos, acting, freshness ->
         val progressByPin = infos.mapNotNull { info ->
             val pinId = info.progress.getLong(SyncPinWorker.KEY_PIN_ID, -1L)
             if (pinId >= 0 && (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED)) {
@@ -145,37 +137,10 @@ class OfflineViewModel(
                     coveringPin = covering,
                 )
             },
-            pinsBytes = pins.filter { it.offlineEnabled }.sumOf { it.localBytes },
-            cacheBytes = cache,
             actionInProgress = acting,
             networkAvailable = freshness.networkAvailable,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OfflineUiState())
-
-    init {
-        refreshCacheSize()
-    }
-
-    fun refreshCacheSize() {
-        viewModelScope.launch {
-            cacheBytes.value = withContext(Dispatchers.IO) { directoryBytes(File(context.cacheDir, "open")) }
-        }
-    }
-
-    fun clearCache() {
-        viewModelScope.launch {
-            actionInProgress.value = true
-            try {
-                withContext(Dispatchers.IO) {
-                    File(context.cacheDir, "open").listFiles()?.forEach { it.deleteRecursively() }
-                }
-                refreshCacheSize()
-                _events.emit(OfflineEvent.CacheCleared)
-            } finally {
-                actionInProgress.value = false
-            }
-        }
-    }
 
     fun syncAll() {
         viewModelScope.launch {
@@ -245,12 +210,6 @@ class OfflineViewModel(
                 UnpinResult.Missing, is UnpinResult.Error -> _events.emit(OfflineEvent.ActionFailed)
             }
         }
-    }
-
-    private fun directoryBytes(file: File): Long = when {
-        file.isFile -> file.length()
-        file.isDirectory -> file.listFiles()?.sumOf(::directoryBytes) ?: 0L
-        else -> 0L
     }
 
     class Factory(

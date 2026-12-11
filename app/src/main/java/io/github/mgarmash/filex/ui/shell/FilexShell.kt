@@ -430,9 +430,6 @@ private fun SignedInNavHost(
                 composable<Favorites> {
                     OfflineRoute(
                         container = container,
-                        onOpenPin = { accountId, pinId ->
-                            navController.navigate(PinDetail(accountId = accountId.value, id = pinId))
-                        },
                         onOpenFolder = { accountId, path, selectedPath ->
                             openFolderInHierarchy(accountId, path, selectedPath)
                         },

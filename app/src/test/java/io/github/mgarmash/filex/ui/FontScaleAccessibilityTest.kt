@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import coil3.ImageLoader
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
@@ -168,15 +167,9 @@ class FontScaleAccessibilityTest {
                 OfflineContent(
                     state = OfflineUiState(
                         pins = listOf(PinListItem(pin, freshness = PinFreshness.STALE_ERROR)),
-                        pinsBytes = pin.localBytes,
-                        cacheBytes = 1_024L,
                     ),
                     accountLabels = mapOf(pin.accountId to "Test server"),
-                    onSyncAll = {},
-                    onClearCache = {},
-                    onOpenPin = { _, _ -> },
-                    onSyncNow = {},
-                    onOpenFolder = { _, _, _ -> },
+                    onOpenFavorite = {},
                     onRemove = {},
                     onEnableOffline = {},
                     onDisableOffline = {},
@@ -185,24 +178,25 @@ class FontScaleAccessibilityTest {
             }
         }
 
-        composeRule.onNodeWithTag("offline-summary").assertIsDisplayed()
-        composeRule.onNodeWithText("Sync all").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline-summary").assertDoesNotExist()
         composeRule.onNodeWithTag("pin-row-1")
             .assertIsDisplayed()
             .assertHasClickAction()
         val pinConfig = composeRule.onNodeWithTag("pin-row-1").fetchSemanticsNode().config
         val pinText = pinConfig.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ")
-        assertTrue(pinText.contains("Files://docs"))
+        assertTrue(pinText.contains("docs"))
         assertTrue(pinText.contains("Stale / error"))
         org.junit.Assert.assertEquals(Role.Button, pinConfig.getOrNull(SemanticsProperties.Role))
         assertMinHeight("pin-row-1")
-        composeRule.onNodeWithTag("pin-sync-1", useUnmergedTree = true)
+        composeRule.onNodeWithTag("pin-offline-toggle-1", useUnmergedTree = true)
             .assertIsDisplayed()
             .assertHasClickAction()
-        composeRule.onNodeWithTag("pin-open-1", useUnmergedTree = true)
+        composeRule.onNodeWithTag("pin-favorite-toggle-1", useUnmergedTree = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithTag("pin-remove-1", useUnmergedTree = true)
-            .assertIsDisplayed()
+            .assertHasClickAction()
+        composeRule.onNodeWithTag("pin-sync-1", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-open-1", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("pin-remove-1", useUnmergedTree = true).assertDoesNotExist()
     }
 
     private fun assertMinHeight(tag: String) {

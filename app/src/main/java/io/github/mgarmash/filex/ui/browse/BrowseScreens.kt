@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -359,6 +360,10 @@ fun FolderRoute(
         }
     }
 
+    fun toggleFavorite(entry: RemoteEntry) {
+        if (exactPin(entry) == null) favoriteEntry(entry) else unpinEntry(entry)
+    }
+
     fun setOffline(entry: RemoteEntry, enabled: Boolean, discard: Boolean = false) {
         scope.launch {
             if (enabled) {
@@ -463,6 +468,7 @@ fun FolderRoute(
             onOpenFile = { openPinnedOrRemote(it, OpenFileAction.VIEW) },
             onShowDetails = { detailsEntry = it },
             onShowActions = { actionsEntry = it },
+            onToggleFavorite = ::toggleFavorite,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -490,7 +496,7 @@ fun FolderRoute(
                 favorite = exactPin(entry) != null,
                 onToggleFavorite = {
                     actionsEntry = null
-                    if (exactPin(entry) == null) favoriteEntry(entry) else unpinEntry(entry)
+                    toggleFavorite(entry)
                 },
                 onShowDetails = {
                     actionsEntry = null
@@ -757,6 +763,7 @@ fun FolderBrowseContent(
     onOpenFile: (RemoteEntry) -> Unit,
     onShowDetails: (RemoteEntry) -> Unit,
     onShowActions: (RemoteEntry) -> Unit = onShowDetails,
+    onToggleFavorite: (RemoteEntry) -> Unit = {},
     modifier: Modifier = Modifier,
     availability: Map<String, PinBadgeState> = emptyMap(),
     downloadProgress: Map<String, Pair<Long, Long>> = emptyMap(),
@@ -808,6 +815,7 @@ fun FolderBrowseContent(
                         },
                         onShowDetails = { onShowDetails(entry) },
                         onShowActions = { onShowActions(entry) },
+                        onToggleFavorite = { onToggleFavorite(entry) },
                         badge = availability[entry.path.toString()] ?: PinBadgeState(Availability.ONLINE),
                         downloadProgress = downloadProgress[entry.path.toString()],
                         offlineMode = state.refreshError == RefreshError.OFFLINE || state.offlineOnly,
@@ -833,6 +841,7 @@ private fun BrowseEntryRow(
     onClick: () -> Unit,
     onShowDetails: () -> Unit,
     onShowActions: () -> Unit = onShowDetails,
+    onToggleFavorite: () -> Unit = {},
     badge: PinBadgeState = PinBadgeState(Availability.ONLINE),
     downloadProgress: Pair<Long, Long>? = null,
     offlineMode: Boolean = false,
@@ -888,12 +897,20 @@ private fun BrowseEntryRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (badge.favorite) {
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.testTag("favorite-toggle-${entry.path}"),
+                ) {
                     Icon(
-                        Icons.Default.Star,
-                        contentDescription = stringResource(R.string.favorite),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(end = 4.dp).size(18.dp),
+                        imageVector = if (badge.favorite) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = stringResource(
+                            if (badge.favorite) R.string.remove_from_favorites else R.string.add_to_favorites,
+                        ),
+                        tint = if (badge.favorite) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
                 val pinId = badge.pinId
