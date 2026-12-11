@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,8 +16,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -95,7 +92,6 @@ fun serverSyncPresentation(
 @Composable
 fun ServersRoute(
     container: AppContainer,
-    invalidAccountLink: Boolean,
     onOpenAccount: (AccountId) -> Unit,
     onAddAccount: () -> Unit,
     modifier: Modifier = Modifier,
@@ -118,7 +114,6 @@ fun ServersRoute(
 
     ServersContent(
         items = items,
-        invalidAccountLink = invalidAccountLink,
         onOpenAccount = onOpenAccount,
         onAddAccount = onAddAccount,
         modifier = modifier,
@@ -128,7 +123,6 @@ fun ServersRoute(
 @Composable
 fun ServersContent(
     items: List<ServerListItem>,
-    invalidAccountLink: Boolean,
     onOpenAccount: (AccountId) -> Unit,
     onAddAccount: () -> Unit,
     modifier: Modifier = Modifier,
@@ -155,63 +149,10 @@ fun ServersContent(
                 .padding(innerPadding),
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
-            if (invalidAccountLink) {
-                item(key = "invalid-account-link") {
-                    InvalidAccountLinkCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .testTag("servers-invalid-account-error"),
-                    )
-                }
-            }
             items(items, key = { it.account.id.value }) { item ->
                 ServerRow(
                     item = item,
                     onClick = { onOpenAccount(item.account.id) },
-                )
-            }
-            item(key = "add-account") {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.add_account)) },
-                    leadingContent = { Icon(Icons.Default.Add, contentDescription = null) },
-                    modifier = Modifier
-                        .semantics(mergeDescendants = true) {}
-                        .clickable(
-                            onClickLabel = stringResource(R.string.add_account),
-                            role = Role.Button,
-                            onClick = onAddAccount,
-                        )
-                        .testTag("servers-add-account-row"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun InvalidAccountLinkCard(modifier: Modifier = Modifier) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
-        modifier = modifier,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(16.dp),
-        ) {
-            Icon(Icons.Default.ErrorOutline, contentDescription = null)
-            Column {
-                Text(
-                    stringResource(R.string.invalid_account_link_title),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                    stringResource(R.string.invalid_account_link_body),
-                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }

@@ -133,7 +133,6 @@ class FontScaleAccessibilityTest {
                             pinStatuses = listOf(PinStatus.SYNCING),
                         ),
                     ),
-                    invalidAccountLink = false,
                     onOpenAccount = {},
                     onAddAccount = {},
                 )
