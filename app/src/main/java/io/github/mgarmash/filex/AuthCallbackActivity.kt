@@ -1,15 +1,15 @@
 package io.github.mgarmash.filex
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import io.github.mgarmash.filex.data.repo.AuthResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class AuthCallbackActivity : Activity() {
+class AuthCallbackActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val state = intent.data?.getQueryParameter("state")

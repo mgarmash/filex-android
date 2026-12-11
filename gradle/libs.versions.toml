@@ -7,6 +7,7 @@ ksp = "2.3.14"
 # Compose BOM 2026.11.01 requires compileSdk 37.1, while the MVP pins compileSdk 37.0.
 composeBom = "2026.09.00"
 activityCompose = "1.13.0"
+appcompat = "1.7.1"
 lifecycle = "2.11.1"
 navigationCompose = "2.10.2"
 room = "2.8.5"
@@ -40,6 +41,7 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
