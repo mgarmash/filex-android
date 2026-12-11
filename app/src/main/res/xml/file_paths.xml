@@ -2,6 +2,7 @@
 <paths>
     <cache-path name="diagnostics" path="diag/" />
     <cache-path name="open" path="open/" />
-    <cache-path name="updates" path="updates/" />
+    <cache-path name="legacy-updates" path="updates/" />
     <files-path name="pins" path="pins/" />
+    <files-path name="updates" path="updates/" />
 </paths>
