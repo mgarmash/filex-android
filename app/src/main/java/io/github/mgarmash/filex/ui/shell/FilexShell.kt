@@ -203,9 +203,8 @@ private fun SignedInNavHost(
     fun navigateFilesHomeDestination() {
         val singleAccount = accounts.singleOrNull()
         if (singleAccount != null) {
-            navController.openServerLocation(
+            navController.openStorageListInFilesHierarchy(
                 accountId = singleAccount.id,
-                serverLocations = serverLocations,
                 includeServersRoot = false,
             )
         } else {
@@ -456,12 +455,15 @@ private fun SignedInNavHost(
                     )
                 }
             }
-            if (invalidAccountLink) {
+            val showInvalidAccountLink = invalidAccountLink &&
+                bottomTabForDestination(backStackEntry?.destination) == FilexBottomTab.FILES
+            if (showInvalidAccountLink) {
                 InvalidAccountLinkCard(
                     showServerChooserHint = accounts.size != 1,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("invalid-account-link-error"),
                 )
             }
             NavHost(

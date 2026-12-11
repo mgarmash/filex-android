@@ -84,6 +84,30 @@ class FilesHomeNavigationTest {
     }
 
     @Test
+    fun openingRememberedLocationFromStorageStartKeepsOneStorageRoot() {
+        lateinit var navController: NavHostController
+        composeRule.setContent {
+            navController = rememberNavController()
+            TestFilesNavHost(navController, startDestination = Storages(first.value))
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            navController.openServerLocation(
+                first,
+                mapOf(first to "Files://docs/inbox"),
+                includeServersRoot = false,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("storages", "folder"), routeNames(navController))
+        composeRule.runOnIdle { assertTrue(navController.popBackStack()) }
+        assertEquals(listOf("storages"), routeNames(navController))
+        composeRule.runOnIdle { assertFalse(navController.popBackStack()) }
+    }
+
+    @Test
     fun collapsingToSingleAccountPreservesTheWholeFolderChain() {
         val navController = testNavHost()
         val folders = listOf(
