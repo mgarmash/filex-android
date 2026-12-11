@@ -4,37 +4,36 @@ Instructions for implementation agents working in this repository.
 
 ## Read first
 
-1. `docs/PLAN.md` - decisions, task list, dependencies, definition of done.
-2. Your task spec in `docs/tasks/T-NN-*.md` - the scope you implement.
-3. `docs/ARCHITECTURE.md` - binding module contracts (names, signatures, schema).
-4. The ADRs your task cites in `docs/adr/`.
-5. `docs/FILEX-API-NOTES.md` - verified wire formats of filex v0.62.1.
-6. `docs/REQUIREMENTS.md`, `docs/VISION.md` - product intent and IDs.
+1. Your GitHub issue — fetch it with `gh issue view <n> -R mgarmash/filex-android`.
+   It is your scope and acceptance criteria (binding). Work is tracked in the
+   GitHub project "filex-android", not in repository documents.
+2. `docs/ARCHITECTURE.md` - binding module contracts (names, signatures, schema).
+3. The ADRs in `docs/adr/` relevant to your change.
+4. `docs/FILEX-API-NOTES.md` - verified wire formats of filex v0.62.1.
+5. `docs/REQUIREMENTS.md`, `docs/VISION.md` - product intent and IDs.
 
-## Current phase: implementation (MVP v0.1)
+## Current phase: rolling product development
 
-The decomposition in `docs/PLAN.md` is approved by the repository owner.
-Implement exactly your task's scope. If the spec is wrong or incomplete, do
+Implement exactly your issue's scope. If the issue is wrong or incomplete, do
 the closest correct thing, and say so in the PR under "Deviations"; do not
-invent features (put ideas under "Later" in `docs/PLAN.md`).
+invent features (file a new `Idea:` issue instead).
 
 ## Workflow for one task
 
-1. Work in your own git worktree/branch `t-NN-<short-slug>` from the latest
-   `origin/main`. Never commit to `main` directly.
-2. Build with `scripts/gradlew-locked <tasks>` (created by T-01), never with
+1. Work in your own git worktree/branch `<fix|feat>-<short-slug>` from the
+   latest `origin/main`. Never commit to `main` directly.
+2. Build with `scripts/gradlew-locked <tasks>` (in scripts/), never with
    bare `./gradlew` on the shared build machine: it serialises Gradle builds
    (the machine has ~3 GB of free RAM). It sources `~/opt/android-env.sh`
    (JDK 17, Android SDK in `~/opt/android-sdk`) when `JAVA_HOME` is unset.
-   Run the narrowest tasks that cover your change while iterating, and the
-   spec's acceptance commands before opening the PR.
+   Run the narrowest tasks that cover your change while iterating, and the issue's acceptance commands before opening the PR.
 3. Commit in small logical steps with clear messages.
 4. Push the branch and open a PR with `gh pr create` against `main`:
-   title `T-NN: <title>`, body with `Closes #<task issue>`, the requirement
-   IDs, "What was verified" (exact commands + results), "Not verified",
-   "Deviations". Wait for CI (`gh pr checks --watch`) and fix failures.
+   body with `Closes #<issue>`, "What was verified" (exact commands +
+   results), "Not verified", "Deviations". Wait for CI
+   (`gh pr checks --watch`) and fix failures.
 5. Do not merge your PR; the lead reviews and merges.
-6. Keep the PR to your task. If you must touch another module's public
+6. Keep the PR to your issue. If you must touch another module's public
    contract, update `docs/ARCHITECTURE.md` in the same PR and call it out.
 
 ## Implementation rules
