@@ -41,13 +41,14 @@ open class ApkSignatureVerifier(
 
     private fun getPackageArchiveInfo(packageManager: PackageManager, path: String): PackageInfo? = runCatching {
         if (Build.VERSION.SDK_INT >= 33) {
+            @Suppress("DEPRECATION")
             packageManager.getPackageArchiveInfo(
                 path,
-                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
+                PackageManager.PackageInfoFlags.of((PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES).toLong()),
             )
         } else if (Build.VERSION.SDK_INT >= 28) {
             @Suppress("DEPRECATION")
-            packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES)
+            packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES)
         } else {
             @Suppress("DEPRECATION")
             packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
@@ -56,13 +57,14 @@ open class ApkSignatureVerifier(
 
     private fun getInstalledPackageInfo(packageManager: PackageManager): PackageInfo? = runCatching {
         if (Build.VERSION.SDK_INT >= 33) {
+            @Suppress("DEPRECATION")
             packageManager.getPackageInfo(
                 context.packageName,
-                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
+                PackageManager.PackageInfoFlags.of((PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES).toLong()),
             )
         } else if (Build.VERSION.SDK_INT >= 28) {
             @Suppress("DEPRECATION")
-            packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES)
         } else {
             @Suppress("DEPRECATION")
             packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
@@ -78,12 +80,13 @@ open class ApkSignatureVerifier(
         }
 
     private fun signerDigests(packageInfo: PackageInfo): Set<String> {
-        val signatures = if (Build.VERSION.SDK_INT >= 28) {
+        val signingInfoSignatures = if (Build.VERSION.SDK_INT >= 28) {
             packageInfo.signingInfo?.apkContentsSigners?.toList().orEmpty()
         } else {
-            @Suppress("DEPRECATION")
-            packageInfo.signatures?.toList().orEmpty()
+            emptyList()
         }
+        @Suppress("DEPRECATION")
+        val signatures = signingInfoSignatures.ifEmpty { packageInfo.signatures?.toList().orEmpty() }
         return signatures.map { signature ->
             sha256Hex(signature.toByteArray())
         }.toSet()
