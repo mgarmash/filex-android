@@ -1,17 +1,24 @@
 package io.github.mgarmash.filex.ui.settings
 
 import androidx.work.WorkInfo
+import io.github.mgarmash.filex.data.settings.DownloadedUpdate
+import io.github.mgarmash.filex.data.settings.DownloadedUpdateVerificationFailure
+import io.github.mgarmash.filex.data.settings.DownloadedUpdateVerificationFailureReason
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.update.ApkSignatureVerifier
 import io.github.mgarmash.filex.update.AppUpdateChecker
 import io.github.mgarmash.filex.update.AvailableUpdate
+import io.github.mgarmash.filex.update.DownloadedUpdateStateManager
 import io.github.mgarmash.filex.update.ReleaseAsset
+import io.github.mgarmash.filex.update.UpdateApkStorage
 import io.github.mgarmash.filex.update.UpdateDownloadScheduler
 import io.github.mgarmash.filex.update.UpdateSelection
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -19,7 +26,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -106,7 +114,7 @@ class UpdateViewModelTest {
     }
 
     @Test
-    fun enqueueUsesUnmeteredPreference() = runTest {
+    fun enqueueUsesUnmeteredPreferenceAndClearsVerificationFailure() = runTest {
         val mainDispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(mainDispatcher)
         val context = RuntimeEnvironment.getApplication()
@@ -122,10 +130,76 @@ class UpdateViewModelTest {
         )
         advanceUntilIdle()
 
+        val failure = DownloadedUpdateVerificationFailure(
+            versionName = "0.4.0",
+            reason = DownloadedUpdateVerificationFailureReason.UNREADABLE,
+            detectedAt = 123L,
+        )
+        settingsStore.setDownloadedUpdateVerificationFailure(failure)
+        advanceUntilIdle()
+        assertEquals(failure, viewModel.uiState.value.downloadedUpdateVerificationFailure)
+
         viewModel.enqueueDownload(update)
 
         assertEquals(update, scheduler.enqueued.single().first)
         assertEquals(false, scheduler.enqueued.single().second)
+        assertNull(viewModel.uiState.value.downloadedUpdateVerificationFailure)
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (settingsStore.downloadedUpdateVerificationFailure.first() != null && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+            advanceUntilIdle()
+        }
+        assertNull(settingsStore.downloadedUpdateVerificationFailure.first())
+        settingsStore.clear()
+    }
+
+    @Test
+    fun failedInstallVerificationLeavesAPersistentReasonSpecificStatus() = runTest {
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(mainDispatcher)
+        val context = RuntimeEnvironment.getApplication()
+        val settingsStore = SettingsStore(context)
+        settingsStore.clear()
+        val updatesDir = File(context.filesDir, "updates").apply { mkdirs() }
+        val apk = File(updatesDir, "filex-0.4.0.apk").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val downloaded = DownloadedUpdate(
+            versionName = "0.4.0",
+            versionCode = 400,
+            tag = "v0.4.0",
+            apkPath = apk.absolutePath,
+            sha256 = "a".repeat(64),
+            size = 3L,
+            downloadedAt = 123L,
+        )
+        settingsStore.setDownloadedUpdate(downloaded)
+        val viewModel = newViewModel(
+            settingsStore = settingsStore,
+            checker = { _, _ -> UpdateSelection.UpToDate },
+        )
+        advanceUntilIdle()
+        assertEquals(downloaded, viewModel.uiState.value.downloadedUpdate)
+
+        viewModel.installDownloadedUpdate()
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (
+            (
+                settingsStore.downloadedUpdate.first() != null ||
+                    settingsStore.downloadedUpdateVerificationFailure.first() == null
+                ) &&
+            System.nanoTime() < deadline
+        ) {
+            Thread.sleep(10)
+            advanceUntilIdle()
+        }
+        advanceUntilIdle()
+
+        assertNull(settingsStore.downloadedUpdate.first())
+        val failure = settingsStore.downloadedUpdateVerificationFailure.first()
+        assertNotNull(failure)
+        assertEquals("0.4.0", failure!!.versionName)
+        assertEquals(DownloadedUpdateVerificationFailureReason.UNREADABLE, failure.reason)
+        assertEquals(failure, viewModel.uiState.value.downloadedUpdateVerificationFailure)
+        apk.delete()
         settingsStore.clear()
     }
 
@@ -142,6 +216,12 @@ class UpdateViewModelTest {
             updateChecker = checker,
             updateDownloadScheduler = scheduler,
             apkSignatureVerifier = ApkSignatureVerifier(context),
+            downloadedUpdateStateManager = DownloadedUpdateStateManager(
+                settingsStore = settingsStore,
+                apkStorage = UpdateApkStorage(context.filesDir, context.cacheDir),
+                currentVersionName = "0.3.0",
+                currentVersionCode = 300,
+            ),
             currentVersionName = "0.3.0",
             currentVersionCode = 300,
             releaseUpdatesSupported = releaseUpdatesSupported,

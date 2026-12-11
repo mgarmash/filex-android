@@ -8,11 +8,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.data.settings.DownloadedUpdate
+import io.github.mgarmash.filex.data.settings.DownloadedUpdateVerificationFailure
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.update.ApkSignatureVerifier
 import io.github.mgarmash.filex.update.ApkVerificationResult
 import io.github.mgarmash.filex.update.AppUpdateChecker
 import io.github.mgarmash.filex.update.AvailableUpdate
+import io.github.mgarmash.filex.update.DownloadedUpdateStateManager
 import io.github.mgarmash.filex.update.GitHubApiException
 import io.github.mgarmash.filex.update.RELEASE_APPLICATION_ID
 import io.github.mgarmash.filex.update.ReleaseCatalog
@@ -65,6 +67,7 @@ data class UpdateUiState(
     val checkState: UpdateCheckState = UpdateCheckState.Idle,
     val downloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val downloadedUpdate: DownloadedUpdate? = null,
+    val downloadedUpdateVerificationFailure: DownloadedUpdateVerificationFailure? = null,
 )
 
 sealed interface UpdateEvent {
@@ -78,6 +81,7 @@ class UpdateViewModel(
     private val updateChecker: AppUpdateChecker,
     private val updateDownloadScheduler: UpdateDownloadScheduler,
     private val apkSignatureVerifier: ApkSignatureVerifier,
+    private val downloadedUpdateStateManager: DownloadedUpdateStateManager,
     currentVersionName: String,
     currentVersionCode: Int,
     releaseUpdatesSupported: Boolean,
@@ -107,12 +111,35 @@ class UpdateViewModel(
         }
         viewModelScope.launch {
             settingsStore.downloadedUpdate.collect { update ->
-                if (update != null && !isStoredUpdateUsable(update)) {
-                    withContext(ioDispatcher) { File(update.apkPath).delete() }
-                    settingsStore.setDownloadedUpdate(null)
-                } else {
-                    _uiState.update { it.copy(downloadedUpdate = update) }
+                if (update == null) {
+                    _uiState.update { it.copy(downloadedUpdate = null) }
+                    return@collect
                 }
+                val stillUpgrade = ReleaseCatalog.isVersionNameUpgrade(
+                    candidateVersionName = update.versionName,
+                    currentVersionName = _uiState.value.currentVersionName,
+                    currentVersionCode = _uiState.value.currentVersionCode,
+                )
+                val fileExists = withContext(ioDispatcher) { File(update.apkPath).isFile }
+                when {
+                    !stillUpgrade -> withContext(ioDispatcher) {
+                        downloadedUpdateStateManager.discardAsNoLongerUpgrade(update)
+                    }
+                    !fileExists -> withContext(ioDispatcher) {
+                        downloadedUpdateStateManager.discardInvalid(
+                            update = update,
+                            verification = null,
+                            fileExists = false,
+                            source = "settings-observer",
+                        )
+                    }
+                    else -> _uiState.update { it.copy(downloadedUpdate = update) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            settingsStore.downloadedUpdateVerificationFailure.collect { failure ->
+                _uiState.update { it.copy(downloadedUpdateVerificationFailure = failure) }
             }
         }
         viewModelScope.launch {
@@ -176,6 +203,8 @@ class UpdateViewModel(
             -> return
             else -> Unit
         }
+        _uiState.update { it.copy(downloadedUpdateVerificationFailure = null) }
+        viewModelScope.launch { downloadedUpdateStateManager.clearVerificationFailure() }
         updateDownloadScheduler.enqueue(update, _uiState.value.unmeteredOnly)
     }
 
@@ -183,12 +212,26 @@ class UpdateViewModel(
         val update = _uiState.value.downloadedUpdate ?: return
         viewModelScope.launch {
             val apk = File(update.apkPath)
-            val verification = withContext(ioDispatcher) {
-                apkSignatureVerifier.verifyDownloadedApk(apk, update.versionCode)
+            val fileExists = withContext(ioDispatcher) { apk.isFile }
+            val verification = if (fileExists) {
+                withContext(ioDispatcher) {
+                    apkSignatureVerifier.verifyDownloadedApk(apk, update.versionCode)
+                }
+            } else {
+                null
             }
-            if (verification != ApkVerificationResult.MATCH) {
-                withContext(ioDispatcher) { apk.delete() }
-                settingsStore.setDownloadedUpdate(null)
+            if (fileExists && verification == ApkVerificationResult.MATCH) {
+                downloadedUpdateStateManager.logInstallVerificationPassed(update, source = "settings-install")
+            }
+            if (!fileExists || verification != ApkVerificationResult.MATCH) {
+                withContext(ioDispatcher) {
+                    downloadedUpdateStateManager.discardInvalid(
+                        update = update,
+                        verification = verification,
+                        fileExists = fileExists,
+                        source = "settings-install",
+                    )
+                }
                 _events.emit(UpdateEvent.DownloadInvalid)
             } else if (!canRequestPackageInstalls()) {
                 _events.emit(UpdateEvent.OpenUnknownAppSources)
@@ -196,14 +239,6 @@ class UpdateViewModel(
                 _events.emit(UpdateEvent.InstallDownloadedUpdate(update.apkPath))
             }
         }
-    }
-
-    private suspend fun isStoredUpdateUsable(update: DownloadedUpdate): Boolean = withContext(ioDispatcher) {
-        ReleaseCatalog.isVersionNameUpgrade(
-            candidateVersionName = update.versionName,
-            currentVersionName = _uiState.value.currentVersionName,
-            currentVersionCode = _uiState.value.currentVersionCode,
-        ) && File(update.apkPath).isFile
     }
 
     private fun WorkInfo?.toDownloadState(): UpdateDownloadState {
@@ -240,6 +275,7 @@ class UpdateViewModel(
                 updateChecker = container.appUpdateChecker,
                 updateDownloadScheduler = container.updateDownloadScheduler,
                 apkSignatureVerifier = container.apkSignatureVerifier,
+                downloadedUpdateStateManager = container.downloadedUpdateStateManager,
                 currentVersionName = io.github.mgarmash.filex.BuildConfig.VERSION_NAME,
                 currentVersionCode = io.github.mgarmash.filex.BuildConfig.VERSION_CODE,
                 releaseUpdatesSupported = context.packageName == RELEASE_APPLICATION_ID,

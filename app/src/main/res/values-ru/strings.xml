@@ -313,6 +313,7 @@
     <string name="update_ready_body">Подпись проверена. Нажмите, чтобы установить через системный установщик.</string>
     <string name="update_install_missing_permission">Android требует разрешение на установку скачанных приложений. Откройте настройки, разрешите это для filex и вернитесь.</string>
     <string name="update_download_invalid">Скачанное обновление отсутствует или больше не доверенное. Скачайте его снова.</string>
+    <string name="update_install_file_missing">Файл скачанного обновления отсутствует. Скачайте его снова.</string>
     <string name="update_download_failed_network">Не удалось скачать обновление. Ничего не установлено.</string>
     <string name="update_download_failed_server">GitHub не смог предоставить APK обновления.</string>
     <string name="update_download_failed_checksum">Скачанный APK не совпал с контрольной суммой SHA-256 и был удалён.</string>
