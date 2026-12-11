@@ -12,7 +12,7 @@ class ServerLocationNavigationTest {
     fun openWithoutRememberedLocationLandsOnTargetStorageList() {
         assertEquals(
             listOf(Storages(second.value)),
-            serverLocationDestinations(second, emptyMap()),
+            serverLocationDestinations(second, emptyMap(), includeServersRoot = false),
         )
     }
 
@@ -28,7 +28,23 @@ class ServerLocationNavigationTest {
                 Storages(second.value),
                 Folder(accountId = second.value, path = "Files://second-private"),
             ),
-            serverLocationDestinations(second, locations),
+            serverLocationDestinations(second, locations, includeServersRoot = false),
+        )
+    }
+
+    @Test
+    fun multiAccountShapeKeepsServersBelowTheTargetServerSubtree() {
+        assertEquals(
+            listOf(
+                Servers,
+                Storages(second.value),
+                Folder(accountId = second.value, path = "Files://second-private"),
+            ),
+            serverLocationDestinations(
+                second,
+                mapOf(second to "Files://second-private"),
+                includeServersRoot = true,
+            ),
         )
     }
 
@@ -41,8 +57,7 @@ class ServerLocationNavigationTest {
 
         assertEquals(
             listOf(Storages(second.value)),
-            serverLocationDestinations(second, locations),
+            serverLocationDestinations(second, locations, includeServersRoot = false),
         )
     }
-
 }

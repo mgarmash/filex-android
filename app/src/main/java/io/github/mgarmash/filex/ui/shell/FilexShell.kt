@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.ui.shell
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -64,8 +67,12 @@ import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.nav.About
 import io.github.mgarmash.filex.nav.isValidRememberedServerPath
+import io.github.mgarmash.filex.nav.folderChainForAccount
+import io.github.mgarmash.filex.nav.openFolderChainInFilesHierarchy
 import io.github.mgarmash.filex.nav.openFolderInFilesHierarchy
 import io.github.mgarmash.filex.nav.openServerLocation
+import io.github.mgarmash.filex.nav.openServersHome
+import io.github.mgarmash.filex.nav.openStorageListInFilesHierarchy
 import io.github.mgarmash.filex.nav.AccountDetail
 import io.github.mgarmash.filex.nav.AddAccount
 import io.github.mgarmash.filex.nav.Diagnostics
@@ -113,9 +120,11 @@ fun FilexRoot(
 ) {
     val initialized by container.accountRepository.initialized.collectAsStateWithLifecycle()
     val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = null)
+    val serverLocations by container.settingsStore.serverLocations.collectAsStateWithLifecycle(initialValue = null)
 
     val accountList = accounts
-    if (!initialized || accountList == null) {
+    val initialServerLocations = serverLocations
+    if (!initialized || accountList == null || initialServerLocations == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
@@ -124,6 +133,8 @@ fun FilexRoot(
     } else {
         SignedInNavHost(
             container = container,
+            initialAccounts = accountList,
+            initialServerLocations = initialServerLocations,
             deepLinkIntent = deepLinkIntent,
             onDeepLinkConsumed = onDeepLinkConsumed,
             modifier = modifier,
@@ -154,16 +165,20 @@ private fun SignedOutNavHost(container: AppContainer, modifier: Modifier = Modif
 @Composable
 private fun SignedInNavHost(
     container: AppContainer,
+    initialAccounts: List<ServerAccount>,
+    initialServerLocations: Map<AccountId, String?>,
     deepLinkIntent: Intent?,
     onDeepLinkConsumed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val destination = backStackEntry?.destination
-    val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
+    val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = initialAccounts)
+    val initialFilesStart: Any = remember {
+        initialAccounts.singleOrNull()?.let { Storages(it.id.value) } ?: Servers
+    }
     val authStates by container.accountRepository.observeAuthStates().collectAsStateWithLifecycle(initialValue = emptyMap())
-    val serverLocations by container.settingsStore.serverLocations.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val serverLocations by container.settingsStore.serverLocations.collectAsStateWithLifecycle(initialValue = initialServerLocations)
     val unreadCounts by container.notificationRepository.observeUnreadCounts().collectAsStateWithLifecycle(initialValue = emptyMap())
     val totalUnreadCount = accounts.sumOf { unreadCounts[it.id] ?: 0 }
     val resolvedServerUrls = remember { mutableMapOf<AccountId, String>() }
@@ -181,26 +196,39 @@ private fun SignedInNavHost(
     val scope = rememberCoroutineScope()
 
     var invalidAccountLink by remember { mutableStateOf(false) }
+    var filesShapeAccountCount by remember { mutableStateOf(initialAccounts.size) }
+
+    fun includeServersRoot(): Boolean = accounts.size != 1
+
+    fun navigateFilesHomeDestination() {
+        val singleAccount = accounts.singleOrNull()
+        if (singleAccount != null) {
+            navController.openServerLocation(
+                accountId = singleAccount.id,
+                serverLocations = serverLocations,
+                includeServersRoot = false,
+            )
+        } else {
+            navController.openServersHome()
+        }
+    }
 
     fun navigateFilesHome() {
         invalidAccountLink = false
-        navController.navigate(Servers) {
-            popUpTo<Servers> { inclusive = true }
-            launchSingleTop = true
-        }
+        navigateFilesHomeDestination()
     }
 
     fun openInvalidAccountFallback() {
         invalidAccountLink = true
-        navController.navigate(Servers) {
-            popUpTo<Servers> { inclusive = true }
-            launchSingleTop = true
-        }
+        navigateFilesHomeDestination()
     }
 
-    fun openServer(accountId: AccountId) {
+    fun openServer(
+        accountId: AccountId,
+        includeServersRoot: Boolean = includeServersRoot(),
+    ) {
         invalidAccountLink = false
-        navController.openServerLocation(accountId, serverLocations)
+        navController.openServerLocation(accountId, serverLocations, includeServersRoot)
     }
 
     fun openFolderInHierarchy(
@@ -214,8 +242,12 @@ private fun SignedInNavHost(
             path = path,
             selectedPath = selectedPath,
             trashPath = trashPath,
+            includeServersRoot = includeServersRoot(),
         )
     }
+
+    fun filesFolderChain(accountId: AccountId): List<Folder> =
+        folderChainForAccount(navController.currentBackStack.value, accountId)
 
     suspend fun selectAccountForIntent(intent: Intent): AccountId? {
         val explicitAccountId = intent.getStringExtra(NotificationDeepLinkRouter.EXTRA_ACCOUNT_ID)?.let { raw ->
@@ -264,6 +296,17 @@ private fun SignedInNavHost(
         }
     }
 
+    LaunchedEffect(Unit) {
+        val account = initialAccounts.singleOrNull() ?: return@LaunchedEffect
+        val rememberedPath = initialServerLocations[account.id]
+            ?.takeIf(::isValidRememberedServerPath)
+            ?: return@LaunchedEffect
+        val entry = navController.currentBackStackEntry ?: return@LaunchedEffect
+        if (entry.destination.hasRoute<Storages>() && entry.toRoute<Storages>().accountId == account.id.value) {
+            navController.navigate(Folder(accountId = account.id.value, path = rememberedPath))
+        }
+    }
+
     LaunchedEffect(backStackEntry?.id) {
         val entry = backStackEntry ?: return@LaunchedEffect
         when {
@@ -280,6 +323,68 @@ private fun SignedInNavHost(
                 val route = entry.toRoute<Storages>()
                 parseAccountId(route.accountId)?.let { accountId ->
                     container.settingsStore.setServerLocation(accountId, null)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(accounts.map { it.id.value }) {
+        val accountCount = accounts.size
+        if (accountCount == 0 || accountCount == filesShapeAccountCount) return@LaunchedEffect
+        filesShapeAccountCount = accountCount
+        val entry = navController.currentBackStackEntry ?: return@LaunchedEffect
+        val singleAccount = accounts.singleOrNull()
+        if (singleAccount != null) {
+            when {
+                entry.destination.hasRoute<Servers>() -> navController.openServerLocation(
+                    accountId = singleAccount.id,
+                    serverLocations = serverLocations,
+                    includeServersRoot = false,
+                )
+                entry.destination.hasRoute<Storages>() -> {
+                    val route = entry.toRoute<Storages>()
+                    if (route.accountId == singleAccount.id.value) {
+                        navController.openStorageListInFilesHierarchy(
+                            accountId = singleAccount.id,
+                            includeServersRoot = false,
+                        )
+                    }
+                }
+                entry.destination.hasRoute<Folder>() -> {
+                    val route = entry.toRoute<Folder>()
+                    if (route.accountId == singleAccount.id.value && isValidRememberedServerPath(route.path)) {
+                        navController.openFolderChainInFilesHierarchy(
+                            accountId = singleAccount.id,
+                            folders = filesFolderChain(singleAccount.id),
+                            includeServersRoot = false,
+                        )
+                    }
+                }
+            }
+        } else if (accounts.size > 1) {
+            when {
+                entry.destination.hasRoute<Storages>() -> {
+                    val route = entry.toRoute<Storages>()
+                    if (accounts.any { it.id.value == route.accountId }) {
+                        parseAccountId(route.accountId)?.let { accountId ->
+                            navController.openStorageListInFilesHierarchy(
+                                accountId = accountId,
+                                includeServersRoot = true,
+                            )
+                        }
+                    }
+                }
+                entry.destination.hasRoute<Folder>() -> {
+                    val route = entry.toRoute<Folder>()
+                    if (accounts.any { it.id.value == route.accountId } && isValidRememberedServerPath(route.path)) {
+                        parseAccountId(route.accountId)?.let { accountId ->
+                            navController.openFolderChainInFilesHierarchy(
+                                accountId = accountId,
+                                folders = filesFolderChain(accountId),
+                                includeServersRoot = true,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -326,22 +431,14 @@ private fun SignedInNavHost(
         }
     }
 
-    val onBottomLevel = destination?.hasRoute<Servers>() == true ||
-        destination?.hasRoute<Storages>() == true ||
-        destination?.hasRoute<Favorites>() == true ||
-        destination?.hasRoute<Transfers>() == true ||
-        destination?.hasRoute<More>() == true
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
-            if (onBottomLevel) {
-                FilexBottomBar(
-                    navController = navController,
-                    unreadCount = totalUnreadCount,
-                    onFiles = ::navigateFilesHome,
-                )
-            }
+            FilexBottomBar(
+                navController = navController,
+                unreadCount = totalUnreadCount,
+                onFiles = ::navigateFilesHome,
+            )
         },
     ) { innerPadding ->
         Column(
@@ -359,16 +456,23 @@ private fun SignedInNavHost(
                     )
                 }
             }
+            if (invalidAccountLink) {
+                InvalidAccountLinkCard(
+                    showServerChooserHint = accounts.size != 1,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             NavHost(
                 navController = navController,
-                startDestination = Servers,
+                startDestination = initialFilesStart,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 composable<Servers> {
                     ServersRoute(
                         container = container,
-                        invalidAccountLink = invalidAccountLink,
-                        onOpenAccount = ::openServer,
+                        onOpenAccount = { openServer(it) },
                         onAddAccount = { navController.navigate(AddAccount) },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -398,10 +502,10 @@ private fun SignedInNavHost(
                     ) { accountId ->
                         if (!isValidRememberedServerPath(route.path)) {
                             LaunchedEffect(route.accountId, route.path) {
-                                navController.navigate(Storages(accountId.value)) {
-                                    popUpTo<Servers>()
-                                    launchSingleTop = true
-                                }
+                                navController.openStorageListInFilesHierarchy(
+                                    accountId = accountId,
+                                    includeServersRoot = includeServersRoot(),
+                                )
                             }
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator()
@@ -418,10 +522,10 @@ private fun SignedInNavHost(
                                 },
                                 onBack = { navController.popBackStack() },
                                 onMissingLocation = {
-                                    navController.navigate(Storages(accountId.value)) {
-                                        popUpTo<Servers>()
-                                        launchSingleTop = true
-                                    }
+                                    navController.openStorageListInFilesHierarchy(
+                                        accountId = accountId,
+                                        includeServersRoot = includeServersRoot(),
+                                    )
                                 },
                             )
                         }
@@ -570,11 +674,7 @@ private fun SignedInNavHost(
                             onReauthenticate = {
                                 navController.navigate(Onboarding(reauth = true, accountId = it.value))
                             },
-                            onSignedOut = {
-                                navController.navigate(Servers) {
-                                    popUpTo<Servers> { inclusive = true }
-                                }
-                            },
+                            onSignedOut = ::navigateFilesHome,
                         )
                     }
                 }
@@ -582,7 +682,7 @@ private fun SignedInNavHost(
                     OnboardingScreen(
                         repository = container.accountRepository,
                         reauth = false,
-                        onAuthenticated = ::openServer,
+                        onAuthenticated = { openServer(it, includeServersRoot = true) },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -624,6 +724,32 @@ private fun AccountScopedDestination(
     }
 }
 
+internal enum class FilexBottomTab {
+    FILES,
+    FAVORITES,
+    TRANSFERS,
+    MORE,
+}
+
+internal fun bottomTabForDestination(destination: NavDestination?): FilexBottomTab? = when {
+    destination?.hasRoute<Servers>() == true ||
+        destination?.hasRoute<Storages>() == true ||
+        destination?.hasRoute<Folder>() == true -> FilexBottomTab.FILES
+    destination?.hasRoute<Favorites>() == true ||
+        destination?.hasRoute<PinDetail>() == true -> FilexBottomTab.FAVORITES
+    destination?.hasRoute<Transfers>() == true -> FilexBottomTab.TRANSFERS
+    destination?.hasRoute<More>() == true ||
+        destination?.hasRoute<Shares>() == true ||
+        destination?.hasRoute<Notifications>() == true ||
+        destination?.hasRoute<Settings>() == true ||
+        destination?.hasRoute<NotificationSettings>() == true ||
+        destination?.hasRoute<Diagnostics>() == true ||
+        destination?.hasRoute<About>() == true ||
+        destination?.hasRoute<Licenses>() == true ||
+        destination?.hasRoute<AccountDetail>() == true -> FilexBottomTab.MORE
+    else -> null
+}
+
 @Composable
 private fun FilexBottomBar(
     navController: NavHostController,
@@ -631,28 +757,28 @@ private fun FilexBottomBar(
     onFiles: () -> Unit,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val destination = backStackEntry?.destination
+    val selectedTab = bottomTabForDestination(backStackEntry?.destination)
     NavigationBar {
         NavigationBarItem(
-            selected = destination?.hasRoute<Servers>() == true || destination?.hasRoute<Storages>() == true,
+            selected = selectedTab == FilexBottomTab.FILES,
             onClick = onFiles,
             icon = { Icon(Icons.Default.Folder, contentDescription = null) },
             label = { Text(stringResource(R.string.nav_files)) },
         )
         NavigationBarItem(
-            selected = destination?.hasRoute<Favorites>() == true,
+            selected = selectedTab == FilexBottomTab.FAVORITES,
             onClick = { navController.navigate(Favorites) { launchSingleTop = true } },
             icon = { Icon(Icons.Default.Star, contentDescription = null) },
             label = { Text(stringResource(R.string.nav_favorites)) },
         )
         NavigationBarItem(
-            selected = destination?.hasRoute<Transfers>() == true,
+            selected = selectedTab == FilexBottomTab.TRANSFERS,
             onClick = { navController.navigate(Transfers) { launchSingleTop = true } },
             icon = { Icon(Icons.Default.SwapVert, contentDescription = null) },
             label = { Text(stringResource(R.string.nav_transfers)) },
         )
         NavigationBarItem(
-            selected = destination?.hasRoute<More>() == true,
+            selected = selectedTab == FilexBottomTab.MORE,
             onClick = { navController.navigate(More) { launchSingleTop = true } },
             icon = {
                 val badgeDescription = pluralStringResource(
@@ -681,6 +807,40 @@ private fun FilexBottomBar(
             },
             label = { Text(stringResource(R.string.nav_more)) },
         )
+    }
+}
+
+@Composable
+private fun InvalidAccountLinkCard(
+    showServerChooserHint: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Icon(Icons.Default.ErrorOutline, contentDescription = null)
+            Column {
+                Text(
+                    stringResource(R.string.invalid_account_link_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (showServerChooserHint) {
+                    Text(
+                        stringResource(R.string.invalid_account_link_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
     }
 }
 

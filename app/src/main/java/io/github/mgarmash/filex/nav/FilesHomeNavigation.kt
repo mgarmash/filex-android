@@ -1,27 +1,77 @@
 package io.github.mgarmash.filex.nav
 
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import io.github.mgarmash.filex.model.AccountId
 
-/** Opens a folder with the complete Files-tab server subtree behind it. */
+/**
+ * Opens the multi-account Files root, replacing the current back stack so the
+ * root shape does not depend on where the action started.
+ */
+fun NavHostController.openServersHome() {
+    replaceBackStackWith(listOf(Servers))
+}
+
+/**
+ * Opens a folder with the complete Files-tab hierarchy behind it. The Servers
+ * root is present only while several accounts exist; a single-account install
+ * starts directly at that account's storage list.
+ */
 fun NavHostController.openFolderInFilesHierarchy(
     accountId: AccountId,
     path: String,
     selectedPath: String? = null,
     trashPath: String? = null,
+    includeServersRoot: Boolean,
 ) {
-    navigate(Storages(accountId.value)) {
-        popUpTo<Servers>()
-        launchSingleTop = true
-    }
-    navigate(
-        Folder(
-            accountId = accountId.value,
+    replaceBackStackWith(
+        folderHierarchyDestinations(
+            accountId = accountId,
             path = path,
             selectedPath = selectedPath,
             trashPath = trashPath,
+            includeServersRoot = includeServersRoot,
         ),
     )
+}
+
+/**
+ * Returns the trailing contiguous folder chain for [accountId]. Entries below a
+ * non-folder destination or another account are stale navigation history, not
+ * part of the visible Files hierarchy.
+ */
+internal fun folderChainForAccount(
+    backStack: List<NavBackStackEntry>,
+    accountId: AccountId,
+): List<Folder> = backStack.asReversed()
+    .takeWhile { it.destination.hasRoute<Folder>() }
+    .map { it.toRoute<Folder>() }
+    .takeWhile { it.accountId == accountId.value && isValidRememberedServerPath(it.path) }
+    .asReversed()
+
+/** Opens a preserved chain of folder destinations in the current Files root shape. */
+fun NavHostController.openFolderChainInFilesHierarchy(
+    accountId: AccountId,
+    folders: List<Folder>,
+    includeServersRoot: Boolean,
+) {
+    replaceBackStackWith(
+        buildList {
+            if (includeServersRoot) add(Servers)
+            add(Storages(accountId.value))
+            addAll(folders)
+        },
+    )
+}
+
+/** Opens the account's storage list in the current Files root shape. */
+fun NavHostController.openStorageListInFilesHierarchy(
+    accountId: AccountId,
+    includeServersRoot: Boolean,
+) {
+    replaceBackStackWith(storageListHierarchyDestinations(accountId, includeServersRoot))
 }
 
 /**
@@ -31,11 +81,49 @@ fun NavHostController.openFolderInFilesHierarchy(
 fun NavHostController.openServerLocation(
     accountId: AccountId,
     serverLocations: Map<AccountId, String?>,
+    includeServersRoot: Boolean,
 ) {
-    val destinations = serverLocationDestinations(accountId, serverLocations)
-    navigate(Storages(accountId.value)) {
-        popUpTo<Servers>()
+    replaceBackStackWith(
+        serverLocationDestinations(
+            accountId = accountId,
+            serverLocations = serverLocations,
+            includeServersRoot = includeServersRoot,
+        ),
+    )
+}
+
+private fun folderHierarchyDestinations(
+    accountId: AccountId,
+    path: String,
+    selectedPath: String? = null,
+    trashPath: String? = null,
+    includeServersRoot: Boolean,
+): List<Any> = buildList {
+    if (includeServersRoot) add(Servers)
+    add(Storages(accountId.value))
+    add(
+        Folder(
+            accountId = accountId.value,
+            path = path,
+            selectedPath = selectedPath,
+            trashPath = trashPath,
+        ),
+    )
+}
+
+private fun storageListHierarchyDestinations(
+    accountId: AccountId,
+    includeServersRoot: Boolean,
+): List<Any> = buildList {
+    if (includeServersRoot) add(Servers)
+    add(Storages(accountId.value))
+}
+
+private fun NavHostController.replaceBackStackWith(destinations: List<Any>) {
+    val first = destinations.firstOrNull() ?: return
+    navigate(first) {
+        popUpTo(graph.id)
         launchSingleTop = true
     }
-    (destinations.getOrNull(1) as? Folder)?.let(::navigate)
+    destinations.drop(1).forEach(::navigate)
 }

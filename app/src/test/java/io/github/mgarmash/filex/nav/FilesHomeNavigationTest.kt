@@ -31,11 +31,15 @@ class FilesHomeNavigationTest {
     private val second = AccountId("00000000-0000-4000-8000-000000000002")
 
     @Test
-    fun deepLinkFolderKeepsServersThenStoragesInTheBackStack() {
+    fun multiAccountDeepLinkFolderKeepsServersThenStoragesInTheBackStack() {
         val navController = testNavHost()
 
         composeRule.runOnIdle {
-            navController.openFolderInFilesHierarchy(first, "Files://docs/inbox")
+            navController.openFolderInFilesHierarchy(
+                accountId = first,
+                path = "Files://docs/inbox",
+                includeServersRoot = true,
+            )
         }
         composeRule.waitForIdle()
 
@@ -48,6 +52,97 @@ class FilesHomeNavigationTest {
     }
 
     @Test
+    fun singleAccountDeepLinkFolderStartsAtStoragesWithoutServers() {
+        val navController = testNavHost()
+
+        composeRule.runOnIdle {
+            navController.openFolderInFilesHierarchy(
+                accountId = first,
+                path = "Files://docs/inbox",
+                includeServersRoot = false,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("storages", "folder"), routeNames(navController))
+        composeRule.runOnIdle { assertTrue(navController.popBackStack()) }
+        assertEquals(listOf("storages"), routeNames(navController))
+        composeRule.runOnIdle { assertFalse(navController.popBackStack()) }
+    }
+
+    @Test
+    fun storageListCanBeTheSingleAccountFilesStartDestination() {
+        lateinit var navController: NavHostController
+        composeRule.setContent {
+            navController = rememberNavController()
+            TestFilesNavHost(navController, startDestination = Storages(first.value))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("storages"), routeNames(navController))
+        composeRule.runOnIdle { assertFalse(navController.popBackStack()) }
+    }
+
+    @Test
+    fun collapsingToSingleAccountPreservesTheWholeFolderChain() {
+        val navController = testNavHost()
+        val folders = listOf(
+            Folder(first.value, "Files://docs"),
+            Folder(first.value, "Files://docs/inbox"),
+            Folder(first.value, "Files://docs/inbox/team"),
+        )
+
+        composeRule.runOnIdle {
+            navController.openFolderChainInFilesHierarchy(
+                accountId = first,
+                folders = folders,
+                includeServersRoot = true,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("servers", "storages", "folder", "folder", "folder"), routeNames(navController))
+
+        composeRule.runOnIdle {
+            navController.openFolderChainInFilesHierarchy(
+                accountId = first,
+                folders = folders,
+                includeServersRoot = false,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("storages", "folder", "folder", "folder"), routeNames(navController))
+        composeRule.runOnIdle { assertTrue(navController.popBackStack()) }
+        assertEquals(listOf("storages", "folder", "folder"), routeNames(navController))
+        composeRule.runOnIdle { assertTrue(navController.popBackStack()) }
+        composeRule.runOnIdle { assertTrue(navController.popBackStack()) }
+        assertEquals(listOf("storages"), routeNames(navController))
+        composeRule.runOnIdle { assertFalse(navController.popBackStack()) }
+    }
+
+    @Test
+    fun folderChainForAccountUsesOnlyTheTrailingContiguousFilesHierarchy() {
+        val navController = testNavHost()
+        val stale = Folder(first.value, "Files://stale")
+        val parent = Folder(first.value, "Files://docs")
+        val leaf = Folder(first.value, "Files://docs/inbox")
+
+        composeRule.runOnIdle {
+            navController.navigate(Storages(first.value))
+            navController.navigate(stale)
+            navController.navigate(Favorites)
+            navController.navigate(parent)
+            navController.navigate(leaf)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(parent, leaf),
+            folderChainForAccount(navController.currentBackStack.value, first),
+        )
+    }
+
+    @Test
     fun openingRestoresOnlyTargetAccountLocationWithoutCrossingIdenticalFolderNames() {
         val navController = testNavHost()
         val locations = mapOf(
@@ -56,13 +151,13 @@ class FilesHomeNavigationTest {
         )
 
         composeRule.runOnIdle {
-            navController.openServerLocation(first, locations)
+            navController.openServerLocation(first, locations, includeServersRoot = true)
         }
         composeRule.waitForIdle()
         assertEquals(first.value, currentFolder(navController).accountId)
 
         composeRule.runOnIdle {
-            navController.openServerLocation(second, locations)
+            navController.openServerLocation(second, locations, includeServersRoot = true)
         }
         composeRule.waitForIdle()
 
@@ -73,6 +168,23 @@ class FilesHomeNavigationTest {
     }
 
     @Test
+    fun singleAccountRememberedLocationSitsAboveStorageListWithoutServers() {
+        val navController = testNavHost()
+
+        composeRule.runOnIdle {
+            navController.openServerLocation(
+                first,
+                mapOf(first to "Files://private/Reports"),
+                includeServersRoot = false,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("storages", "folder"), routeNames(navController))
+        assertEquals("Files://private/Reports", currentFolder(navController).path)
+    }
+
+    @Test
     fun invalidRememberedLocationFallsBackToTargetStorageList() {
         val navController = testNavHost()
 
@@ -80,11 +192,12 @@ class FilesHomeNavigationTest {
             navController.openServerLocation(
                 first,
                 mapOf(first to "not-a-remote-path"),
+                includeServersRoot = false,
             )
         }
         composeRule.waitForIdle()
 
-        assertEquals(listOf("servers", "storages"), routeNames(navController))
+        assertEquals(listOf("storages"), routeNames(navController))
     }
 
     @Test
@@ -116,6 +229,7 @@ class FilesHomeNavigationTest {
                 path = path,
                 selectedPath = selectedPath,
                 trashPath = trashPath,
+                includeServersRoot = false,
             )
         }
         composeRule.waitForIdle()
@@ -129,7 +243,7 @@ class FilesHomeNavigationTest {
         composeRule.runOnIdle { generation = 1 }
         composeRule.waitForIdle()
 
-        assertEquals(listOf("servers", "storages", "folder"), routeNames(activeController))
+        assertEquals(listOf("storages", "folder"), routeNames(activeController))
         val restored = currentFolder(activeController)
         assertEquals(first.value, restored.accountId)
         assertEquals(path, restored.path)
@@ -162,10 +276,14 @@ class FilesHomeNavigationTest {
 }
 
 @Composable
-private fun TestFilesNavHost(navController: NavHostController) {
-    NavHost(navController = navController, startDestination = Servers) {
+private fun TestFilesNavHost(
+    navController: NavHostController,
+    startDestination: Any = Servers,
+) {
+    NavHost(navController = navController, startDestination = startDestination) {
         composable<Servers> { }
         composable<Storages> { }
         composable<Folder> { }
+        composable<Favorites> { }
     }
 }
