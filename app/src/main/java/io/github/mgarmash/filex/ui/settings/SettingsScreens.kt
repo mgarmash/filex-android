@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -71,6 +73,8 @@ import io.github.mgarmash.filex.BuildConfig
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.settings.Theme
+import io.github.mgarmash.filex.update.UpdateDownloadError
+import io.github.mgarmash.filex.update.UpdateIntents
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -91,6 +95,15 @@ fun SettingsRoute(
         ),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateViewModel: UpdateViewModel = viewModel(
+        factory = UpdateViewModel.Factory(
+            container = container,
+            context = context.applicationContext,
+        ),
+    )
+    LaunchedEffect(updateViewModel) {
+        updateViewModel.checkForUpdatesAutomatically()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -109,6 +122,7 @@ fun SettingsRoute(
             onClearThumbnailCache = viewModel::clearThumbnailCache,
             onThemeChange = viewModel::setTheme,
             onSyncUpdateNotificationsChange = viewModel::setSyncUpdateNotifications,
+            updateViewModel = updateViewModel,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -173,6 +187,7 @@ private fun SettingsContent(
     onClearThumbnailCache: () -> Unit,
     onThemeChange: (Theme) -> Unit,
     onSyncUpdateNotificationsChange: (Boolean) -> Unit,
+    updateViewModel: UpdateViewModel,
     modifier: Modifier = Modifier,
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -219,6 +234,8 @@ private fun SettingsContent(
                 testTag = "settings-sync-update-notifications",
             )
         }
+
+        AppUpdateSection(viewModel = updateViewModel)
 
         SettingsSection(stringResource(R.string.settings_storage_section)) {
             InfoRow(
@@ -345,6 +362,171 @@ private fun DiagnosticsContent(
             }
         }
     }
+}
+
+
+@Composable
+private fun AppUpdateSection(viewModel: UpdateViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val invalidDownloadMessage = stringResource(R.string.update_download_invalid)
+    val installPermissionMessage = stringResource(R.string.update_install_missing_permission)
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is UpdateEvent.InstallDownloadedUpdate -> {
+                    runCatching {
+                        context.startActivity(UpdateIntents.installIntent(context, File(event.apkPath)))
+                    }.onFailure {
+                        Toast.makeText(context, invalidDownloadMessage, Toast.LENGTH_LONG).show()
+                    }
+                }
+                UpdateEvent.OpenUnknownAppSources -> {
+                    Toast.makeText(context, installPermissionMessage, Toast.LENGTH_LONG).show()
+                    runCatching { context.startActivity(UpdateIntents.unknownAppSourcesIntent(context)) }
+                }
+                UpdateEvent.DownloadInvalid -> {
+                    Toast.makeText(context, invalidDownloadMessage, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    SettingsSection(stringResource(R.string.settings_updates_section)) {
+        InfoRow(
+            stringResource(R.string.about_app_version),
+            stringResource(R.string.update_current_version, state.currentVersionName, state.currentVersionCode),
+        )
+        Text(
+            text = stringResource(R.string.update_channel_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        HorizontalDivider()
+
+        when (val checkState = state.checkState) {
+            UpdateCheckState.Idle -> Unit
+            UpdateCheckState.Checking -> ListItem(
+                headlineContent = { Text(stringResource(R.string.update_checking)) },
+                trailingContent = { CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) },
+            )
+            UpdateCheckState.MeteredDeferred -> UpdateStatusRow(stringResource(R.string.update_metered_deferred))
+            UpdateCheckState.UnsupportedBuild -> UpdateStatusRow(stringResource(R.string.update_unsupported_build), error = true)
+            UpdateCheckState.UpToDate -> UpdateStatusRow(stringResource(R.string.update_up_to_date))
+            UpdateCheckState.NoCompatibleAsset -> UpdateStatusRow(stringResource(R.string.update_no_compatible_asset), error = true)
+            is UpdateCheckState.Failed -> UpdateStatusRow(updateCheckErrorText(checkState.error), error = true)
+            is UpdateCheckState.Available -> {
+                UpdateStatusRow(stringResource(R.string.update_available_format, checkState.update.versionName))
+                if (state.downloadedUpdate?.versionName != checkState.update.versionName) {
+                    Button(
+                        onClick = { viewModel.enqueueDownload(checkState.update) },
+                        enabled = state.downloadState == UpdateDownloadState.Idle || state.downloadState is UpdateDownloadState.Failed,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("update-download"),
+                    ) {
+                        Text(stringResource(R.string.update_download))
+                    }
+                }
+                checkState.update.releaseUrl?.let { url ->
+                    TextButton(
+                        onClick = { uriHandler.openUri(url) },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Text(stringResource(R.string.update_release_notes))
+                    }
+                }
+            }
+        }
+
+        when (val downloadState = state.downloadState) {
+            UpdateDownloadState.Idle -> Unit
+            UpdateDownloadState.Queued -> UpdateStatusRow(stringResource(R.string.update_download_queued))
+            is UpdateDownloadState.Running -> {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    LinearProgressIndicator(
+                        progress = { downloadState.percent.coerceIn(0, 100) / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = stringResource(R.string.update_downloading_format, downloadState.percent),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+            is UpdateDownloadState.Failed -> UpdateStatusRow(updateDownloadErrorText(downloadState.error), error = true)
+        }
+
+        state.downloadedUpdate?.let { downloaded ->
+            Button(
+                onClick = viewModel::installDownloadedUpdate,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("update-install"),
+            ) {
+                Text(stringResource(R.string.update_ready_action, downloaded.versionName))
+            }
+        }
+
+        OutlinedButton(
+            onClick = viewModel::checkForUpdates,
+            enabled = state.releaseUpdatesSupported && state.checkState != UpdateCheckState.Checking,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("update-check"),
+        ) {
+            Text(stringResource(R.string.update_check_button))
+        }
+        HorizontalDivider()
+        SwitchRow(
+            title = stringResource(R.string.update_unmetered_only),
+            summary = stringResource(R.string.update_unmetered_only_summary),
+            checked = state.unmeteredOnly,
+            onCheckedChange = viewModel::setUnmeteredOnly,
+            testTag = "update-unmetered-only",
+        )
+    }
+}
+
+@Composable
+private fun UpdateStatusRow(text: String, error: Boolean = false) {
+    ListItem(
+        headlineContent = {
+            Text(
+                text = text,
+                color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+        },
+    )
+}
+
+@Composable
+private fun updateCheckErrorText(error: UpdateCheckError): String = when (error) {
+    UpdateCheckError.NETWORK -> stringResource(R.string.update_error_network)
+    UpdateCheckError.SERVER -> stringResource(R.string.update_error_server)
+    UpdateCheckError.UNEXPECTED -> stringResource(R.string.update_error_unexpected)
+}
+
+@Composable
+private fun updateDownloadErrorText(error: UpdateDownloadError): String = when (error) {
+    UpdateDownloadError.NETWORK,
+    UpdateDownloadError.WRITE_FAILED,
+    -> stringResource(R.string.update_download_failed_network)
+    UpdateDownloadError.SERVER -> stringResource(R.string.update_download_failed_server)
+    UpdateDownloadError.CHECKSUM_MISSING,
+    UpdateDownloadError.CHECKSUM_MISMATCH,
+    -> stringResource(R.string.update_download_failed_checksum)
+    UpdateDownloadError.PACKAGE_MISMATCH -> stringResource(R.string.update_download_failed_package)
+    UpdateDownloadError.SIGNATURE_MISMATCH -> stringResource(R.string.update_download_failed_signature)
+    UpdateDownloadError.VERSION_MISMATCH -> stringResource(R.string.update_download_failed_version)
+    UpdateDownloadError.UNREADABLE -> stringResource(R.string.update_download_failed_unreadable)
 }
 
 private enum class SettingsDialog { SyncInterval, Transfers, ViewCacheLimit, Theme }
