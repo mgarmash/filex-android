@@ -20,6 +20,21 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - In-app language picker in Settings, in addition to the Android 13+
   per-app language support.
 
+## [0.4.2] - 2026-12-11
+
+### Fixed
+
+- Downloaded update APKs now live in private non-cache storage, so system or
+  vendor "cleaner" tools (notably MIUI/HyperOS installer cleanup) can no
+  longer delete them before installation; artifacts left by older versions
+  are migrated and bounded cleanup prevents storage growth.
+
+### Added
+
+- The update flow now logs verification outcomes and shows a persistent,
+  reason-specific status when a downloaded update becomes invalid, instead
+  of only a transient toast.
+
 ## [Unreleased]
 
 ## [0.3.0] - 2026-12-11
@@ -93,6 +108,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Settings, diagnostics export, dependency licenses, English and Russian UI
   strings, dynamic type support and accessibility labels.
 
+[0.4.2]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.2
 [0.4.1]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.1
 [0.3.0]: https://github.com/mgarmash/filex-android/releases/tag/v0.3.0
 [0.1.0]: https://github.com/mgarmash/filex-android/releases/tag/v0.1.0
