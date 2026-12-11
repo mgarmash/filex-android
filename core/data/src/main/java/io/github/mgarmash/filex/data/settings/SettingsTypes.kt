@@ -17,6 +17,20 @@ data class DownloadedUpdate(
     val downloadedAt: Long,
 )
 
+enum class DownloadedUpdateVerificationFailureReason {
+    FILE_MISSING,
+    PACKAGE_MISMATCH,
+    SIGNATURE_MISMATCH,
+    VERSION_MISMATCH,
+    UNREADABLE,
+}
+
+data class DownloadedUpdateVerificationFailure(
+    val versionName: String,
+    val reason: DownloadedUpdateVerificationFailureReason,
+    val detectedAt: Long,
+)
+
 enum class BrowseSortField { NAME, MODIFIED, SIZE }
 
 enum class BrowseSortDirection { ASCENDING, DESCENDING }

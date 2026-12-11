@@ -107,6 +107,9 @@ class SettingsStore internal constructor(
     val downloadedUpdate: Flow<DownloadedUpdate?> = dataStore.data.map { preferences ->
         preferences[DOWNLOADED_UPDATE]?.let(::decodeDownloadedUpdate)
     }
+    val downloadedUpdateVerificationFailure: Flow<DownloadedUpdateVerificationFailure?> = dataStore.data.map { preferences ->
+        preferences[DOWNLOADED_UPDATE_VERIFICATION_FAILURE]?.let(::decodeDownloadedUpdateVerificationFailure)
+    }
     val browseSort: Flow<BrowseSort> = dataStore.data.map { preferences ->
         BrowseSort(
             field = preferences[BROWSE_SORT_FIELD]?.let { value ->
@@ -265,6 +268,28 @@ class SettingsStore internal constructor(
         putOrRemove(DOWNLOADED_UPDATE, value?.let(::encodeDownloadedUpdate))
     }
 
+    suspend fun setDownloadedUpdateVerificationFailure(value: DownloadedUpdateVerificationFailure?) {
+        putOrRemove(DOWNLOADED_UPDATE_VERIFICATION_FAILURE, value?.let(::encodeDownloadedUpdateVerificationFailure))
+    }
+
+    suspend fun setDownloadedUpdateState(
+        update: DownloadedUpdate?,
+        verificationFailure: DownloadedUpdateVerificationFailure?,
+    ) {
+        dataStore.edit { preferences ->
+            if (update == null) {
+                preferences.remove(DOWNLOADED_UPDATE)
+            } else {
+                preferences[DOWNLOADED_UPDATE] = encodeDownloadedUpdate(update)
+            }
+            if (verificationFailure == null) {
+                preferences.remove(DOWNLOADED_UPDATE_VERIFICATION_FAILURE)
+            } else {
+                preferences[DOWNLOADED_UPDATE_VERIFICATION_FAILURE] = encodeDownloadedUpdateVerificationFailure(verificationFailure)
+            }
+        }
+    }
+
     suspend fun setBrowseSort(value: BrowseSort) {
         dataStore.edit { preferences ->
             preferences[BROWSE_SORT_FIELD] = value.field.name
@@ -343,6 +368,7 @@ class SettingsStore internal constructor(
         val THEME = stringPreferencesKey("theme")
         val UPDATE_UNMETERED_ONLY = booleanPreferencesKey("update_unmetered_only")
         val DOWNLOADED_UPDATE = stringPreferencesKey("downloaded_update")
+        val DOWNLOADED_UPDATE_VERIFICATION_FAILURE = stringPreferencesKey("downloaded_update_verification_failure")
         val BROWSE_SORT_FIELD = stringPreferencesKey("browse_sort_field")
         val BROWSE_SORT_DIRECTION = stringPreferencesKey("browse_sort_direction")
         val SERVER_LOCATIONS = stringPreferencesKey("server_locations")
@@ -412,6 +438,21 @@ class SettingsStore internal constructor(
                 sha256 = obj.requiredString("sha256"),
                 size = obj.requiredLong("size"),
                 downloadedAt = obj.requiredLong("downloadedAt"),
+            )
+        }.getOrNull()
+
+        fun encodeDownloadedUpdateVerificationFailure(value: DownloadedUpdateVerificationFailure): String = buildJsonObject {
+            put("versionName", value.versionName)
+            put("reason", value.reason.name)
+            put("detectedAt", value.detectedAt)
+        }.toString()
+
+        fun decodeDownloadedUpdateVerificationFailure(raw: String): DownloadedUpdateVerificationFailure? = runCatching {
+            val obj = Json.parseToJsonElement(raw).jsonObject
+            DownloadedUpdateVerificationFailure(
+                versionName = obj.requiredString("versionName"),
+                reason = DownloadedUpdateVerificationFailureReason.valueOf(obj.requiredString("reason")),
+                detectedAt = obj.requiredLong("detectedAt"),
             )
         }.getOrNull()
 
