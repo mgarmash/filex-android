@@ -176,6 +176,7 @@ private fun SettingsContent(
     modifier: Modifier = Modifier,
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    var appLanguage by remember { mutableStateOf(AppLanguage.current()) }
     val context = LocalContext.current
 
     Column(
@@ -262,6 +263,12 @@ private fun SettingsContent(
 
         SettingsSection(stringResource(R.string.settings_appearance_section)) {
             ChoiceRow(
+                title = stringResource(R.string.settings_language),
+                value = languageLabel(appLanguage),
+                onClick = { dialog = SettingsDialog.Language },
+            )
+            HorizontalDivider()
+            ChoiceRow(
                 title = stringResource(R.string.settings_theme),
                 value = themeLabel(state.theme),
                 onClick = { dialog = SettingsDialog.Theme },
@@ -300,6 +307,17 @@ private fun SettingsContent(
             selected = state.theme,
             optionLabel = { themeLabel(it) },
             onSelect = onThemeChange,
+            onDismiss = { dialog = null },
+        )
+        SettingsDialog.Language -> ChoiceDialog(
+            title = stringResource(R.string.settings_language),
+            options = AppLanguage.entries,
+            selected = appLanguage,
+            optionLabel = { languageLabel(it) },
+            onSelect = {
+                it.apply()
+                appLanguage = it
+            },
             onDismiss = { dialog = null },
         )
         null -> Unit
@@ -347,7 +365,7 @@ private fun DiagnosticsContent(
     }
 }
 
-private enum class SettingsDialog { SyncInterval, Transfers, ViewCacheLimit, Theme }
+private enum class SettingsDialog { SyncInterval, Transfers, ViewCacheLimit, Theme, Language }
 
 @Composable
 fun AboutRoute(
@@ -646,6 +664,14 @@ private fun themeLabel(theme: Theme): String = when (theme) {
     Theme.SYSTEM -> stringResource(R.string.theme_system)
     Theme.LIGHT -> stringResource(R.string.theme_light)
     Theme.DARK -> stringResource(R.string.theme_dark)
+}
+
+@Composable
+private fun languageLabel(language: AppLanguage): String = when (language) {
+    AppLanguage.SYSTEM -> stringResource(R.string.language_system)
+    AppLanguage.ENGLISH -> stringResource(R.string.language_english)
+    AppLanguage.RUSSIAN -> stringResource(R.string.language_russian)
+    AppLanguage.TURKISH -> stringResource(R.string.language_turkish)
 }
 
 

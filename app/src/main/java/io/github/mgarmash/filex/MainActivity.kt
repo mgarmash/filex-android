@@ -2,9 +2,9 @@ package io.github.mgarmash.filex
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -19,7 +19,7 @@ import io.github.mgarmash.filex.open.OpenFileIntents
 import io.github.mgarmash.filex.ui.shell.FilexRoot
 import io.github.mgarmash.filex.ui.theme.FilexTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private val deepLinkIntent = mutableStateOf<Intent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
