@@ -51,8 +51,9 @@ invent features (file a new `Idea:` issue instead).
 - Tokens only in `TokenStore` (Keystore-backed); never in logs, fixtures,
   screenshots, test reports or diagnostics.
 - Unknown JSON fields are ignored; missing optional fields degrade gracefully.
-- English for code, comments and documentation; English and Russian UI strings
-  (`values/` and `values-ru/`) for every user-visible text.
+- English for code, comments and documentation; mirror every user-visible UI
+  string into every supported locale (`values/` plus its locale mirrors; see
+  `docs/LOCALIZATION.md`).
 - Do not add or remove comments that are unrelated to your change.
 
 ## Security and safety
