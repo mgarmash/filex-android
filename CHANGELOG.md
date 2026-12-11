@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-11
+
+### Added
+
+- In-app self-update: the app checks public GitHub Releases for stable
+  updates, downloads over unmetered networks, verifies SHA-256, package
+  identity, versionCode and signer-certificate continuity, and hands off to
+  the system installer only after re-verification. No silent installs, no
+  downgrades, no dev/prerelease channels.
+- Turkish localization (machine-assisted, pending native review) with a
+  contributor guide in `docs/LOCALIZATION.md` and mirror-completeness tests
+  enforced for every locale.
+- In-app language picker in Settings, in addition to the Android 13+
+  per-app language support.
+
 ## [Unreleased]
 
 ## [0.3.0] - 2026-12-11
@@ -78,4 +93,6 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Settings, diagnostics export, dependency licenses, English and Russian UI
   strings, dynamic type support and accessibility labels.
 
+[0.4.1]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.1
+[0.3.0]: https://github.com/mgarmash/filex-android/releases/tag/v0.3.0
 [0.1.0]: https://github.com/mgarmash/filex-android/releases/tag/v0.1.0
