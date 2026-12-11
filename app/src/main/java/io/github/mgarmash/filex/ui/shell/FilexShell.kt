@@ -466,8 +466,7 @@ private fun SignedInNavHost(
                     showServerChooserHint = accounts.size != 1,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("invalid-account-link-error"),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
             NavHost(
@@ -817,7 +816,7 @@ private fun FilexBottomBar(
 }
 
 @Composable
-private fun InvalidAccountLinkCard(
+internal fun InvalidAccountLinkCard(
     showServerChooserHint: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -826,7 +825,7 @@ private fun InvalidAccountLinkCard(
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
         ),
-        modifier = modifier,
+        modifier = modifier.testTag("invalid-account-link-error"),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
