@@ -38,7 +38,7 @@ data class Notifications(val accountId: String)
 data object Settings
 
 @Serializable
-data class NotificationSettings(val accountId: String? = null)
+data class NotificationSettings(val accountId: String)
 
 @Serializable
 data object Diagnostics
@@ -51,9 +51,6 @@ data object About
 
 @Serializable
 data object More
-
-@Serializable
-data object AccountList
 
 @Serializable
 data class AccountDetail(val accountId: String)

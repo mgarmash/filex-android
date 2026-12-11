@@ -10,19 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -45,7 +44,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -54,103 +52,13 @@ import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.model.AccountId
 
 @Composable
-fun AccountListRoute(
-    container: AppContainer,
-    onBack: () -> Unit,
-    onOpenAccount: (AccountId) -> Unit,
-    onAddAccount: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val viewModel: AccountViewModel = viewModel(factory = AccountViewModel.Factory(container.accountRepository))
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-    AccountListContent(
-        state = state,
-        onBack = onBack,
-        onOpenAccount = onOpenAccount,
-        onAddAccount = onAddAccount,
-        modifier = modifier,
-    )
-}
-
-@Composable
-fun AccountListContent(
-    state: AccountsUiState,
-    onBack: () -> Unit,
-    onOpenAccount: (AccountId) -> Unit,
-    onAddAccount: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.back))
-                    }
-                },
-                title = { Text(stringResource(R.string.accounts_title)) },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            items(state.items, key = { it.account.id.value }) { item ->
-                ListItem(
-                    headlineContent = {
-                        Text(item.account.displayLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    supportingContent = {
-                        Column {
-                            Text("${item.account.hostLabel()} · ${item.account.userLabel()}")
-                            if (item.requiresReauth) {
-                                Text(
-                                    stringResource(R.string.account_needs_sign_in),
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                    },
-                    leadingContent = {
-                        if (item.requiresReauth) {
-                            Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                        }
-                    },
-                    trailingContent = {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                    },
-                    modifier = Modifier
-                        .semantics(mergeDescendants = true) {}
-                        .clickable(role = Role.Button, onClickLabel = item.account.displayLabel()) {
-                            onOpenAccount(item.account.id)
-                        }
-                        .testTag("account-row-${item.account.id.value}"),
-                )
-            }
-            item(key = "add-account") {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.add_account)) },
-                    leadingContent = { Icon(Icons.Default.Add, contentDescription = null) },
-                    modifier = Modifier
-                        .semantics(mergeDescendants = true) {}
-                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.add_account), onClick = onAddAccount)
-                        .testTag("add-account-row"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun AccountDetailRoute(
     container: AppContainer,
     accountId: AccountId,
     onBack: () -> Unit,
+    onOpenNotifications: (AccountId) -> Unit,
+    onOpenNotificationSettings: (AccountId) -> Unit,
+    onOpenShares: (AccountId) -> Unit,
     onReauthenticate: (AccountId) -> Unit,
     onSignedOut: () -> Unit,
     modifier: Modifier = Modifier,
@@ -173,6 +81,9 @@ fun AccountDetailRoute(
         loaded = state.loaded,
         onBack = onBack,
         onRename = { renameVisible = true },
+        onOpenNotifications = { onOpenNotifications(accountId) },
+        onOpenNotificationSettings = { onOpenNotificationSettings(accountId) },
+        onOpenShares = { onOpenShares(accountId) },
         onReauthenticate = { onReauthenticate(accountId) },
         onSignOut = { confirmSignOut = true },
         modifier = modifier,
@@ -226,11 +137,14 @@ fun AccountDetailRoute(
 }
 
 @Composable
-private fun AccountDetailContent(
+internal fun AccountDetailContent(
     item: AccountListItem?,
     loaded: Boolean,
     onBack: () -> Unit,
     onRename: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenShares: () -> Unit,
     onReauthenticate: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
@@ -261,6 +175,7 @@ private fun AccountDetailContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -290,6 +205,28 @@ private fun AccountDetailContent(
                         }
                     }
                 }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    AccountNavigationRow(
+                        title = stringResource(R.string.notifications_title),
+                        summary = stringResource(R.string.account_notifications_summary),
+                        testTag = "account-notifications-row",
+                        onClick = onOpenNotifications,
+                    )
+                    HorizontalDivider()
+                    AccountNavigationRow(
+                        title = stringResource(R.string.notification_settings_title),
+                        summary = stringResource(R.string.notifications_settings_summary),
+                        testTag = "account-notification-settings-row",
+                        onClick = onOpenNotificationSettings,
+                    )
+                    HorizontalDivider()
+                    AccountNavigationRow(
+                        title = stringResource(R.string.shares_title),
+                        summary = stringResource(R.string.account_shares_summary),
+                        testTag = "account-shares-row",
+                        onClick = onOpenShares,
+                    )
+                }
                 if (item.requiresReauth) {
                     Button(onClick = onReauthenticate, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.sign_in_again))
@@ -309,6 +246,30 @@ private fun AccountDetailContent(
             }
         }
     }
+}
+
+@Composable
+private fun AccountNavigationRow(
+    title: String,
+    summary: String,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(summary) },
+        trailingContent = {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        },
+        modifier = Modifier
+            .semantics(mergeDescendants = true) {}
+            .clickable(
+                onClickLabel = title,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .testTag(testTag),
+    )
 }
 
 @Composable

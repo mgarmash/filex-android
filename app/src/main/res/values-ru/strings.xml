@@ -121,6 +121,7 @@
     <string name="notifications_empty_body">Здесь появятся новые события сервера.</string>
     <string name="notifications_refresh_error">Не удалось обновить уведомления</string>
     <string name="notification_settings_title">Настройки уведомлений</string>
+    <string name="notification_settings_for_account_format">Настройки уведомлений · %1$s</string>
     <string name="notification_permission_title">Уведомления Android</string>
     <string name="notification_permission_not_required">На этой версии Android не нужно разрешение на уведомления.</string>
     <string name="notification_permission_allowed">Уведомления Android разрешены.</string>
@@ -279,7 +280,6 @@
     <string name="settings_clear_cache">Очистить кэш</string>
     <string name="settings_thumbnails_cache">Кэш миниатюр</string>
     <string name="settings_clear_thumbnails">Очистить миниатюры</string>
-    <string name="settings_notifications_section">Уведомления</string>
     <string name="notifications_settings_summary">Категории и доставка</string>
     <string name="settings_appearance_section">Внешний вид</string>
     <string name="settings_theme">Тема</string>
@@ -300,8 +300,10 @@
     <string name="open_source_licenses_summary">Сторонние библиотеки, используемые filex</string>
     <string name="licenses_unavailable">Отчёт о лицензиях недоступен в этой сборке.</string>
     <string name="calculating">Вычисляется…</string>
-    <string name="settings_menu_summary">Синхронизация, хранилище, внешний вид и диагностика</string>
+    <string name="settings_menu_summary">Синхронизация, хранилище и внешний вид</string>
+    <string name="diagnostics_menu_summary">Отчёты и отладочное логирование HTTP</string>
     <string name="about_menu_summary">Версия, лицензия и исходный код</string>
+    <string name="app_section">Приложение</string>
     <string name="files_empty_title">Пока нет файлов</string>
     <string name="files_empty_body">Просмотр появится в следующем этапе.</string>
     <string name="transfer_progress_bytes">%1$s из %2$s</string>
@@ -481,8 +483,9 @@ PIN-код: %2$s</string>
     <string name="sign_out_account_confirm_title">Выйти из аккаунта %1$s?</string>
     <string name="sign_out_account_confirm_body">С устройства будут удалены только автономные копии, элементы очереди передач и токен входа этого аккаунта. Другие аккаунты и настройки приложения не изменятся. Токен сервера останется действительным, пока вы не отзовёте его в веб-интерфейсе.</string>
     <string name="reauth_banner_account">Сервер завершил сеанс %1$s — войдите снова</string>
-    <string name="choose_notification_account">Аккаунт для мгновенных уведомлений</string>
     <string name="choose_share_account">Выберите аккаунт</string>
+    <string name="account_notifications_summary">Сообщения и события сервера</string>
+    <string name="account_shares_summary">Создание, открытие и отзыв публичных ссылок</string>
 
     <string name="servers_title">Серверы</string>
     <string name="open_server_format">Открыть %1$s</string>

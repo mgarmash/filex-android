@@ -34,7 +34,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -67,63 +66,42 @@ import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.settings.DEFAULT_NOTIFICATION_CATEGORIES
 import io.github.mgarmash.filex.data.settings.NotificationCategory
-import io.github.mgarmash.filex.data.repo.AuthState
 import io.github.mgarmash.filex.model.AccountId
-import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.push.PushRegistrationFailureReason
 import io.github.mgarmash.filex.push.UnifiedPushControllerState
 import io.github.mgarmash.filex.push.UnifiedPushError
 import io.github.mgarmash.filex.push.UnifiedPushPhase
 import io.github.mgarmash.filex.ui.account.displayLabel
-import io.github.mgarmash.filex.ui.account.hostLabel
-import io.github.mgarmash.filex.ui.account.userLabel
 import java.util.Date
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private const val UNIFIEDPUSH_DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors/"
-
-data class NotificationSettingsAccountItem(
-    val account: ServerAccount,
-    val requiresReauth: Boolean,
-)
 
 @Composable
 fun NotificationSettingsRoute(
     container: AppContainer,
     onBack: () -> Unit,
-    accountId: AccountId? = null,
+    accountId: AccountId,
     modifier: Modifier = Modifier,
 ) {
     val categories by container.settingsStore.notificationCategories.collectAsStateWithLifecycle(
         initialValue = DEFAULT_NOTIFICATION_CATEGORIES,
     )
     val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
-    val authStates by container.accountRepository.observeAuthStates().collectAsStateWithLifecycle(initialValue = emptyMap())
-    var chosenAccountId by remember(accountId) { mutableStateOf(accountId) }
-    val effectiveAccountId = chosenAccountId?.takeIf { id -> accounts.any { it.id == id } }
-        ?: accountId?.takeIf { id -> accounts.any { it.id == id } }
-        ?: accounts.firstOrNull()?.id
-    val unifiedPushController = remember(container, effectiveAccountId) {
-        effectiveAccountId?.let(container::unifiedPushController)
+    val accountLabel = accounts.firstOrNull { it.id == accountId }?.displayLabel()
+    val unifiedPushController = remember(container, accountId) {
+        container.unifiedPushController(accountId)
     }
-    val unifiedPushState by remember(unifiedPushController) {
-        unifiedPushController?.state ?: flowOf(UnifiedPushControllerState())
-    }.collectAsStateWithLifecycle(initialValue = UnifiedPushControllerState())
+    val unifiedPushState by unifiedPushController.state.collectAsStateWithLifecycle(
+        initialValue = UnifiedPushControllerState(),
+    )
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
 
     NotificationSettingsContent(
-        accountItems = accounts.map { account ->
-            NotificationSettingsAccountItem(
-                account = account,
-                requiresReauth = authStates[account.id] is AuthState.Reauthenticate,
-            )
-        },
-        currentAccountId = effectiveAccountId,
-        onAccountSelected = { chosenAccountId = it },
+        accountLabel = accountLabel,
         enabledCategories = categories,
         onCategoryChange = { category, enabled ->
             scope.launch {
@@ -135,19 +113,17 @@ fun NotificationSettingsRoute(
         },
         unifiedPushState = unifiedPushState,
         onInstantPushChange = { enabled ->
-            unifiedPushController?.let { controller ->
-                if (enabled) {
-                    activity?.let(controller::enable)
-                } else {
-                    controller.disable()
-                }
+            if (enabled) {
+                activity?.let(unifiedPushController::enable)
+            } else {
+                unifiedPushController.disable()
             }
         },
         onInstantPushCredentials = { password, totp ->
-            unifiedPushController?.submitCredentials(password, totp)
+            unifiedPushController.submitCredentials(password, totp)
         },
         onInstantPushCancel = {
-            unifiedPushController?.cancelEnable()
+            unifiedPushController.cancelEnable()
         },
         onBack = onBack,
         modifier = modifier,
@@ -156,9 +132,7 @@ fun NotificationSettingsRoute(
 
 @Composable
 fun NotificationSettingsContent(
-    accountItems: List<NotificationSettingsAccountItem> = emptyList(),
-    currentAccountId: AccountId? = null,
-    onAccountSelected: (AccountId) -> Unit = {},
+    accountLabel: String? = null,
     enabledCategories: Set<NotificationCategory>,
     onCategoryChange: (NotificationCategory, Boolean) -> Unit,
     unifiedPushState: UnifiedPushControllerState,
@@ -203,7 +177,12 @@ fun NotificationSettingsContent(
                         )
                     }
                 },
-                title = { Text(stringResource(R.string.notification_settings_title)) },
+                title = {
+                    Text(
+                        accountLabel?.let { stringResource(R.string.notification_settings_for_account_format, it) }
+                            ?: stringResource(R.string.notification_settings_title),
+                    )
+                },
             )
         },
     ) { innerPadding ->
@@ -241,49 +220,6 @@ fun NotificationSettingsContent(
                         ) {
                             Text(stringResource(R.string.allow_notifications))
                         }
-                    }
-                }
-            }
-
-            if (accountItems.size > 1) {
-                Text(
-                    stringResource(R.string.choose_notification_account),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    accountItems.forEachIndexed { index, item ->
-                        ListItem(
-                            headlineContent = { Text(item.account.displayLabel()) },
-                            supportingContent = {
-                                Column {
-                                    Text("${item.account.hostLabel()} · ${item.account.userLabel()}")
-                                    if (item.requiresReauth) {
-                                        Text(
-                                            stringResource(R.string.account_needs_sign_in),
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
-                                }
-                            },
-                            leadingContent = {
-                                RadioButton(
-                                    selected = item.account.id == currentAccountId,
-                                    onClick = null,
-                                )
-                            },
-                            modifier = Modifier
-                                .semantics(mergeDescendants = true) {}
-                                .clickable(
-                                    role = Role.RadioButton,
-                                    onClickLabel = item.account.displayLabel(),
-                                ) { onAccountSelected(item.account.id) },
-                        )
-                        if (index < accountItems.lastIndex) HorizontalDivider()
                     }
                 }
             }

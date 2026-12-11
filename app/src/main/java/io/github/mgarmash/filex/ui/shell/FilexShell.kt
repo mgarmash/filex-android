@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -20,6 +22,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,8 +67,8 @@ import io.github.mgarmash.filex.nav.isValidRememberedServerPath
 import io.github.mgarmash.filex.nav.openFolderInFilesHierarchy
 import io.github.mgarmash.filex.nav.openServerLocation
 import io.github.mgarmash.filex.nav.AccountDetail
-import io.github.mgarmash.filex.nav.AccountList
 import io.github.mgarmash.filex.nav.AddAccount
+import io.github.mgarmash.filex.nav.Diagnostics
 import io.github.mgarmash.filex.nav.Folder
 import io.github.mgarmash.filex.nav.Licenses
 import io.github.mgarmash.filex.nav.More
@@ -81,7 +85,6 @@ import io.github.mgarmash.filex.nav.Shares
 import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
 import io.github.mgarmash.filex.ui.account.AccountDetailRoute
-import io.github.mgarmash.filex.ui.account.AccountListRoute
 import io.github.mgarmash.filex.ui.account.displayLabel
 import io.github.mgarmash.filex.ui.account.hostLabel
 import io.github.mgarmash.filex.ui.account.userLabel
@@ -93,6 +96,7 @@ import io.github.mgarmash.filex.ui.offline.OfflineRoute
 import io.github.mgarmash.filex.ui.offline.PinDetailRoute
 import io.github.mgarmash.filex.ui.onboarding.OnboardingScreen
 import io.github.mgarmash.filex.ui.settings.AboutRoute
+import io.github.mgarmash.filex.ui.settings.DiagnosticsRoute
 import io.github.mgarmash.filex.ui.settings.LicensesRoute
 import io.github.mgarmash.filex.ui.settings.SettingsRoute
 import io.github.mgarmash.filex.ui.servers.ServersRoute
@@ -465,11 +469,13 @@ private fun SignedInNavHost(
                 composable<More> {
                     MoreScreen(
                         accounts = accounts,
+                        authStates = authStates,
                         unreadCounts = unreadCounts,
-                        onAccount = { navController.navigate(AccountList) },
-                        onNotifications = { accountId -> navController.navigate(Notifications(accountId.value)) },
+                        onAccount = { accountId -> navController.navigate(AccountDetail(accountId.value)) },
+                        onAddAccount = { navController.navigate(AddAccount) },
                         onSettings = { navController.navigate(Settings) },
-                        onShares = { accountId -> navController.navigate(Shares(accountId.value)) },
+                        onDiagnostics = { navController.navigate(Diagnostics) },
+                        onLicenses = { navController.navigate(Licenses) },
                         onAbout = { navController.navigate(About) },
                     )
                 }
@@ -509,18 +515,27 @@ private fun SignedInNavHost(
                     SettingsRoute(
                         container = container,
                         onBack = { navController.popBackStack() },
-                        onNotifications = {
-                            navController.navigate(NotificationSettings())
-                        },
+                    )
+                }
+                composable<Diagnostics> {
+                    DiagnosticsRoute(
+                        container = container,
+                        onBack = { navController.popBackStack() },
                     )
                 }
                 composable<NotificationSettings> { entry ->
                     val route = entry.toRoute<NotificationSettings>()
-                    NotificationSettingsRoute(
-                        container = container,
-                        accountId = route.accountId?.let(::parseAccountId),
-                        onBack = { navController.popBackStack() },
-                    )
+                    AccountScopedDestination(
+                        rawAccountId = route.accountId,
+                        accounts = accounts,
+                        onInvalidAccount = ::openInvalidAccountFallback,
+                    ) { accountId ->
+                        NotificationSettingsRoute(
+                            container = container,
+                            accountId = accountId,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                 }
                 composable<About> {
                     AboutRoute(
@@ -531,16 +546,6 @@ private fun SignedInNavHost(
                 }
                 composable<Licenses> {
                     LicensesRoute(onBack = { navController.popBackStack() })
-                }
-                composable<AccountList> {
-                    AccountListRoute(
-                        container = container,
-                        onBack = { navController.popBackStack() },
-                        onOpenAccount = { accountId ->
-                            navController.navigate(AccountDetail(accountId.value))
-                        },
-                        onAddAccount = { navController.navigate(AddAccount) },
-                    )
                 }
                 composable<AccountDetail> { entry ->
                     val route = entry.toRoute<AccountDetail>()
@@ -553,6 +558,15 @@ private fun SignedInNavHost(
                             container = container,
                             accountId = accountId,
                             onBack = { navController.popBackStack() },
+                            onOpenNotifications = {
+                                navController.navigate(Notifications(it.value))
+                            },
+                            onOpenNotificationSettings = {
+                                navController.navigate(NotificationSettings(it.value))
+                            },
+                            onOpenShares = {
+                                navController.navigate(Shares(it.value))
+                            },
                             onReauthenticate = {
                                 navController.navigate(Onboarding(reauth = true, accountId = it.value))
                             },
@@ -694,17 +708,20 @@ private fun ReauthBanner(accountName: String, onSignInAgain: () -> Unit) {
 }
 
 @Composable
-private fun MoreScreen(
+internal fun MoreScreen(
     accounts: List<ServerAccount>,
+    authStates: Map<AccountId, AuthState>,
     unreadCounts: Map<AccountId, Int>,
-    onAccount: () -> Unit,
-    onNotifications: (AccountId) -> Unit,
+    onAccount: (AccountId) -> Unit,
+    onAddAccount: () -> Unit,
     onSettings: () -> Unit,
-    onShares: (AccountId) -> Unit,
+    onDiagnostics: () -> Unit,
+    onLicenses: () -> Unit,
     onAbout: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
@@ -713,71 +730,122 @@ private fun MoreScreen(
             text = stringResource(R.string.nav_more),
             style = MaterialTheme.typography.headlineSmall,
         )
-        MoreRowCard(
-            title = stringResource(R.string.accounts_title),
-            supporting = null,
-            onClick = onAccount,
-            modifier = Modifier.padding(top = 16.dp),
-        )
-        accounts.forEach { account ->
-            val accountLabel = account.displayLabel()
-            val accountDetails = "${account.hostLabel()} · ${account.userLabel()}"
-            val unreadCount = unreadCounts[account.id] ?: 0
-            MoreRowCard(
-                title = stringResource(R.string.shares_for_account_format, accountLabel),
-                supporting = accountDetails,
-                onClick = { onShares(account.id) },
-            )
-            MoreRowCard(
-                title = stringResource(R.string.notifications_for_account_format, accountLabel),
-                supporting = if (unreadCount > 0) {
-                    pluralStringResource(R.plurals.notifications_unread_format, unreadCount, unreadCount)
-                } else {
-                    accountDetails
+
+        MoreSection(title = stringResource(R.string.accounts_title)) {
+            accounts.forEachIndexed { index, account ->
+                val requiresReauth = authStates[account.id] is AuthState.Reauthenticate
+                val accountDetails = "${account.hostLabel()} · ${account.userLabel()}"
+                val unreadCount = unreadCounts[account.id] ?: 0
+                MoreRow(
+                    title = account.displayLabel(),
+                    supporting = if (unreadCount > 0) {
+                        "$accountDetails · " + pluralStringResource(
+                            R.plurals.notifications_unread_format,
+                            unreadCount,
+                            unreadCount,
+                        )
+                    } else {
+                        accountDetails
+                    },
+                    testTag = "more-account-row-${account.id.value}",
+                    leadingContent = if (requiresReauth) {
+                        {
+                            Icon(
+                                Icons.Default.ErrorOutline,
+                                contentDescription = stringResource(R.string.account_needs_sign_in),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = { onAccount(account.id) },
+                )
+                if (index < accounts.lastIndex) HorizontalDivider()
+            }
+            if (accounts.isNotEmpty()) HorizontalDivider()
+            MoreRow(
+                title = stringResource(R.string.add_account),
+                supporting = null,
+                testTag = "more-add-account-row",
+                leadingContent = {
+                    Icon(Icons.Default.Add, contentDescription = null)
                 },
-                onClick = { onNotifications(account.id) },
+                onClick = onAddAccount,
             )
         }
-        MoreRowCard(
-            title = stringResource(R.string.settings_title),
-            supporting = stringResource(R.string.settings_menu_summary),
-            onClick = onSettings,
-        )
-        MoreRowCard(
-            title = stringResource(R.string.about_title),
-            supporting = stringResource(R.string.about_menu_summary),
-            onClick = onAbout,
-        )
+
+        MoreSection(title = stringResource(R.string.app_section)) {
+            MoreRow(
+                title = stringResource(R.string.settings_title),
+                supporting = stringResource(R.string.settings_menu_summary),
+                testTag = "more-settings-row",
+                onClick = onSettings,
+            )
+            HorizontalDivider()
+            MoreRow(
+                title = stringResource(R.string.settings_diagnostics_section),
+                supporting = stringResource(R.string.diagnostics_menu_summary),
+                testTag = "more-diagnostics-row",
+                onClick = onDiagnostics,
+            )
+            HorizontalDivider()
+            MoreRow(
+                title = stringResource(R.string.open_source_licenses),
+                supporting = stringResource(R.string.open_source_licenses_summary),
+                testTag = "more-licenses-row",
+                onClick = onLicenses,
+            )
+            HorizontalDivider()
+            MoreRow(
+                title = stringResource(R.string.about_title),
+                supporting = stringResource(R.string.about_menu_summary),
+                testTag = "more-about-row",
+                onClick = onAbout,
+            )
+        }
     }
 }
 
 @Composable
-private fun MoreRowCard(
+private fun MoreSection(title: String, content: @Composable () -> Unit) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp),
+    )
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun MoreRow(
     title: String,
     supporting: String?,
+    testTag: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp)
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { supporting?.let { Text(it) } },
+        leadingContent = leadingContent,
+        trailingContent = {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+            )
+        },
+        modifier = Modifier
             .semantics(mergeDescendants = true) {}
             .clickable(
                 onClickLabel = title,
                 role = Role.Button,
                 onClick = onClick,
-            ),
-    ) {
-        ListItem(
-            headlineContent = { Text(title) },
-            supportingContent = { supporting?.let { Text(it) } },
-            trailingContent = {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                )
-            },
-        )
-    }
+            )
+            .testTag(testTag),
+    )
 }

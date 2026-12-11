@@ -119,6 +119,7 @@
     <string name="notifications_empty_body">New server events will appear here.</string>
     <string name="notifications_refresh_error">Could not refresh notifications</string>
     <string name="notification_settings_title">Notification settings</string>
+    <string name="notification_settings_for_account_format">Notification settings · %1$s</string>
     <string name="notification_permission_title">Android notifications</string>
     <string name="notification_permission_not_required">Notifications do not need a runtime permission on this Android version.</string>
     <string name="notification_permission_allowed">Android notifications are allowed.</string>
@@ -269,7 +270,6 @@
     <string name="settings_clear_cache">Clear cache</string>
     <string name="settings_thumbnails_cache">Thumbnails cache</string>
     <string name="settings_clear_thumbnails">Clear thumbnails</string>
-    <string name="settings_notifications_section">Notifications</string>
     <string name="notifications_settings_summary">Categories and delivery</string>
     <string name="settings_appearance_section">Appearance</string>
     <string name="settings_theme">Theme</string>
@@ -290,8 +290,10 @@
     <string name="open_source_licenses_summary">Third-party libraries used by filex</string>
     <string name="licenses_unavailable">The license report is unavailable in this build.</string>
     <string name="calculating">Calculating…</string>
-    <string name="settings_menu_summary">Sync, storage, appearance and diagnostics</string>
+    <string name="settings_menu_summary">Sync, storage and appearance</string>
+    <string name="diagnostics_menu_summary">Reports and HTTP debug logging</string>
     <string name="about_menu_summary">Version, license and source code</string>
+    <string name="app_section">App</string>
     <string name="files_empty_title">No files yet</string>
     <string name="files_empty_body">Browsing arrives in the next milestone.</string>
     <string name="transfer_progress_bytes">%1$s of %2$s</string>
@@ -461,8 +463,9 @@ PIN: %2$s</string>
     <string name="sign_out_account_confirm_title">Sign out of %1$s?</string>
     <string name="sign_out_account_confirm_body">This deletes only this account’s offline copies, transfer queue entries and sign-in token from this device. Other accounts and app settings stay unchanged. The server token remains valid until you revoke it in the web UI.</string>
     <string name="reauth_banner_account">%1$s was signed out by the server — sign in again</string>
-    <string name="choose_notification_account">Account for instant notifications</string>
     <string name="choose_share_account">Choose an account</string>
+    <string name="account_notifications_summary">Messages and server events</string>
+    <string name="account_shares_summary">Create, open and revoke public links</string>
 
     <string name="servers_title">Servers</string>
     <string name="open_server_format">Open %1$s</string>
