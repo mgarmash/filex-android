@@ -7,13 +7,26 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- Favorites: starring a file or folder is a lightweight bookmark; offline sync
+  is a separate per-favorite toggle. Existing pins migrate to offline-enabled
+  favorites without re-downloading.
+- Star toggles directly in browse file/folder rows.
+- In the More screen, each account drills down into its own notifications,
+  shares, rename, re-authentication and sign-out management.
+
 ### Changed
 
 - The active-account concept is removed: the Servers home no longer marks any
   account as active, and notifications/shares are per-server destinations.
-- Pins are reframed as favorites: starring a file or folder is a lightweight
-  bookmark; offline sync is a separate per-favorite toggle. Existing pins
-  migrate to offline-enabled favorites without re-downloading.
+- The Favorites tab is a clean server-grouped list: rows carry only the
+  offline toggle and star icons; cache size and reset controls live in the
+  general settings.
+- Single-server setups open that server's storages directly; the bottom
+  navigation bar stays visible on every screen.
 
 ## [0.2.0] - 2026-12-09
 
