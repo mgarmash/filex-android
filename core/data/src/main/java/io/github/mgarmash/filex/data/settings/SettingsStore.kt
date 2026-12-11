@@ -103,6 +103,10 @@ class SettingsStore internal constructor(
             runCatching { Theme.valueOf(value) }.getOrNull()
         } ?: Theme.SYSTEM
     }
+    val updateUnmeteredOnly: Flow<Boolean> = dataStore.data.map { it[UPDATE_UNMETERED_ONLY] ?: true }
+    val downloadedUpdate: Flow<DownloadedUpdate?> = dataStore.data.map { preferences ->
+        preferences[DOWNLOADED_UPDATE]?.let(::decodeDownloadedUpdate)
+    }
     val browseSort: Flow<BrowseSort> = dataStore.data.map { preferences ->
         BrowseSort(
             field = preferences[BROWSE_SORT_FIELD]?.let { value ->
@@ -255,6 +259,12 @@ class SettingsStore internal constructor(
 
     suspend fun setTheme(value: Theme) = putOrRemove(THEME, value.name)
 
+    suspend fun setUpdateUnmeteredOnly(value: Boolean) = putOrRemove(UPDATE_UNMETERED_ONLY, value)
+
+    suspend fun setDownloadedUpdate(value: DownloadedUpdate?) {
+        putOrRemove(DOWNLOADED_UPDATE, value?.let(::encodeDownloadedUpdate))
+    }
+
     suspend fun setBrowseSort(value: BrowseSort) {
         dataStore.edit { preferences ->
             preferences[BROWSE_SORT_FIELD] = value.field.name
@@ -331,6 +341,8 @@ class SettingsStore internal constructor(
         val DIAGNOSTICS_HTTP_LOGGING = booleanPreferencesKey("diagnostics_http_logging")
         val SYNC_UPDATE_NOTIFICATIONS = booleanPreferencesKey("sync_update_notifications")
         val THEME = stringPreferencesKey("theme")
+        val UPDATE_UNMETERED_ONLY = booleanPreferencesKey("update_unmetered_only")
+        val DOWNLOADED_UPDATE = stringPreferencesKey("downloaded_update")
         val BROWSE_SORT_FIELD = stringPreferencesKey("browse_sort_field")
         val BROWSE_SORT_DIRECTION = stringPreferencesKey("browse_sort_direction")
         val SERVER_LOCATIONS = stringPreferencesKey("server_locations")
@@ -380,6 +392,29 @@ class SettingsStore internal constructor(
             )
         }.getOrNull()
 
+        fun encodeDownloadedUpdate(update: DownloadedUpdate): String = buildJsonObject {
+            put("versionName", update.versionName)
+            put("versionCode", update.versionCode)
+            put("tag", update.tag)
+            put("apkPath", update.apkPath)
+            put("sha256", update.sha256)
+            put("size", update.size)
+            put("downloadedAt", update.downloadedAt)
+        }.toString()
+
+        fun decodeDownloadedUpdate(raw: String): DownloadedUpdate? = runCatching {
+            val obj = Json.parseToJsonElement(raw).jsonObject
+            DownloadedUpdate(
+                versionName = obj.requiredString("versionName"),
+                versionCode = obj.requiredInt("versionCode"),
+                tag = obj.requiredString("tag"),
+                apkPath = obj.requiredString("apkPath"),
+                sha256 = obj.requiredString("sha256"),
+                size = obj.requiredLong("size"),
+                downloadedAt = obj.requiredLong("downloadedAt"),
+            )
+        }.getOrNull()
+
         fun encodeServerLocations(locations: Map<AccountId, String?>): String = buildJsonObject {
             locations.forEach { (accountId, path) -> put(accountId.value, path.orEmpty()) }
         }.toString()
@@ -401,6 +436,9 @@ class SettingsStore internal constructor(
 
         fun JsonObject.requiredLong(name: String): Long =
             this[name]?.jsonPrimitive?.longOrNull ?: throw IllegalArgumentException("Missing long field")
+
+        fun JsonObject.requiredInt(name: String): Int =
+            this[name]?.jsonPrimitive?.intOrNull ?: throw IllegalArgumentException("Missing int field")
 
         fun JsonObject.optionalInt(name: String): Int? =
             this[name]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull

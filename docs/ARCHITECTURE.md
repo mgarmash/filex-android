@@ -263,7 +263,8 @@ Other `:core:data` pieces: account-scoped `TokenStore` (`save/read/clear` all
 take `AccountId`; AndroidKeyStore alias `filex_token_<accountId>`), `SettingsStore`
 (DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
 category toggles, view-cache limit, theme, diagnostics HTTP logging (default off),
-sync-update completion notifications (default off), pending auth attempt and the
+sync-update completion notifications (default off), app-update unmetered-only
+preference (default on), downloaded-update metadata, pending auth attempt and the
 account-migration journal). Legacy server URL/profile/server-info/UnifiedPush
 settings keys are migration inputs only and are cleaned after startup migration;
 the durable copies live in `accounts` and `push_registrations`. Repositories: `AccountRepository`, `BrowseRepository`,
@@ -347,7 +348,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 ## :app
 
 - `FilexApp : Application` builds `AppContainer` (OkHttpClient, FilexClient
-  factory, database, stores, repositories, WorkManager facade, notifier).
+  factory, database, stores, repositories, WorkManager facade, notifier,
+  GitHub release updater pieces).
 - Single `MainActivity` (Compose, edge-to-edge). `AuthCallbackActivity` for
   `filex://auth`. `ShareTargetActivity` for inbound `ACTION_SEND`/`SEND_MULTIPLE`.
   `OpenFileActivity` is the non-exported open-file trampoline: it re-checks the
@@ -422,6 +424,17 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `CacheSweepWorker` (daily and global over both legacy and account-scoped
   view-cache layouts). Manual "sync all" fans out to offline-enabled favorites
   in every account but has no durable global WorkManager identity.
+- Self-update (`.update`, ADR-0010): `GitHubReleasesClient` reads public
+  GitHub Releases without credentials; `ReleaseCatalog` accepts only stable,
+  non-draft releases whose semantic version and ADR-0007 `versionCode` are not
+  downgrades and whose exact APK/SHA-256 asset pair exists. `UpdateDownloadWorker`
+  downloads through the GitHub asset API under network constraints, verifies the
+  checksum, then `ApkSignatureVerifier` requires the archive package id, expected
+  non-downgrading `versionCode` and exact current signer certificate set to match
+  the running app before recording a `DownloadedUpdate`. `UpdateInstallActivity`
+  re-runs that verification and then
+  starts the system package-installer intent; there is no silent install path.
+  Debug `.debug` packages are not compatible with release updates.
 - Foreground notifications: channel `progress` (low importance),
   `foregroundServiceType="dataSync"` declared on WorkManager's
   `SystemForegroundService` in the manifest with
@@ -429,7 +442,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   Android 13+ when the user first starts a transfer (or from later settings/pin
   flows), never at launch.
 - Providers: `FileProvider` (`${applicationId}.files`, paths `cache/diag/` for
-  exported diagnostics plus `pins/` and `cache/open/` for transfer/viewer files),
+  exported diagnostics plus `pins/`, `cache/open/` for transfer/viewer files and
+  `cache/updates/` for verified update APKs),
   `PinsDocumentsProvider` (`${applicationId}.documents`). The DocumentsProvider
   exposes one root per signed-in account. Both the root id and root document id
   are `account:<accountId>`; the title is `filex – <display name or host>` and

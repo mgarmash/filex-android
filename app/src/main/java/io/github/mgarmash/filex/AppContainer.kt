@@ -31,6 +31,12 @@ import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.Notifier
 import io.github.mgarmash.filex.notify.TransferNotifier
+import io.github.mgarmash.filex.update.ApkSignatureVerifier
+import io.github.mgarmash.filex.update.GitHubAppUpdateChecker
+import io.github.mgarmash.filex.update.GitHubReleasesClient
+import io.github.mgarmash.filex.update.UpdateDownloadScheduler
+import io.github.mgarmash.filex.update.WorkManagerUpdateDownloadScheduler
+import io.github.mgarmash.filex.update.UpdateNotifier
 import io.github.mgarmash.filex.push.AndroidUnifiedPushGateway
 import io.github.mgarmash.filex.push.FilexPushSessionApi
 import io.github.mgarmash.filex.push.RoomUnifiedPushStorage
@@ -111,6 +117,16 @@ class AppContainer(private val context: Context) {
     }
 
     val transferNotifier: TransferNotifier by lazy { TransferNotifier(context) }
+    val updateNotifier: UpdateNotifier by lazy { UpdateNotifier(context) }
+    val apkSignatureVerifier: ApkSignatureVerifier by lazy { ApkSignatureVerifier(context) }
+    val githubReleasesClient: GitHubReleasesClient by lazy {
+        GitHubReleasesClient(
+            okHttp = okHttpClient,
+            userAgent = "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
+        )
+    }
+    val appUpdateChecker: GitHubAppUpdateChecker by lazy { GitHubAppUpdateChecker(githubReleasesClient) }
+    val updateDownloadScheduler: UpdateDownloadScheduler by lazy { WorkManagerUpdateDownloadScheduler(context) }
     val openFileBus: OpenFileBus by lazy { OpenFileBus() }
     val workManagerScheduler: WorkManagerTransferScheduler by lazy { WorkManagerTransferScheduler(context) }
 

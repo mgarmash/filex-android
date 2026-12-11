@@ -132,9 +132,19 @@ windows configured in the app.
 
 ## Updating
 
-1. Download the new `filex-<version>.apk` and `.sha256` from GitHub Releases.
-2. Verify the checksum as above.
-3. Install the APK over the existing app.
+A signed stable installation can update itself: open **Settings → App updates**
+and check for updates. The updater uses only stable GitHub releases, downloads
+over an unmetered connection by default, verifies the published SHA-256 and
+requires the APK package id and signing certificate to match the installed app
+before offering installation. Android's system installer still asks for final
+confirmation, and Android may first require the per-app "install unknown apps"
+permission.
+
+CI/debug development builds are not release-channel builds. In particular a
+debug build with the `.debug` application-id suffix cannot be updated in place;
+install one signed stable APK first. Manual sideloading remains available:
+download `filex-<version>.apk` and `.sha256` from GitHub Releases, verify the
+checksum as above, and install the APK over the existing app.
 
 Android installs the update only when it is signed by the same release key and
 the version is not a downgrade. Account data, settings, pins and the sync
