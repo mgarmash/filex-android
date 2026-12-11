@@ -80,7 +80,46 @@ private const val LICENSEE_ASSET_PATH = "app/cash/licensee/artifacts.json"
 fun SettingsRoute(
     container: AppContainer,
     onBack: () -> Unit,
-    onNotifications: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val viewModel: SettingsViewModel = viewModel(
+        factory = SettingsViewModel.Factory(
+            container = container,
+            pinsDirectory = File(context.filesDir, "pins"),
+            viewCacheDirectory = File(context.cacheDir, "open"),
+        ),
+    )
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            SettingsTopBar(title = stringResource(R.string.settings_title), onBack = onBack)
+        },
+    ) { innerPadding ->
+        SettingsContent(
+            state = state,
+            onSyncIntervalChange = viewModel::setSyncInterval,
+            onWifiOnlyChange = viewModel::setWifiOnly,
+            onChargingOnlyChange = viewModel::setChargingOnly,
+            onTransfersChange = viewModel::setTransfers,
+            onViewCacheLimitChange = viewModel::setViewCacheLimitBytes,
+            onClearViewCache = viewModel::clearViewCache,
+            onClearThumbnailCache = viewModel::clearThumbnailCache,
+            onThemeChange = viewModel::setTheme,
+            onSyncUpdateNotificationsChange = viewModel::setSyncUpdateNotifications,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        )
+    }
+}
+
+@Composable
+fun DiagnosticsRoute(
+    container: AppContainer,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -107,24 +146,14 @@ fun SettingsRoute(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            SettingsTopBar(title = stringResource(R.string.settings_title), onBack = onBack)
+            SettingsTopBar(title = stringResource(R.string.settings_diagnostics_section), onBack = onBack)
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        SettingsContent(
+        DiagnosticsContent(
             state = state,
-            onSyncIntervalChange = viewModel::setSyncInterval,
-            onWifiOnlyChange = viewModel::setWifiOnly,
-            onChargingOnlyChange = viewModel::setChargingOnly,
-            onTransfersChange = viewModel::setTransfers,
-            onViewCacheLimitChange = viewModel::setViewCacheLimitBytes,
-            onClearViewCache = viewModel::clearViewCache,
-            onClearThumbnailCache = viewModel::clearThumbnailCache,
-            onThemeChange = viewModel::setTheme,
             onDiagnosticsHttpLoggingChange = viewModel::setDiagnosticsHttpLogging,
-            onSyncUpdateNotificationsChange = viewModel::setSyncUpdateNotifications,
             onExportDiagnostics = viewModel::exportDiagnostics,
-            onNotifications = onNotifications,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -143,10 +172,7 @@ private fun SettingsContent(
     onClearViewCache: () -> Unit,
     onClearThumbnailCache: () -> Unit,
     onThemeChange: (Theme) -> Unit,
-    onDiagnosticsHttpLoggingChange: (Boolean) -> Unit,
     onSyncUpdateNotificationsChange: (Boolean) -> Unit,
-    onExportDiagnostics: () -> Unit,
-    onNotifications: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -234,47 +260,12 @@ private fun SettingsContent(
             }
         }
 
-        SettingsSection(stringResource(R.string.settings_notifications_section)) {
-            NavigationRow(
-                title = stringResource(R.string.notification_settings_title),
-                summary = stringResource(R.string.notifications_settings_summary),
-                onClick = onNotifications,
-            )
-        }
-
         SettingsSection(stringResource(R.string.settings_appearance_section)) {
             ChoiceRow(
                 title = stringResource(R.string.settings_theme),
                 value = themeLabel(state.theme),
                 onClick = { dialog = SettingsDialog.Theme },
             )
-        }
-
-        SettingsSection(stringResource(R.string.settings_diagnostics_section)) {
-            if (state.debugBuild) {
-                SwitchRow(
-                    title = stringResource(R.string.diagnostics_http_logging),
-                    summary = stringResource(R.string.diagnostics_http_logging_summary),
-                    checked = state.diagnosticsHttpLogging,
-                    onCheckedChange = onDiagnosticsHttpLoggingChange,
-                    testTag = "settings-http-logging",
-                )
-                HorizontalDivider()
-            }
-            Button(
-                onClick = onExportDiagnostics,
-                enabled = !state.exportingDiagnostics,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .testTag("settings-export-diagnostics"),
-            ) {
-                if (state.exportingDiagnostics) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Text(stringResource(R.string.export_diagnostic_report))
-                }
-            }
         }
     }
 
@@ -312,6 +303,47 @@ private fun SettingsContent(
             onDismiss = { dialog = null },
         )
         null -> Unit
+    }
+}
+
+@Composable
+private fun DiagnosticsContent(
+    state: SettingsUiState,
+    onDiagnosticsHttpLoggingChange: (Boolean) -> Unit,
+    onExportDiagnostics: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            if (state.debugBuild) {
+                SwitchRow(
+                    title = stringResource(R.string.diagnostics_http_logging),
+                    summary = stringResource(R.string.diagnostics_http_logging_summary),
+                    checked = state.diagnosticsHttpLogging,
+                    onCheckedChange = onDiagnosticsHttpLoggingChange,
+                    testTag = "settings-http-logging",
+                )
+                HorizontalDivider()
+            }
+            Button(
+                onClick = onExportDiagnostics,
+                enabled = !state.exportingDiagnostics,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .testTag("settings-export-diagnostics"),
+            ) {
+                if (state.exportingDiagnostics) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(stringResource(R.string.export_diagnostic_report))
+                }
+            }
+        }
     }
 }
 
