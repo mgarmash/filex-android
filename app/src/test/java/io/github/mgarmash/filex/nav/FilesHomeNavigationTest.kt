@@ -108,6 +108,36 @@ class FilesHomeNavigationTest {
     }
 
     @Test
+    fun expandingToMultipleAccountsAddsServersBelowThePreservedFolderChain() {
+        lateinit var navController: NavHostController
+        composeRule.setContent {
+            navController = rememberNavController()
+            TestFilesNavHost(navController, startDestination = Storages(first.value))
+        }
+        composeRule.waitForIdle()
+        val folders = listOf(
+            Folder(first.value, "Files://docs"),
+            Folder(first.value, "Files://docs/inbox"),
+        )
+
+        composeRule.runOnIdle {
+            navController.openFolderChainInFilesHierarchy(
+                accountId = first,
+                folders = folders,
+                includeServersRoot = true,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("servers", "storages", "folder", "folder"), routeNames(navController))
+        composeRule.runOnIdle { assertTrue(navController.popBackStack()) }
+        composeRule.runOnIdle { assertTrue(navController.popBackStack()) }
+        composeRule.runOnIdle { assertTrue(navController.popBackStack()) }
+        assertEquals(listOf("servers"), routeNames(navController))
+        composeRule.runOnIdle { assertFalse(navController.popBackStack()) }
+    }
+
+    @Test
     fun collapsingToSingleAccountPreservesTheWholeFolderChain() {
         val navController = testNavHost()
         val folders = listOf(

@@ -380,7 +380,9 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   remembered locations fall back to `Storages(accountId)`. When the account
   count crosses between one and several, the visible Files hierarchy is
   rewritten to the equivalent shape and preserves its contiguous folder chain.
-  There is no UI-level active or current account.
+  Selecting the Files tab returns to the active shape's root (`Servers` or
+  `Storages`), while initially entering or explicitly opening a server may
+  restore its remembered folder. There is no UI-level active or current account.
   `Favorites` and `Transfers` are aggregate screens labelled/grouped by
   account, and row actions/details use the row-owning account. Favorites
   include plain bookmarks and offline-enabled rows; only offline-enabled rows

@@ -124,12 +124,16 @@ fun FilexRoot(
 
     val accountList = accounts
     val initialServerLocations = serverLocations
-    if (!initialized || accountList == null || initialServerLocations == null) {
+    if (!initialized || accountList == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
     } else if (accountList.isEmpty()) {
         SignedOutNavHost(container, modifier)
+    } else if (initialServerLocations == null) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
     } else {
         SignedInNavHost(
             container = container,
