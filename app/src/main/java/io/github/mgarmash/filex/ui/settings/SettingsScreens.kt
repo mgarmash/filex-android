@@ -71,6 +71,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.BuildConfig
 import io.github.mgarmash.filex.R
+import io.github.mgarmash.filex.data.settings.DownloadedUpdateVerificationFailureReason
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.settings.Theme
 import io.github.mgarmash.filex.update.UpdateDownloadError
@@ -480,6 +481,10 @@ private fun AppUpdateSection(viewModel: UpdateViewModel) {
             is UpdateDownloadState.Failed -> UpdateStatusRow(updateDownloadErrorText(downloadState.error), error = true)
         }
 
+        state.downloadedUpdateVerificationFailure?.let { failure ->
+            UpdateStatusRow(updateVerificationFailureText(failure.reason), error = true)
+        }
+
         state.downloadedUpdate?.let { downloaded ->
             Button(
                 onClick = viewModel::installDownloadedUpdate,
@@ -545,6 +550,15 @@ private fun updateDownloadErrorText(error: UpdateDownloadError): String = when (
     UpdateDownloadError.SIGNATURE_MISMATCH -> stringResource(R.string.update_download_failed_signature)
     UpdateDownloadError.VERSION_MISMATCH -> stringResource(R.string.update_download_failed_version)
     UpdateDownloadError.UNREADABLE -> stringResource(R.string.update_download_failed_unreadable)
+}
+
+@Composable
+private fun updateVerificationFailureText(reason: DownloadedUpdateVerificationFailureReason): String = when (reason) {
+    DownloadedUpdateVerificationFailureReason.FILE_MISSING -> stringResource(R.string.update_install_file_missing)
+    DownloadedUpdateVerificationFailureReason.PACKAGE_MISMATCH -> stringResource(R.string.update_download_failed_package)
+    DownloadedUpdateVerificationFailureReason.SIGNATURE_MISMATCH -> stringResource(R.string.update_download_failed_signature)
+    DownloadedUpdateVerificationFailureReason.VERSION_MISMATCH -> stringResource(R.string.update_download_failed_version)
+    DownloadedUpdateVerificationFailureReason.UNREADABLE -> stringResource(R.string.update_download_failed_unreadable)
 }
 
 private enum class SettingsDialog { SyncInterval, Transfers, ViewCacheLimit, Theme, Language }

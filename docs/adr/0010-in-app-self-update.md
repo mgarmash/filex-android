@@ -48,8 +48,19 @@ late or weaken package/signature continuity.
 - Installation is delegated to the system package-installer intent. The user
   confirms or cancels there. The app never attempts a silent install. Android's
   unknown-apps permission is surfaced when required.
-- Downloaded APKs live in app-private `cacheDir/updates/`; only the small
-  metadata needed to resume the install prompt is stored in SettingsStore.
+- Downloaded APKs live in app-private `filesDir/updates/` so system or vendor
+  cache cleaning cannot remove them while leaving the install metadata behind.
+  `cacheDir/updates/` is retained only as a legacy location that cleanup and
+  FileProvider still understand.
+- Update artifact storage is bounded. A verified download deletes superseded
+  `.apk` and `.apk.part` files. App startup sweeps partial files older than 24
+  hours, deletes the stored artifact once that version is no longer an upgrade
+  (the common post-install re-entry case), and records a persistent
+  reason-specific verification failure when the stored artifact is missing or
+  unmanaged. Install-time verification failures also delete the managed artifact
+  when possible, clear the resumable download metadata, preserve the concrete
+  reason for the updates UI, and emit targeted redacted `AppLog` diagnostics.
+  Starting another download clears the previous verification-failure status.
 
 ## Consequences
 

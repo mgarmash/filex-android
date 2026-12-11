@@ -39,6 +39,9 @@ class FilexApp : Application() {
         container.applicationScope.launch {
             TransferFileJanitor(cacheDir, container.database).sweep()
         }
+        container.applicationScope.launch {
+            container.downloadedUpdateStateManager.sweep()
+        }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 if (foregroundNotificationPollJob?.isActive == true) return

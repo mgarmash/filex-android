@@ -47,6 +47,7 @@ class SettingsStoreTest {
         assertEquals(Theme.SYSTEM, store.theme.first())
         assertEquals(true, store.updateUnmeteredOnly.first())
         assertNull(store.downloadedUpdate.first())
+        assertNull(store.downloadedUpdateVerificationFailure.first())
         assertEquals(BrowseSort(), store.browseSort.first())
     }
 
@@ -102,6 +103,12 @@ class SettingsStoreTest {
             downloadedAt = 789L,
         )
         store.setDownloadedUpdate(downloaded)
+        val verificationFailure = DownloadedUpdateVerificationFailure(
+            versionName = "0.4.0",
+            reason = DownloadedUpdateVerificationFailureReason.FILE_MISSING,
+            detectedAt = 790L,
+        )
+        store.setDownloadedUpdateVerificationFailure(verificationFailure)
         store.setBrowseSort(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING))
 
         assertEquals("https://server.example", store.serverUrl.first())
@@ -120,6 +127,7 @@ class SettingsStoreTest {
         assertEquals(Theme.DARK, store.theme.first())
         assertEquals(false, store.updateUnmeteredOnly.first())
         assertEquals(downloaded, store.downloadedUpdate.first())
+        assertEquals(verificationFailure, store.downloadedUpdateVerificationFailure.first())
         assertEquals(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING), store.browseSort.first())
     }
 

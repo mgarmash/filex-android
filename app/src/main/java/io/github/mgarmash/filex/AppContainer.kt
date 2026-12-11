@@ -32,8 +32,10 @@ import io.github.mgarmash.filex.notify.FilexNotifier
 import io.github.mgarmash.filex.notify.Notifier
 import io.github.mgarmash.filex.notify.TransferNotifier
 import io.github.mgarmash.filex.update.ApkSignatureVerifier
+import io.github.mgarmash.filex.update.DownloadedUpdateStateManager
 import io.github.mgarmash.filex.update.GitHubAppUpdateChecker
 import io.github.mgarmash.filex.update.GitHubReleasesClient
+import io.github.mgarmash.filex.update.UpdateApkStorage
 import io.github.mgarmash.filex.update.UpdateDownloadScheduler
 import io.github.mgarmash.filex.update.WorkManagerUpdateDownloadScheduler
 import io.github.mgarmash.filex.update.UpdateNotifier
@@ -119,6 +121,16 @@ class AppContainer(private val context: Context) {
     val transferNotifier: TransferNotifier by lazy { TransferNotifier(context) }
     val updateNotifier: UpdateNotifier by lazy { UpdateNotifier(context) }
     val apkSignatureVerifier: ApkSignatureVerifier by lazy { ApkSignatureVerifier(context) }
+    val updateApkStorage: UpdateApkStorage by lazy { UpdateApkStorage(context.filesDir, context.cacheDir) }
+    val downloadedUpdateStateManager: DownloadedUpdateStateManager by lazy {
+        DownloadedUpdateStateManager(
+            settingsStore = settingsStore,
+            apkStorage = updateApkStorage,
+            currentVersionName = BuildConfig.VERSION_NAME,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            appLog = appLog,
+        )
+    }
     val githubReleasesClient: GitHubReleasesClient by lazy {
         GitHubReleasesClient(
             okHttp = okHttpClient,

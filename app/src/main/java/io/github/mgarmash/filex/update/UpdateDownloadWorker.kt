@@ -50,7 +50,8 @@ class UpdateDownloadWorker(
         val settingsStore = settingsStoreFactory?.invoke(applicationContext)
             ?: container?.settingsStore
             ?: error("Update settings store is unavailable")
-        val updatesDir = File(applicationContext.cacheDir, "updates")
+        val apkStorage = container?.updateApkStorage ?: UpdateApkStorage(applicationContext.filesDir, applicationContext.cacheDir)
+        val updatesDir = apkStorage.updatesDir
         val finalFile = File(updatesDir, "filex-${update.versionName}.apk")
         val partialFile = File(updatesDir, "${finalFile.name}.part")
         var bytesDone = 0L
@@ -108,7 +109,11 @@ class UpdateDownloadWorker(
                 throw ExpectedDownloadFailure(UpdateDownloadError.WRITE_FAILED)
             }
 
-            when (verifier.verifyDownloadedApk(finalFile, update.versionCode)) {
+            val verification = verifier.verifyDownloadedApk(finalFile, update.versionCode)
+            val logMessage = "update APK verification after download; version=${update.versionName} " +
+                "result=$verification fileExists=${finalFile.isFile}"
+            container?.appLog?.w(TAG, logMessage)
+            when (verification) {
                 ApkVerificationResult.MATCH -> Unit
                 ApkVerificationResult.PACKAGE_MISMATCH -> throw ExpectedDownloadFailure(UpdateDownloadError.PACKAGE_MISMATCH)
                 ApkVerificationResult.SIGNATURE_MISMATCH -> throw ExpectedDownloadFailure(UpdateDownloadError.SIGNATURE_MISMATCH)
@@ -116,11 +121,9 @@ class UpdateDownloadWorker(
                 ApkVerificationResult.UNREADABLE -> throw ExpectedDownloadFailure(UpdateDownloadError.UNREADABLE)
             }
 
-            updatesDir.listFiles().orEmpty().forEach { file ->
-                if (file != finalFile && (file.name.endsWith(".apk") || file.name.endsWith(".apk.part"))) file.delete()
-            }
-            settingsStore.setDownloadedUpdate(
-                DownloadedUpdate(
+            apkStorage.deleteSuperseded(finalFile)
+            settingsStore.setDownloadedUpdateState(
+                update = DownloadedUpdate(
                     versionName = update.versionName,
                     versionCode = update.versionCode,
                     tag = update.tag,
@@ -129,6 +132,7 @@ class UpdateDownloadWorker(
                     size = bytesDone,
                     downloadedAt = System.currentTimeMillis(),
                 ),
+                verificationFailure = null,
             )
             notifier.showReady(update)
             return Result.success(workDataOf(KEY_VERSION_NAME to update.versionName))
@@ -200,6 +204,7 @@ class UpdateDownloadWorker(
         private const val DOWNLOAD_BUFFER_BYTES = 64 * 1024
         private const val MAX_UPDATE_BYTES = 512L * 1024L * 1024L
         private const val MAX_RETRIES = 2
+        private const val TAG = "UpdateDownload"
 
         internal var clientFactory: ((Context) -> GitHubReleasesClient)? = null
         internal var verifierFactory: ((Context) -> ApkSignatureVerifier)? = null

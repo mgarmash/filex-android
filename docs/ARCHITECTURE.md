@@ -264,8 +264,9 @@ take `AccountId`; AndroidKeyStore alias `filex_token_<accountId>`), `SettingsSto
 (DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
 category toggles, view-cache limit, theme, diagnostics HTTP logging (default off),
 sync-update completion notifications (default off), app-update unmetered-only
-preference (default on), downloaded-update metadata, pending auth attempt and the
-account-migration journal). Legacy server URL/profile/server-info/UnifiedPush
+preference (default on), downloaded-update metadata, persistent downloaded-update
+verification-failure status, pending auth attempt and the account-migration
+journal). Legacy server URL/profile/server-info/UnifiedPush
 settings keys are migration inputs only and are cleaned after startup migration;
 the durable copies live in `accounts` and `push_registrations`. Repositories: `AccountRepository`, `BrowseRepository`,
 `PinRepository`, `TransferRepository`, `ShareRepository`,
@@ -432,8 +433,15 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   checksum, then `ApkSignatureVerifier` requires the archive package id, expected
   non-downgrading `versionCode` and exact current signer certificate set to match
   the running app before recording a `DownloadedUpdate`. `UpdateInstallActivity`
-  re-runs that verification and then
-  starts the system package-installer intent; there is no silent install path.
+  re-runs that verification and then starts the system package-installer intent;
+  there is no silent install path. Download and install verification outcomes and
+  missing-file detection are logged through `AppLog` without artifact paths, and
+  install-time verification failures are persisted as reason-specific UI state.
+  `UpdateApkStorage` owns `filesDir/updates/` (`cacheDir/updates/` is a legacy
+  location only); a verified download deletes superseded `.apk`/`.apk.part`
+  artifacts, startup sweeps delete stale partials and artifacts whose stored
+  version is no longer an upgrade, and invalid install re-verification deletes
+  the managed artifact while preserving the concrete failure reason.
   Debug `.debug` packages are not compatible with release updates.
 - Foreground notifications: channel `progress` (low importance),
   `foregroundServiceType="dataSync"` declared on WorkManager's
@@ -442,8 +450,9 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   Android 13+ when the user first starts a transfer (or from later settings/pin
   flows), never at launch.
 - Providers: `FileProvider` (`${applicationId}.files`, paths `cache/diag/` for
-  exported diagnostics plus `pins/`, `cache/open/` for transfer/viewer files and
-  `cache/updates/` for verified update APKs),
+  exported diagnostics plus `pins/`, `cache/open/` for transfer/viewer files,
+  `files/updates/` for verified update APKs and legacy `cache/updates/` for
+  pre-fix update artifacts),
   `PinsDocumentsProvider` (`${applicationId}.documents`). The DocumentsProvider
   exposes one root per signed-in account. Both the root id and root document id
   are `account:<accountId>`; the title is `filex – <display name or host>` and
