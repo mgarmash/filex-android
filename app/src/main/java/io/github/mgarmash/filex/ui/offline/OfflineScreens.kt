@@ -2,9 +2,15 @@
 
 package io.github.mgarmash.filex.ui.offline
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -17,14 +23,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.CloudDownload as CloudDownloadFilled
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.CloudDownload as CloudDownloadOutlined
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,15 +68,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.work.WorkInfo
 import io.github.mgarmash.filex.AppContainer
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
+import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.repo.PinResult
 import io.github.mgarmash.filex.data.repo.UnpinResult
 import io.github.mgarmash.filex.model.AccountId
+import io.github.mgarmash.filex.model.EntryType
+import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.db.SyncIssueRow
@@ -74,8 +86,9 @@ import io.github.mgarmash.filex.sync.SyncIssueKind
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.account.displayLabel
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
+import io.github.mgarmash.filex.work.OpenFileAction
+import io.github.mgarmash.filex.work.OpenFileRequest
 import io.github.mgarmash.filex.work.SyncPinExecutor
-import io.github.mgarmash.filex.work.SyncPinWorker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -107,14 +120,14 @@ private const val FRESHNESS_TICK_MS = 30_000L
 @Composable
 fun OfflineRoute(
     container: AppContainer,
-    onOpenPin: (AccountId, Long) -> Unit,
     onOpenFolder: (AccountId, String, String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val accounts by container.accountRepository.observeAccounts().collectAsStateWithLifecycle(initialValue = emptyList())
     val viewModel: OfflineViewModel = viewModel(
         factory = OfflineViewModel.Factory(
-            context = LocalContext.current,
+            context = context,
             pinRepository = container.pinRepository,
             syncScheduler = container.syncScheduler,
             settingsStore = container.settingsStore,
@@ -124,17 +137,60 @@ fun OfflineRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
-    val cacheCleared = stringResource(R.string.cache_cleared)
+    val scope = rememberCoroutineScope()
     val removed = stringResource(R.string.removed_from_favorites)
     val offlineEnabled = stringResource(R.string.offline_sync_enabled)
     val offlineDisabled = stringResource(R.string.offline_sync_disabled)
     val failed = stringResource(R.string.favorite_error)
+    val transferEnqueued = stringResource(R.string.transfer_enqueued)
+    val notAvailableOffline = stringResource(R.string.not_available_offline)
     var decision by remember { mutableStateOf<OfflineEvent.NeedsDecision?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    fun openFavorite(pin: PinRow) {
+        if (pin.kind == PinKind.DIR) {
+            onOpenFolder(pin.accountId, pin.remotePath, null)
+            return
+        }
+        scope.launch {
+            val local = container.pinRepository.localFile(pin.accountId, pin.remotePath)
+            if (local != null) {
+                container.openFileBus.emit(OpenFileRequest(local, null, OpenFileAction.VIEW))
+            } else if (!state.networkAvailable) {
+                snackbarHostState.showSnackbar(notAvailableOffline)
+            } else {
+                askNotificationPermission()
+                container.transferRepository.enqueueDownload(
+                    accountId = pin.accountId,
+                    entry = RemoteEntry(
+                        path = RemotePath.parse(pin.remotePath),
+                        type = EntryType.FILE,
+                        size = 0L,
+                        lastModified = 0L,
+                        nodeId = 0L,
+                        mimeType = null,
+                        thumbUrl = null,
+                    ),
+                    purpose = TransferPurpose.OPEN,
+                )
+                snackbarHostState.showSnackbar(transferEnqueued)
+            }
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                OfflineEvent.CacheCleared -> snackbarHostState.showSnackbar(cacheCleared)
                 OfflineEvent.Removed -> snackbarHostState.showSnackbar(removed)
                 OfflineEvent.OfflineEnabled -> snackbarHostState.showSnackbar(offlineEnabled)
                 OfflineEvent.OfflineDisabled -> snackbarHostState.showSnackbar(offlineDisabled)
@@ -149,16 +205,18 @@ fun OfflineRoute(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        topBar = {
+            FavoritesTopBar(
+                syncAllEnabled = state.pins.any { it.pin.offlineEnabled } && !state.actionInProgress,
+                onSyncAll = viewModel::syncAll,
+            )
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         OfflineContent(
             state = state,
             accountLabels = accounts.associate { account -> account.id to account.displayLabel() },
-            onSyncAll = viewModel::syncAll,
-            onClearCache = viewModel::clearCache,
-            onOpenPin = onOpenPin,
-            onSyncNow = viewModel::syncNow,
-            onOpenFolder = onOpenFolder,
+            onOpenFavorite = ::openFavorite,
             onRemove = viewModel::remove,
             onEnableOffline = viewModel::enableOffline,
             onDisableOffline = viewModel::disableOffline,
@@ -196,14 +254,48 @@ internal fun groupPinsByAccount(
     .map { it.key to it.value }
 
 @Composable
+internal fun FavoritesTopBar(
+    syncAllEnabled: Boolean,
+    onSyncAll: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    TopAppBar(
+        title = { Text(stringResource(R.string.nav_favorites)) },
+        actions = {
+            Box {
+                IconButton(
+                    onClick = { expanded = true },
+                    modifier = Modifier.testTag("favorites-overflow"),
+                ) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.favorites_actions),
+                    )
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sync_all)) },
+                        enabled = syncAllEnabled,
+                        onClick = {
+                            expanded = false
+                            onSyncAll()
+                        },
+                        modifier = Modifier.testTag("favorites-sync-all"),
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
 fun OfflineContent(
     state: OfflineUiState,
     accountLabels: Map<AccountId, String>,
-    onSyncAll: () -> Unit,
-    onClearCache: () -> Unit,
-    onOpenPin: (AccountId, Long) -> Unit,
-    onSyncNow: (PinRow) -> Unit,
-    onOpenFolder: (AccountId, String, String?) -> Unit,
+    onOpenFavorite: (PinRow) -> Unit,
     onRemove: (PinRow) -> Unit,
     onEnableOffline: (PinRow) -> Unit,
     onDisableOffline: (PinRow) -> Unit,
@@ -212,15 +304,8 @@ fun OfflineContent(
     LazyColumn(
         modifier = modifier.testTag("offline-list"),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        item {
-            OfflineSummaryCard(
-                state = state,
-                onSyncAll = onSyncAll,
-                onClearCache = onClearCache,
-            )
-        }
         if (state.pins.isEmpty()) {
             item {
                 Column(
@@ -249,19 +334,7 @@ fun OfflineContent(
                 PinListRow(
                     item = item,
                     networkAvailable = state.networkAvailable,
-                    onClick = {
-                        if (item.pin.offlineEnabled) {
-                            onOpenPin(item.pin.accountId, item.pin.id)
-                        } else {
-                            val target = favoriteBrowseTarget(item.pin)
-                            onOpenFolder(item.pin.accountId, target.first, target.second)
-                        }
-                    },
-                    onSync = { onSyncNow(item.pin) },
-                    onOpen = {
-                        val target = favoriteBrowseTarget(item.pin)
-                        onOpenFolder(item.pin.accountId, target.first, target.second)
-                    },
+                    onClick = { onOpenFavorite(item.pin) },
                     onRemove = { onRemove(item.pin) },
                     onOfflineToggle = { enabled ->
                         if (enabled) onEnableOffline(item.pin) else onDisableOffline(item.pin)
@@ -272,54 +345,19 @@ fun OfflineContent(
     }
 }
 
-private fun favoriteBrowseTarget(pin: PinRow): Pair<String, String?> {
-    val remote = RemotePath.parse(pin.remotePath)
-    return if (pin.kind == PinKind.FILE) {
-        remote.parent().toString() to pin.remotePath
-    } else {
-        pin.remotePath to null
-    }
-}
-
-@Composable
-private fun OfflineSummaryCard(
-    state: OfflineUiState,
-    onSyncAll: () -> Unit,
-    onClearCache: () -> Unit,
-) {
-    val context = LocalContext.current
-    Card(modifier = Modifier.fillMaxWidth().testTag("offline-summary")) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.offline_summary_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.offline_pins_size_format, Formatter.formatShortFileSize(context, state.pinsBytes)))
-            Text(stringResource(R.string.view_cache_size_format, Formatter.formatShortFileSize(context, state.cacheBytes)))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(onClick = onSyncAll, enabled = state.pins.any { it.pin.offlineEnabled } && !state.actionInProgress) {
-                    Text(stringResource(R.string.sync_all))
-                }
-                OutlinedButton(onClick = onClearCache, enabled = !state.actionInProgress) {
-                    Text(stringResource(R.string.clear_cache))
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun PinListRow(
     item: PinListItem,
     networkAvailable: Boolean,
     onClick: () -> Unit,
-    onSync: () -> Unit,
-    onOpen: () -> Unit,
     onRemove: () -> Unit,
     onOfflineToggle: (Boolean) -> Unit,
 ) {
     val pin = item.pin
-    val offlineSyncLabel = stringResource(R.string.offline_sync)
+    val displayName = favoriteDisplayName(pin)
+    val offlineActionLabel = stringResource(
+        if (pin.offlineEnabled) R.string.disable_offline_sync else R.string.enable_offline_sync,
+    )
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
@@ -335,42 +373,22 @@ fun PinListRow(
                 if (pin.kind == PinKind.DIR) {
                     Icons.Default.Folder
                 } else {
-                    fileTypeIcon(OpenFileMimeTypes.family(pin.remotePath.substringAfterLast('/'), null))
+                    fileTypeIcon(OpenFileMimeTypes.family(displayName, null))
                 },
                 contentDescription = null,
             )
         },
-        headlineContent = { Text(pin.remotePath.substringAfterLast('/').ifEmpty { pin.remotePath }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = {
+            Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
         supportingContent = {
-            Column {
-                Text(pin.remotePath, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (pin.offlineEnabled) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (pin.offlineEnabled) {
+                Column {
+                    PinFreshnessChip(
+                        freshness = item.freshness,
+                        lastSuccessAt = pin.lastSuccessAt,
+                        networkAvailable = networkAvailable,
                         modifier = Modifier.padding(top = 4.dp),
-                    ) {
-                        PinFreshnessChip(
-                            freshness = item.freshness,
-                            lastSuccessAt = pin.lastSuccessAt,
-                            networkAvailable = networkAvailable,
-                        )
-                        Text(pinStatusText(pin), style = MaterialTheme.typography.bodySmall)
-                    }
-                    pin.statusDetail?.takeIf { it.isNotBlank() }?.let { detail ->
-                        Text(
-                            detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(stringResource(R.string.local_size_format, Formatter.formatShortFileSize(LocalContext.current, pin.localBytes)), style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        pin.lastSuccessAt?.let { stringResource(R.string.last_success_format, formatLastSyncRelative(it)) }
-                            ?: stringResource(R.string.never_synced),
-                        style = MaterialTheme.typography.bodySmall,
                     )
                     item.progress?.let { progress ->
                         val total = progress.progress.getInt(SyncPinExecutor.PROGRESS_TOTAL, 0)
@@ -380,44 +398,48 @@ fun PinListRow(
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         )
                     }
-                } else {
-                    Text(
-                        item.coveringPin?.let {
-                            stringResource(R.string.available_via_parent_format, it.remotePath)
-                        } ?: stringResource(R.string.favorite_bookmark_only),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
                 }
             }
         },
         trailingContent = {
-            Column(horizontalAlignment = Alignment.End) {
-                val inheritedOffline = item.coveringPin != null
-                Switch(
-                    checked = pin.offlineEnabled || inheritedOffline,
-                    enabled = pin.offlineEnabled || !inheritedOffline,
-                    onCheckedChange = onOfflineToggle,
-                    modifier = Modifier
-                        .semantics { contentDescription = offlineSyncLabel }
-                        .testTag("pin-offline-toggle-${pin.id}"),
-                )
-                Row {
-                    if (pin.offlineEnabled) {
-                        IconButton(onClick = onSync, modifier = Modifier.testTag("pin-sync-${pin.id}")) {
-                            Icon(Icons.Default.Sync, contentDescription = stringResource(R.string.sync_now))
-                        }
-                    }
-                    IconButton(onClick = onOpen, modifier = Modifier.testTag("pin-open-${pin.id}")) {
-                        Icon(Icons.Default.Folder, contentDescription = stringResource(R.string.open_folder))
-                    }
-                    IconButton(onClick = onRemove, modifier = Modifier.testTag("pin-remove-${pin.id}")) {
-                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.remove_from_favorites))
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { onOfflineToggle(!pin.offlineEnabled) },
+                    modifier = Modifier.testTag("pin-offline-toggle-${pin.id}"),
+                ) {
+                    Icon(
+                        imageVector = if (pin.offlineEnabled) {
+                            Icons.Filled.CloudDownloadFilled
+                        } else {
+                            Icons.Outlined.CloudDownloadOutlined
+                        },
+                        contentDescription = offlineActionLabel,
+                        tint = if (pin.offlineEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.testTag("pin-favorite-toggle-${pin.id}"),
+                ) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = stringResource(R.string.remove_from_favorites),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         },
     )
+}
+
+private fun favoriteDisplayName(pin: PinRow): String {
+    val remote = runCatching { RemotePath.parse(pin.remotePath) }.getOrNull()
+    return remote?.name?.ifEmpty { remote.storage }
+        ?: pin.remotePath.substringAfterLast('/').ifEmpty { pin.remotePath }
 }
 
 @Composable

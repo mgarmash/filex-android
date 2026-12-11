@@ -363,8 +363,11 @@
     <string name="removed_from_favorites">Removed from favorites</string>
     <string name="favorite_error">Could not update favorites</string>
     <string name="offline_sync">Offline sync</string>
+    <string name="enable_offline_sync">Enable offline sync</string>
+    <string name="disable_offline_sync">Disable offline sync</string>
     <string name="offline_sync_enabled">Offline sync enabled</string>
     <string name="offline_sync_disabled">Offline sync disabled</string>
+    <string name="favorites_actions">Favorites actions</string>
     <string name="favorite_bookmark_only">Bookmark only — not offline</string>
     <string name="unpin_changes_title">Remove offline data?</string>
     <plurals name="unpin_pending_uploads">
@@ -394,11 +397,6 @@
     <string name="pin_freshness_offline_unknown">Offline copy, freshness unknown</string>
     <string name="pin_freshness_unknown_short">Offline · unknown</string>
 
-    <string name="offline_summary_title">Offline storage</string>
-    <string name="offline_pins_size_format">Offline copies: %1$s</string>
-    <string name="view_cache_size_format">View cache: %1$s</string>
-    <string name="clear_cache">Clear cache</string>
-    <string name="cache_cleared">View cache cleared</string>
     <string name="sync_all">Sync all</string>
     <string name="no_pins_title">No favorites yet</string>
     <string name="no_pins_body">Star a file or folder to find it here. Offline sync stays off until you enable it.</string>
