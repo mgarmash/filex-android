@@ -42,7 +42,6 @@ class ServersScreenTest {
             FilexTheme {
                 ServersContent(
                     items = listOf(item),
-                    invalidAccountLink = false,
                     onOpenAccount = { opened = it },
                     onAddAccount = {},
                 )
@@ -64,7 +63,7 @@ class ServersScreenTest {
     }
 
     @Test
-    fun invalidAccountErrorIsNonDestructiveAndAddAccountIsAvailable() {
+    fun addAccountIsAvailableOnlyInTheTopBar() {
         var addClicked = false
         val item = ServerListItem(
             account = account(),
@@ -77,17 +76,15 @@ class ServersScreenTest {
             FilexTheme {
                 ServersContent(
                     items = listOf(item),
-                    invalidAccountLink = true,
                     onOpenAccount = {},
                     onAddAccount = { addClicked = true },
                 )
             }
         }
 
-        composeRule.onNodeWithTag("servers-invalid-account-error").assertIsDisplayed()
-        composeRule.onNodeWithText("Nothing was changed. Choose a server below.").assertIsDisplayed()
         composeRule.onNodeWithText("Sign-in required").assertIsDisplayed()
-        composeRule.onNodeWithTag("servers-add-account-row")
+        composeRule.onNodeWithTag("servers-add-account-row").assertDoesNotExist()
+        composeRule.onNodeWithTag("servers-add-account-action")
             .assertIsDisplayed()
             .performClick()
         assertEquals(true, addClicked)
