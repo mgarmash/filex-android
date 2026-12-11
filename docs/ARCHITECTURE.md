@@ -360,8 +360,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `Servers`, `Storages(accountId)`,
   `Folder(accountId, path, selectedPath: String? = null, trashPath: String? = null)`,
   `Favorites`, `PinDetail(accountId, id)`, `Transfers`, `Shares(accountId)`,
-  `Notifications(accountId)`, `Settings`, `NotificationSettings(accountId: String? = null)`,
-  `Diagnostics`, `Licenses`, `About`, `More`, `AccountList`,
+  `Notifications(accountId)`, `Settings`, `NotificationSettings(accountId)`,
+  `Diagnostics`, `Licenses`, `About`, `More`,
   `AccountDetail(accountId)` and `AddAccount`. The optional folder fields are
   used only by notification deep links and favorite navigation. Bottom bar:
   Files · Favorites · Transfers · More. `Servers` is the permanent Files home
@@ -379,8 +379,10 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   include plain bookmarks and offline-enabled rows; only offline-enabled rows
   expose sync state, while plain rows navigate back to their browse location
   online. `Shares` and `Notifications` are per-server screens reached from
-  explicit account rows in More; the bell badge aggregates unread counts across
-  accounts but each row opens its owning account.
+  `AccountDetail(accountId)`; More lists each account once in its Accounts
+  section instead of duplicating per-account destination rows. The bell badge
+  aggregates unread counts across accounts, while notification rows and deep
+  links keep their owning account.
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_account_id`, `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`,
   `notif_id`, `nav_open_notification_settings` (instant-push re-authentication),
@@ -638,7 +640,7 @@ these type-safe routes:
 @Serializable data class PinDetail(val accountId: String, val id: Long)
 @Serializable data class Shares(val accountId: String)
 @Serializable data class Notifications(val accountId: String)
-@Serializable data object AccountList
+@Serializable data class NotificationSettings(val accountId: String)
 @Serializable data class AccountDetail(val accountId: String)
 @Serializable data object AddAccount
 ```
@@ -650,8 +652,9 @@ location or storage list for exactly that account. It never reuses a remote
 path across accounts and never schedules or cancels background work. The
 implemented hierarchy is `Servers → Storages(accountId) →
 Folder(accountId,path)`. Shares and notifications use per-server reachability:
-More lists explicit account rows for `Shares(accountId)` and
-`Notifications(accountId)` rather than aggregating or inferring an account.
+More lists each account once, `AccountDetail(accountId)` is the drill-down for
+that account's notifications, notification settings, shares, re-authentication
+and sign-out, and no destination aggregates or infers an account.
 
 ### Selective sign-out contract
 
