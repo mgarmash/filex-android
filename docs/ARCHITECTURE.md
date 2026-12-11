@@ -364,16 +364,23 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `Diagnostics`, `Licenses`, `About`, `More`,
   `AccountDetail(accountId)` and `AddAccount`. The optional folder fields are
   used only by notification deep links and favorite navigation. Bottom bar:
-  Files · Favorites · Transfers · More. `Servers` is the permanent Files home
-  root, including the one-account case; server rows expose account identity,
-  auth/problem state and add-account actions. Opening a server enters
-  `Storages(accountId)`, then folders form the strict
-  `Servers → Storages(accountId) → Folder(accountId,path)` hierarchy. Opening a
-  server restores that same account's remembered storage/folder location when
-  one exists, never reuses another account's path and does not schedule or
-  cancel any background work. Unsafe, malformed or server-missing remembered
-  locations fall back to `Storages(accountId)`. There is no UI-level active or
-  current account.
+  Files · Favorites · Transfers · More. It remains visible on every signed-in
+  shell destination, with detail destinations selecting the tab that owns them
+  (add/re-authentication flows are unselected). The Files home has two
+  account-count shapes. With exactly one account, `Storages(accountId)` is the
+  Files root and the server list is not part of normal navigation; that
+  account's remembered `Folder(accountId,path)` may be restored above the
+  storage list. With two or more accounts, `Servers` is the Files root; server
+  rows expose account identity, auth/problem state and the top-bar add-account
+  action. Opening a server enters `Storages(accountId)`, then folders form the
+  strict `Servers → Storages(accountId) → Folder(accountId,path)` hierarchy.
+  Opening a server restores that same account's remembered storage/folder
+  location when one exists, never reuses another account's path and does not
+  schedule or cancel any background work. Unsafe, malformed or server-missing
+  remembered locations fall back to `Storages(accountId)`. When the account
+  count crosses between one and several, the visible Files hierarchy is
+  rewritten to the equivalent shape and preserves its contiguous folder chain.
+  There is no UI-level active or current account.
   `Favorites` and `Transfers` are aggregate screens labelled/grouped by
   account, and row actions/details use the row-owning account. Favorites
   include plain bookmarks and offline-enabled rows; only offline-enabled rows
@@ -389,9 +396,11 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `nav_pin_id` (sync notifications open pin details). New notifications always
   carry the owning account id; a legacy pre-T-23 link without `nav_account_id`
   resolves only to the preserved legacy account when that row exists. Folder deep
-  links are opened through the full server hierarchy. Unknown, malformed or
-  unowned account ids do not fall back to another account: the user lands on
-  `Servers` with a non-destructive error state.
+  links are opened through the full hierarchy for the current Files shape
+  (`Servers → Storages → Folder` with several accounts, `Storages → Folder`
+  with one). Unknown, malformed or unowned account ids do not fall back to
+  another account: the user lands on the shape-appropriate Files home with a
+  non-destructive shell error state.
 - Workers (`.work`): `SyncAccountWorker` (periodic per-account fan-out, unique
   `sync-account-<accountId>`), `SyncPinWorker` (unique
   `sync-<accountId>-<pinId>`, one pin per run, `KEEP` unless replacing an idle
@@ -480,8 +489,9 @@ implemented account-scoped notification state, polling identity, deep links
 and UnifiedPush routing. T-24 implemented the account-aware DocumentsProvider
 contract. T-25 implemented account management UI, account-aware server
 navigation, selective sign-out orchestration and share-target
-account selection. T-26 implemented the permanent `Servers` hierarchy root
-and aggregate-screen account ownership. T-27 hardened the implementation
+account selection. T-26 implemented the server-rooted Files hierarchy and
+aggregate-screen account ownership; the current one-account collapse is
+defined above. T-27 hardened the implementation
 against two independent disposable servers and a generated v0.1 upgrade
 fixture. ADR-0008 remains the rationale and migration authority.
 

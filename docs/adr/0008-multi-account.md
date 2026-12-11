@@ -14,6 +14,13 @@ Shares and notifications are reached per server rather than by following an
 active account. Historical switcher text below is retained only as decision
 history.
 
+Superseding note for issue #84: the requirement below that the single-account
+Files hierarchy still show `Servers` is no longer current. With exactly one
+account the Files root collapses to that account's storage list; with several
+accounts the `Servers → Storages → Folder` hierarchy remains. Deep links and
+per-account remembered locations follow the active shape. All identity,
+isolation, migration and background-execution contracts remain authoritative.
+
 ## Context
 
 The owner actively uses two filex servers. v0.1 was deliberately single-account,
