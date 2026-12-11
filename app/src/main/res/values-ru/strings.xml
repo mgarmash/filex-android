@@ -282,6 +282,11 @@
     <string name="settings_clear_thumbnails">Очистить миниатюры</string>
     <string name="notifications_settings_summary">Категории и доставка</string>
     <string name="settings_appearance_section">Внешний вид</string>
+    <string name="settings_language">Язык</string>
+    <string name="language_system">Системный</string>
+    <string name="language_english">English</string>
+    <string name="language_russian">Русский</string>
+    <string name="language_turkish">Türkçe</string>
     <string name="settings_theme">Тема</string>
     <string name="theme_system">Системная</string>
     <string name="theme_light">Светлая</string>
