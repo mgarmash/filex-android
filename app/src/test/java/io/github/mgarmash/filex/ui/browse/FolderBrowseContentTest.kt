@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -132,6 +133,51 @@ class FolderBrowseContentTest {
         composeRule.onNodeWithTag("entry-details-${file.path}").performClick()
         composeRule.waitForIdle()
         assertEquals(file, details)
+    }
+
+    @Test
+    fun favoriteStarTogglesWithoutOpeningTheRow() {
+        val file = entry("favorite-me.txt", size = 10L, modified = 300L)
+        var toggled: RemoteEntry? = null
+        var opened: RemoteEntry? = null
+
+        composeRule.setContent {
+            FilexTheme {
+                var favorite by remember { mutableStateOf(false) }
+                FolderBrowseContent(
+                    state = BrowseUiState(
+                        entries = listOf(file),
+                        fetchedAt = 1_000L,
+                        loaded = true,
+                    ),
+                    serverBaseUrl = null,
+                    accountId = io.github.mgarmash.filex.model.LEGACY_ACCOUNT_ID,
+                    imageLoader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
+                    onRefresh = {},
+                    onOpenFolder = {},
+                    onOpenFile = { opened = it },
+                    onShowDetails = {},
+                    onToggleFavorite = {
+                        toggled = it
+                        favorite = !favorite
+                    },
+                    availability = mapOf(
+                        file.path.toString() to PinBadgeState(
+                            availability = Availability.ONLINE,
+                            favorite = favorite,
+                        ),
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Add to favorites", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("favorite-toggle-${file.path}", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(file, toggled)
+        assertNull(opened)
+        composeRule.onNodeWithContentDescription("Remove from favorites", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
