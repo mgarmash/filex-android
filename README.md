@@ -53,10 +53,10 @@ Explicitly out of scope for the MVP:
 
 ## Planning
 
-The MVP is tracked as epic issues with task issues under them (label
-`task`). The decomposition ([#7](https://github.com/mgarmash/filex-android/issues/7))
-is in [docs/PLAN.md](docs/PLAN.md); each task has a spec in
-[docs/tasks/](docs/tasks/).
+Work is tracked as issues in the
+[filex-android project](https://github.com/users/mgarmash/projects/3)
+with statuses. The MVP/v0.2 decomposition shipped in v0.1.0/v0.2.0 and
+lives in git history.
 
 | Epic | Area |
 | --- | --- |
@@ -80,7 +80,6 @@ is in [docs/PLAN.md](docs/PLAN.md); each task has a spec in
 | [docs/INSTALL.md](docs/INSTALL.md) | User installation, update, notification and uninstall guide |
 | [docs/QA.md](docs/QA.md) | Manual release-candidate device QA checklist |
 | [docs/adr/](docs/adr/) | Architecture decision records |
-| [docs/tasks/](docs/tasks/) | Implementable task specs |
 | [AGENTS.md](AGENTS.md) | Rules for planning and implementation agents |
 
 ## Related projects

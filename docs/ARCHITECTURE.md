@@ -1,7 +1,7 @@
 # Architecture
 
-The binding contracts between modules. Task specs (`docs/tasks/`) refer to the
-names here; change a contract only in a PR that updates this file too.
+The binding contracts between modules. GitHub issues refer to the names
+here; change a contract only in a PR that updates this file too.
 Decisions and their reasons are in `docs/adr/`.
 
 > **v0.2 multi-account status:** T-20…T-27 are implemented. The earlier
