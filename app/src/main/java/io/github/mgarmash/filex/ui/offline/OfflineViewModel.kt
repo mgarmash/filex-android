@@ -14,6 +14,7 @@ import io.github.mgarmash.filex.data.repo.PinResult
 import io.github.mgarmash.filex.data.repo.UnpinResult
 import io.github.mgarmash.filex.data.settings.SettingsStore
 import io.github.mgarmash.filex.data.settings.SyncInterval
+import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.sync.RunMode
 import io.github.mgarmash.filex.work.SyncPinWorker
 import io.github.mgarmash.filex.work.SyncScheduler
@@ -34,6 +35,7 @@ data class PinListItem(
     val pin: PinRow,
     val progress: WorkInfo? = null,
     val freshness: PinFreshness = PinFreshness.OFFLINE_UNKNOWN,
+    val coveringPin: PinRow? = null,
 )
 
 data class OfflineUiState(
@@ -113,8 +115,17 @@ class OfflineViewModel(
                 null
             }
         }.toMap()
+        val offlinePins = pins.filter { it.offlineEnabled }
         OfflineUiState(
             pins = pins.map { pin ->
+                val covering = if (pin.offlineEnabled) {
+                    null
+                } else {
+                    val remote = RemotePath.parse(pin.remotePath)
+                    offlinePins
+                        .filter { PinRepository.rowCovers(it.remotePath, it.kind, remote) }
+                        .maxByOrNull { it.remotePath.length }
+                }
                 PinListItem(
                     pin = pin,
                     progress = if (pin.offlineEnabled) progressByPin[pin.id] else null,
@@ -123,6 +134,7 @@ class OfflineViewModel(
                     } else {
                         PinFreshness.OFFLINE_UNKNOWN
                     },
+                    coveringPin = covering,
                 )
             },
             actionInProgress = acting,

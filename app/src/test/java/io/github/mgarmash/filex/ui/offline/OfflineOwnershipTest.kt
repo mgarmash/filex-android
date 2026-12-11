@@ -3,6 +3,7 @@ package io.github.mgarmash.filex.ui.offline
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -104,6 +105,38 @@ class OfflineOwnershipTest {
             .performClick()
 
         assertEquals(plain, enablePin)
+    }
+
+    @Test
+    fun inheritedOfflineFavoriteShowsDisabledOfflineState() {
+        val parent = pin(id = 40L, accountId = first, path = "Files://parent")
+        val child = pin(id = 41L, accountId = first, path = "Files://parent/child").copy(offlineEnabled = false)
+        var enabledPin: PinRow? = null
+
+        composeRule.setContent {
+            FilexTheme {
+                OfflineContent(
+                    state = OfflineUiState(
+                        pins = listOf(PinListItem(child, coveringPin = parent)),
+                    ),
+                    accountLabels = mapOf(first to "Alpha server"),
+                    onOpenFavorite = {},
+                    onRemove = {},
+                    onEnableOffline = { enabledPin = it },
+                    onDisableOffline = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(
+            "Available offline through Files://parent",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("pin-offline-toggle-${child.id}", useUnmergedTree = true)
+            .assertIsNotEnabled()
+
+        assertEquals(null, enabledPin)
     }
 
     @Test

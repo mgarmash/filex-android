@@ -354,10 +354,14 @@ fun PinListRow(
     onOfflineToggle: (Boolean) -> Unit,
 ) {
     val pin = item.pin
+    val coveringPin = item.coveringPin
+    val inheritedOffline = !pin.offlineEnabled && coveringPin != null
     val displayName = favoriteDisplayName(pin)
-    val offlineActionLabel = stringResource(
-        if (pin.offlineEnabled) R.string.disable_offline_sync else R.string.enable_offline_sync,
-    )
+    val offlineActionLabel = when {
+        pin.offlineEnabled -> stringResource(R.string.disable_offline_sync)
+        inheritedOffline -> stringResource(R.string.available_via_parent_format, coveringPin.remotePath)
+        else -> stringResource(R.string.enable_offline_sync)
+    }
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
@@ -405,19 +409,20 @@ fun PinListRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = { onOfflineToggle(!pin.offlineEnabled) },
+                    enabled = pin.offlineEnabled || !inheritedOffline,
                     modifier = Modifier.testTag("pin-offline-toggle-${pin.id}"),
                 ) {
                     Icon(
-                        imageVector = if (pin.offlineEnabled) {
+                        imageVector = if (pin.offlineEnabled || inheritedOffline) {
                             Icons.Filled.CloudDownloadFilled
                         } else {
                             Icons.Outlined.CloudDownloadOutlined
                         },
                         contentDescription = offlineActionLabel,
-                        tint = if (pin.offlineEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = when {
+                            pin.offlineEnabled -> MaterialTheme.colorScheme.primary
+                            inheritedOffline -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
                 }
