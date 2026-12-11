@@ -7,6 +7,16 @@ enum class SyncInterval { M15, M30, H1, H6, MANUAL }
 
 enum class Theme { SYSTEM, LIGHT, DARK }
 
+data class DownloadedUpdate(
+    val versionName: String,
+    val versionCode: Int,
+    val tag: String,
+    val apkPath: String,
+    val sha256: String,
+    val size: Long,
+    val downloadedAt: Long,
+)
+
 enum class BrowseSortField { NAME, MODIFIED, SIZE }
 
 enum class BrowseSortDirection { ASCENDING, DESCENDING }

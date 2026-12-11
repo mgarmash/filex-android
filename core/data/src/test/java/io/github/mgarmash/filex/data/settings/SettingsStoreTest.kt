@@ -45,6 +45,8 @@ class SettingsStoreTest {
         assertEquals(false, store.onboardingDone.first())
         assertEquals(false, store.diagnosticsHttpLogging.first())
         assertEquals(Theme.SYSTEM, store.theme.first())
+        assertEquals(true, store.updateUnmeteredOnly.first())
+        assertNull(store.downloadedUpdate.first())
         assertEquals(BrowseSort(), store.browseSort.first())
     }
 
@@ -89,6 +91,17 @@ class SettingsStoreTest {
         store.setOnboardingDone(true)
         store.setDiagnosticsHttpLogging(true)
         store.setTheme(Theme.DARK)
+        store.setUpdateUnmeteredOnly(false)
+        val downloaded = DownloadedUpdate(
+            versionName = "0.4.0",
+            versionCode = 400,
+            tag = "v0.4.0",
+            apkPath = "/tmp/filex-0.4.0.apk",
+            sha256 = "a".repeat(64),
+            size = 123456L,
+            downloadedAt = 789L,
+        )
+        store.setDownloadedUpdate(downloaded)
         store.setBrowseSort(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING))
 
         assertEquals("https://server.example", store.serverUrl.first())
@@ -105,6 +118,8 @@ class SettingsStoreTest {
         assertEquals(true, store.onboardingDone.first())
         assertEquals(true, store.diagnosticsHttpLogging.first())
         assertEquals(Theme.DARK, store.theme.first())
+        assertEquals(false, store.updateUnmeteredOnly.first())
+        assertEquals(downloaded, store.downloadedUpdate.first())
         assertEquals(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING), store.browseSort.first())
     }
 
