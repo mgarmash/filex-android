@@ -1,9 +1,6 @@
 package io.github.mgarmash.filex.nav
 
-import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
-import androidx.navigation.toRoute
 import io.github.mgarmash.filex.model.AccountId
 
 /**
@@ -38,18 +35,29 @@ fun NavHostController.openFolderInFilesHierarchy(
 }
 
 /**
- * Returns the trailing contiguous folder chain for [accountId]. Entries below a
- * non-folder destination or another account are stale navigation history, not
- * part of the visible Files hierarchy.
+ * Returns the trailing contiguous folder chain for [accountId]. Older entries
+ * for another account are stale navigation history, not part of the visible
+ * Files hierarchy.
  */
 internal fun folderChainForAccount(
-    backStack: List<NavBackStackEntry>,
+    folders: List<Folder>,
     accountId: AccountId,
-): List<Folder> = backStack.asReversed()
-    .takeWhile { it.destination.hasRoute<Folder>() }
-    .map { it.toRoute<Folder>() }
+): List<Folder> = folders.asReversed()
     .takeWhile { it.accountId == accountId.value && isValidRememberedServerPath(it.path) }
     .asReversed()
+
+/**
+ * Updates the visible folder chain after [folder] becomes current. Reaching an
+ * entry already in the chain means navigation went back to it; forward pushes
+ * append instead.
+ */
+internal fun folderChainAfterArrival(
+    folders: List<Folder>,
+    folder: Folder,
+): List<Folder> {
+    val existingIndex = folders.indexOfLast { it == folder }
+    return if (existingIndex >= 0) folders.take(existingIndex + 1) else folders + folder
+}
 
 /** Opens a preserved chain of folder destinations in the current Files root shape. */
 fun NavHostController.openFolderChainInFilesHierarchy(

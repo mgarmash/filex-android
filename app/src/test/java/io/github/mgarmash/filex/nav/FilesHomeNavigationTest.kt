@@ -175,25 +175,38 @@ class FilesHomeNavigationTest {
     }
 
     @Test
-    fun folderChainForAccountUsesOnlyTheTrailingContiguousFilesHierarchy() {
-        val navController = testNavHost()
-        val stale = Folder(first.value, "Files://stale")
+    fun folderChainForAccountUsesOnlyTheTrailingChainForThatAccount() {
+        val stale = Folder(second.value, "Files://stale")
         val parent = Folder(first.value, "Files://docs")
         val leaf = Folder(first.value, "Files://docs/inbox")
 
-        composeRule.runOnIdle {
-            navController.navigate(Storages(first.value))
-            navController.navigate(stale)
-            navController.navigate(Favorites)
-            navController.navigate(parent)
-            navController.navigate(leaf)
-        }
-        composeRule.waitForIdle()
-
         assertEquals(
             listOf(parent, leaf),
-            folderChainForAccount(navController.currentBackStack.value, first),
+            folderChainForAccount(listOf(stale, parent, leaf), first),
         )
+        assertEquals(
+            emptyList<Folder>(),
+            folderChainForAccount(listOf(parent, leaf, stale), first),
+        )
+    }
+
+    @Test
+    fun folderChainArrivalsAppendForwardAndTruncateBackwardNavigation() {
+        val parent = Folder(first.value, "Files://docs")
+        val leaf = Folder(first.value, "Files://docs/inbox")
+        val child = Folder(first.value, "Files://docs/inbox/team")
+
+        val forward = folderChainAfterArrival(
+            folderChainAfterArrival(emptyList(), parent),
+            leaf,
+        )
+        assertEquals(listOf(parent, leaf), forward)
+        assertEquals(forward, folderChainAfterArrival(forward, leaf))
+        assertEquals(
+            listOf(parent, leaf, child),
+            folderChainAfterArrival(forward, child),
+        )
+        assertEquals(listOf(parent), folderChainAfterArrival(forward, parent))
     }
 
     @Test

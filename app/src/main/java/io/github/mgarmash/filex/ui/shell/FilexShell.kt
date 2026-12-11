@@ -35,11 +35,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +55,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -67,6 +71,7 @@ import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.ServerAccount
 import io.github.mgarmash.filex.nav.About
 import io.github.mgarmash.filex.nav.isValidRememberedServerPath
+import io.github.mgarmash.filex.nav.folderChainAfterArrival
 import io.github.mgarmash.filex.nav.folderChainForAccount
 import io.github.mgarmash.filex.nav.openFolderChainInFilesHierarchy
 import io.github.mgarmash.filex.nav.openFolderInFilesHierarchy
@@ -166,6 +171,35 @@ private fun SignedOutNavHost(container: AppContainer, modifier: Modifier = Modif
     }
 }
 
+private val folderChainSaver = Saver<List<Folder>, ArrayList<String>>(
+    save = { chain ->
+        ArrayList(
+            chain.flatMap { folder ->
+                listOf(
+                    folder.accountId,
+                    folder.path,
+                    folder.selectedPath.orEmpty(),
+                    folder.trashPath.orEmpty(),
+                )
+            },
+        )
+    },
+    restore = { saved ->
+        saved.chunked(4).mapNotNull { parts ->
+            if (parts.size != 4) {
+                null
+            } else {
+                Folder(
+                    accountId = parts[0],
+                    path = parts[1],
+                    selectedPath = parts[2].takeUnless { it.isEmpty() },
+                    trashPath = parts[3].takeUnless { it.isEmpty() },
+                )
+            }
+        }
+    },
+)
+
 @Composable
 private fun SignedInNavHost(
     container: AppContainer,
@@ -201,6 +235,9 @@ private fun SignedInNavHost(
 
     var invalidAccountLink by remember { mutableStateOf(false) }
     var filesShapeAccountCount by remember { mutableStateOf(initialAccounts.size) }
+    var visibleFolderChain by rememberSaveable(stateSaver = folderChainSaver) {
+        mutableStateOf(emptyList<Folder>())
+    }
 
     fun includeServersRoot(): Boolean = accounts.size != 1
 
@@ -249,9 +286,6 @@ private fun SignedInNavHost(
         )
     }
 
-    fun filesFolderChain(accountId: AccountId): List<Folder> =
-        folderChainForAccount(navController.currentBackStack.value, accountId)
-
     suspend fun selectAccountForIntent(intent: Intent): AccountId? {
         val explicitAccountId = intent.getStringExtra(NotificationDeepLinkRouter.EXTRA_ACCOUNT_ID)?.let { raw ->
             runCatching { AccountId(raw) }.getOrNull()
@@ -297,6 +331,23 @@ private fun SignedInNavHost(
                 runCatching { accountId?.let { container.notificationRepository.markRead(it, notifId) } }
             }
         }
+    }
+
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { controller, destination, _ ->
+            if (destination.hasRoute<Folder>()) {
+                controller.currentBackStackEntry
+                    ?.takeIf { it.destination.hasRoute<Folder>() }
+                    ?.toRoute<Folder>()
+                    ?.let { folder ->
+                        visibleFolderChain = folderChainAfterArrival(visibleFolderChain, folder)
+                    }
+            } else {
+                visibleFolderChain = emptyList()
+            }
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
     }
 
     LaunchedEffect(Unit) {
@@ -358,7 +409,7 @@ private fun SignedInNavHost(
                     if (route.accountId == singleAccount.id.value && isValidRememberedServerPath(route.path)) {
                         navController.openFolderChainInFilesHierarchy(
                             accountId = singleAccount.id,
-                            folders = filesFolderChain(singleAccount.id),
+                            folders = folderChainForAccount(visibleFolderChain, singleAccount.id),
                             includeServersRoot = false,
                         )
                     }
@@ -383,7 +434,7 @@ private fun SignedInNavHost(
                         parseAccountId(route.accountId)?.let { accountId ->
                             navController.openFolderChainInFilesHierarchy(
                                 accountId = accountId,
-                                folders = filesFolderChain(accountId),
+                                folders = folderChainForAccount(visibleFolderChain, accountId),
                                 includeServersRoot = true,
                             )
                         }
@@ -493,6 +544,7 @@ private fun SignedInNavHost(
                             container = container,
                             accountId = accountId,
                             onOpenStorage = { path ->
+                                invalidAccountLink = false
                                 navController.navigate(Folder(accountId = accountId.value, path = path))
                             },
                         )
@@ -523,6 +575,7 @@ private fun SignedInNavHost(
                                 initialSelectedPath = route.selectedPath,
                                 initialTrashPath = route.trashPath,
                                 onOpenFolder = { path ->
+                                    invalidAccountLink = false
                                     navController.navigate(Folder(accountId = accountId.value, path = path))
                                 },
                                 onBack = { navController.popBackStack() },
