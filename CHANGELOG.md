@@ -42,6 +42,17 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - No user-facing changes. This patch release exists to validate the in-app
   self-update path end to end after the 0.4.2 update-storage fix.
 
+## [0.4.4] - 2026-12-12
+
+### Fixed
+
+- Self-update install handoff now uses the canonical hyphenated APK MIME type
+  (`application/vnd.android.package-archive`); the previous unhyphenated type
+  matched no installer on real devices, so every install tap failed and was
+  misreported as an untrusted download.
+- If the system installer cannot be started, the app now says so explicitly
+  instead of claiming the download is missing or untrusted.
+
 ## [Unreleased]
 
 ## [0.3.0] - 2026-12-11
@@ -115,6 +126,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Settings, diagnostics export, dependency licenses, English and Russian UI
   strings, dynamic type support and accessibility labels.
 
+[0.4.4]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.4
 [0.4.3]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.3
 [0.4.2]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.2
 [0.4.1]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.1
