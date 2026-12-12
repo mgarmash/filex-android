@@ -60,6 +60,15 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - No user-facing changes. Patch release validating the repaired in-app
   self-update path end to end (0.4.4 -> 0.4.5).
 
+## [0.4.6] - 2026-12-12
+
+### Added
+
+- Periodic background check for stable updates (roughly daily, preferring
+  unmetered networks): when a new release exists, a low-importance
+  notification deep-links into Settings -> App updates. Downloads remain an
+  explicit user action; can be turned off in the updates settings.
+
 ## [Unreleased]
 
 ## [0.3.0] - 2026-12-11
@@ -133,6 +142,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Settings, diagnostics export, dependency licenses, English and Russian UI
   strings, dynamic type support and accessibility labels.
 
+[0.4.6]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.6
 [0.4.5]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.5
 [0.4.4]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.4
 [0.4.3]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.3
