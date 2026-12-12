@@ -11,11 +11,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import coil3.ImageLoader
+import io.github.mgarmash.filex.api.BellNotification
+import io.github.mgarmash.filex.api.NotificationTarget
+import io.github.mgarmash.filex.api.NotificationTargetKind
 import io.github.mgarmash.filex.data.db.PinKind
 import io.github.mgarmash.filex.data.db.PinRow
 import io.github.mgarmash.filex.data.db.PinStatus
 import io.github.mgarmash.filex.data.repo.Availability
+import io.github.mgarmash.filex.data.repo.BellState
 import io.github.mgarmash.filex.data.settings.BrowseSort
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
@@ -29,8 +35,10 @@ import io.github.mgarmash.filex.ui.offline.PinBadgeState
 import io.github.mgarmash.filex.ui.offline.PinFreshness
 import io.github.mgarmash.filex.ui.offline.OfflineUiState
 import io.github.mgarmash.filex.ui.offline.PinListItem
+import io.github.mgarmash.filex.ui.notifications.NotificationsContent
 import io.github.mgarmash.filex.ui.servers.ServerListItem
 import io.github.mgarmash.filex.ui.servers.ServersContent
+import java.time.Instant
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -196,6 +204,62 @@ class FontScaleAccessibilityTest {
         composeRule.onNodeWithTag("pin-sync-1", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("pin-open-1", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("pin-remove-1", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun notificationsHeaderStaysCompactAndUsesOverflowAtFontScale2() {
+        val row = BellNotification(
+            id = 7L,
+            event = "drop.received",
+            severity = "info",
+            title = "Incoming file",
+            body = "A file was shared with you",
+            meta = null,
+            target = NotificationTarget(kind = NotificationTargetKind.NONE, storage = null, path = null, id = null),
+            opens = false,
+            createdAt = Instant.EPOCH,
+            readAt = null,
+        )
+        var markAllRead = false
+        var settingsOpened = false
+
+        composeRule.setContent {
+            FontScale2Content {
+                NotificationsContent(
+                    state = BellState(items = listOf(row), total = 1),
+                    onBack = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onMarkAllRead = { markAllRead = true },
+                    onOpenNotification = {},
+                    onOpenSettings = { settingsOpened = true },
+                )
+            }
+        }
+
+        val title = composeRule.onNodeWithText("Notifications").assertIsDisplayed()
+        val titleHeight = title.getBoundsInRoot().let { it.bottom - it.top }.value
+        assertTrue(titleHeight < 96f)
+        composeRule.onNodeWithText("Notifications · file.37b.io").assertDoesNotExist()
+        composeRule.onNodeWithTag("mark-all-read").assertDoesNotExist()
+        composeRule.onNodeWithTag("notification-settings-menu-item").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("notifications-overflow")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .performClick()
+        composeRule.onNodeWithTag("mark-all-read")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .performClick()
+        assertTrue(markAllRead)
+
+        composeRule.onNodeWithTag("notifications-overflow").performClick()
+        composeRule.onNodeWithTag("notification-settings-menu-item")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .performClick()
+        assertTrue(settingsOpened)
     }
 
     private fun assertMinHeight(tag: String) {

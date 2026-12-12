@@ -112,7 +112,7 @@
 
     <string name="settings_title">Settings</string>
     <string name="notifications_title">Notifications</string>
-    <string name="notifications_for_account_format">Notifications · %1$s</string>
+    <string name="notification_actions">Notification actions</string>
     <string name="mark_all_read">Mark all read</string>
     <string name="load_more">Load more</string>
     <string name="notifications_empty_title">No notifications</string>

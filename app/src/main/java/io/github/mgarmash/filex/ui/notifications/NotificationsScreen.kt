@@ -17,9 +17,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,7 +35,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,7 +63,6 @@ import kotlinx.coroutines.launch
 fun NotificationsRoute(
     container: AppContainer,
     accountId: AccountId,
-    accountLabel: String?,
     onBack: () -> Unit,
     onOpenNotification: (BellNotification) -> Unit,
     onOpenSettings: () -> Unit,
@@ -75,7 +79,6 @@ fun NotificationsRoute(
 
     NotificationsContent(
         state = state,
-        accountLabel = accountLabel,
         onBack = onBack,
         onRefresh = {
             scope.launch {
@@ -104,7 +107,6 @@ fun NotificationsContent(
     onMarkAllRead: () -> Unit,
     onOpenNotification: (BellNotification) -> Unit,
     onOpenSettings: () -> Unit,
-    accountLabel: String? = null,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -121,23 +123,45 @@ fun NotificationsContent(
                 },
                 title = {
                     Text(
-                        accountLabel?.let { stringResource(R.string.notifications_for_account_format, it) }
-                            ?: stringResource(R.string.notifications_title),
+                        text = stringResource(R.string.notifications_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 actions = {
-                    TextButton(
-                        onClick = onMarkAllRead,
-                        enabled = state.items.any { it.readAt == null },
-                        modifier = Modifier.testTag("mark-all-read"),
-                    ) {
-                        Text(stringResource(R.string.mark_all_read))
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = stringResource(R.string.notification_settings_title),
-                        )
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(
+                            onClick = { expanded = true },
+                            modifier = Modifier.testTag("notifications-overflow"),
+                        ) {
+                            Icon(
+                                Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.notification_actions),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.mark_all_read)) },
+                                enabled = state.items.any { it.readAt == null },
+                                onClick = {
+                                    expanded = false
+                                    onMarkAllRead()
+                                },
+                                modifier = Modifier.testTag("mark-all-read"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.notification_settings_title)) },
+                                onClick = {
+                                    expanded = false
+                                    onOpenSettings()
+                                },
+                                modifier = Modifier.testTag("notification-settings-menu-item"),
+                            )
+                        }
                     }
                 },
             )
