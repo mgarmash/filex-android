@@ -6,6 +6,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.nav.About
 import io.github.mgarmash.filex.nav.AccountDetail
@@ -73,6 +74,32 @@ class FilexBottomNavigationTest {
             composeRule.waitForIdle()
             assertEquals(expectedTab, bottomTabForDestination(navController.currentDestination))
         }
+    }
+
+    @Test
+    fun mediaViewerRouteRoundTripsEscapedMediaMetadata() {
+        lateinit var navController: NavHostController
+        composeRule.setContent {
+            navController = rememberNavController()
+            TestShellNavHost(navController)
+        }
+        composeRule.waitForIdle()
+        val expected = MediaViewer(
+            accountId = accountId.value,
+            path = "Files://media/clip #1.mp4",
+            mimeType = "video/mp4",
+            size = 12_345L,
+            lastModified = 1_765_000_000_000L,
+        )
+
+        composeRule.runOnIdle { navController.navigate(expected) }
+        composeRule.waitForIdle()
+
+        var actual: MediaViewer? = null
+        composeRule.runOnIdle {
+            actual = navController.currentBackStackEntry?.toRoute<MediaViewer>()
+        }
+        assertEquals(expected, actual)
     }
 }
 
