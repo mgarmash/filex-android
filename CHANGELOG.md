@@ -69,6 +69,17 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   notification deep-links into Settings -> App updates. Downloads remain an
   explicit user action; can be turned off in the updates settings.
 
+## [0.4.7] - 2026-12-12
+
+### Fixed
+
+- Notifications screen header: single-line title with ellipsis at any font
+  scale; "mark all read" and notification settings moved into the overflow
+  menu instead of a giant text button squeezing the title into mid-word wraps.
+- Consistent top inset across all shell screens: the shell consumes the
+  status-bar inset exactly once, so content starts at the same compact offset
+  on every tab and drill-in screen (no more empty void on the Servers home).
+
 ## [Unreleased]
 
 ## [0.3.0] - 2026-12-11
@@ -142,6 +153,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Settings, diagnostics export, dependency licenses, English and Russian UI
   strings, dynamic type support and accessibility labels.
 
+[0.4.7]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.7
 [0.4.6]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.6
 [0.4.5]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.5
 [0.4.4]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.4
