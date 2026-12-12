@@ -92,6 +92,7 @@ import io.github.mgarmash.filex.nav.Favorites
 import io.github.mgarmash.filex.nav.Onboarding
 import io.github.mgarmash.filex.nav.PinDetail
 import io.github.mgarmash.filex.nav.Servers
+import io.github.mgarmash.filex.nav.SETTINGS_SECTION_UPDATES
 import io.github.mgarmash.filex.nav.Settings
 import io.github.mgarmash.filex.nav.Shares
 import io.github.mgarmash.filex.nav.Storages
@@ -134,7 +135,12 @@ fun FilexRoot(
             CircularProgressIndicator()
         }
     } else if (accountList.isEmpty()) {
-        SignedOutNavHost(container, modifier)
+        SignedOutNavHost(
+            container = container,
+            deepLinkIntent = deepLinkIntent,
+            onDeepLinkConsumed = onDeepLinkConsumed,
+            modifier = modifier,
+        )
     } else if (initialServerLocations == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -152,8 +158,20 @@ fun FilexRoot(
 }
 
 @Composable
-private fun SignedOutNavHost(container: AppContainer, modifier: Modifier = Modifier) {
+private fun SignedOutNavHost(
+    container: AppContainer,
+    deepLinkIntent: Intent?,
+    onDeepLinkConsumed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val navController = rememberNavController()
+    LaunchedEffect(deepLinkIntent) {
+        val intent = deepLinkIntent ?: return@LaunchedEffect
+        if (intent.getBooleanExtra(NotificationDeepLinkRouter.EXTRA_OPEN_UPDATE_SETTINGS, false)) {
+            navController.navigate(Settings(section = SETTINGS_SECTION_UPDATES))
+            onDeepLinkConsumed()
+        }
+    }
     NavHost(
         navController = navController,
         startDestination = Onboarding(),
@@ -166,6 +184,14 @@ private fun SignedOutNavHost(container: AppContainer, modifier: Modifier = Modif
                 reauth = route.reauth,
                 reauthAccountId = route.accountId?.let(::parseAccountId),
                 modifier = Modifier.fillMaxSize(),
+            )
+        }
+        composable<Settings> { entry ->
+            val route = entry.toRoute<Settings>()
+            SettingsRoute(
+                container = container,
+                initialSection = route.section,
+                onBack = { navController.popBackStack() },
             )
         }
     }
@@ -446,6 +472,11 @@ private fun SignedInNavHost(
 
     LaunchedEffect(deepLinkIntent) {
         val intent = deepLinkIntent ?: return@LaunchedEffect
+        if (intent.getBooleanExtra(NotificationDeepLinkRouter.EXTRA_OPEN_UPDATE_SETTINGS, false)) {
+            navController.navigate(Settings(section = SETTINGS_SECTION_UPDATES))
+            onDeepLinkConsumed()
+            return@LaunchedEffect
+        }
         if (intent.getBooleanExtra(NotificationDeepLinkRouter.EXTRA_OPEN_NOTIFICATION_SETTINGS, false)) {
             val accountId = selectAccountForIntent(intent)
             if (accountId != null) {
@@ -632,7 +663,7 @@ private fun SignedInNavHost(
                         unreadCounts = unreadCounts,
                         onAccount = { accountId -> navController.navigate(AccountDetail(accountId.value)) },
                         onAddAccount = { navController.navigate(AddAccount) },
-                        onSettings = { navController.navigate(Settings) },
+                        onSettings = { navController.navigate(Settings()) },
                         onDiagnostics = { navController.navigate(Diagnostics) },
                         onLicenses = { navController.navigate(Licenses) },
                         onAbout = { navController.navigate(About) },
@@ -670,9 +701,11 @@ private fun SignedInNavHost(
                         )
                     }
                 }
-                composable<Settings> {
+                composable<Settings> { entry ->
+                    val route = entry.toRoute<Settings>()
                     SettingsRoute(
                         container = container,
+                        initialSection = route.section,
                         onBack = { navController.popBackStack() },
                     )
                 }

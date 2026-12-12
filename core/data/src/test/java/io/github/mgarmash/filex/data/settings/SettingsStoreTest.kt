@@ -46,6 +46,8 @@ class SettingsStoreTest {
         assertEquals(false, store.diagnosticsHttpLogging.first())
         assertEquals(Theme.SYSTEM, store.theme.first())
         assertEquals(true, store.updateUnmeteredOnly.first())
+        assertEquals(true, store.updateBackgroundChecksEnabled.first())
+        assertNull(store.lastNotifiedUpdateVersion.first())
         assertNull(store.downloadedUpdate.first())
         assertNull(store.downloadedUpdateVerificationFailure.first())
         assertEquals(BrowseSort(), store.browseSort.first())
@@ -93,6 +95,8 @@ class SettingsStoreTest {
         store.setDiagnosticsHttpLogging(true)
         store.setTheme(Theme.DARK)
         store.setUpdateUnmeteredOnly(false)
+        store.setUpdateBackgroundChecksEnabled(false)
+        store.setLastNotifiedUpdateVersion("0.4.0")
         val downloaded = DownloadedUpdate(
             versionName = "0.4.0",
             versionCode = 400,
@@ -126,6 +130,8 @@ class SettingsStoreTest {
         assertEquals(true, store.diagnosticsHttpLogging.first())
         assertEquals(Theme.DARK, store.theme.first())
         assertEquals(false, store.updateUnmeteredOnly.first())
+        assertEquals(false, store.updateBackgroundChecksEnabled.first())
+        assertEquals("0.4.0", store.lastNotifiedUpdateVersion.first())
         assertEquals(downloaded, store.downloadedUpdate.first())
         assertEquals(verificationFailure, store.downloadedUpdateVerificationFailure.first())
         assertEquals(BrowseSort(BrowseSortField.SIZE, BrowseSortDirection.DESCENDING), store.browseSort.first())

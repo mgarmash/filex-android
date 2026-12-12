@@ -104,6 +104,8 @@ class SettingsStore internal constructor(
         } ?: Theme.SYSTEM
     }
     val updateUnmeteredOnly: Flow<Boolean> = dataStore.data.map { it[UPDATE_UNMETERED_ONLY] ?: true }
+    val updateBackgroundChecksEnabled: Flow<Boolean> = dataStore.data.map { it[UPDATE_BACKGROUND_CHECKS_ENABLED] ?: true }
+    val lastNotifiedUpdateVersion: Flow<String?> = dataStore.data.map { it[LAST_NOTIFIED_UPDATE_VERSION] }
     val downloadedUpdate: Flow<DownloadedUpdate?> = dataStore.data.map { preferences ->
         preferences[DOWNLOADED_UPDATE]?.let(::decodeDownloadedUpdate)
     }
@@ -264,6 +266,10 @@ class SettingsStore internal constructor(
 
     suspend fun setUpdateUnmeteredOnly(value: Boolean) = putOrRemove(UPDATE_UNMETERED_ONLY, value)
 
+    suspend fun setUpdateBackgroundChecksEnabled(value: Boolean) = putOrRemove(UPDATE_BACKGROUND_CHECKS_ENABLED, value)
+
+    suspend fun setLastNotifiedUpdateVersion(value: String?) = putOrRemove(LAST_NOTIFIED_UPDATE_VERSION, value)
+
     suspend fun setDownloadedUpdate(value: DownloadedUpdate?) {
         putOrRemove(DOWNLOADED_UPDATE, value?.let(::encodeDownloadedUpdate))
     }
@@ -367,6 +373,8 @@ class SettingsStore internal constructor(
         val SYNC_UPDATE_NOTIFICATIONS = booleanPreferencesKey("sync_update_notifications")
         val THEME = stringPreferencesKey("theme")
         val UPDATE_UNMETERED_ONLY = booleanPreferencesKey("update_unmetered_only")
+        val UPDATE_BACKGROUND_CHECKS_ENABLED = booleanPreferencesKey("update_background_checks_enabled")
+        val LAST_NOTIFIED_UPDATE_VERSION = stringPreferencesKey("last_notified_update_version")
         val DOWNLOADED_UPDATE = stringPreferencesKey("downloaded_update")
         val DOWNLOADED_UPDATE_VERIFICATION_FAILURE = stringPreferencesKey("downloaded_update_verification_failure")
         val BROWSE_SORT_FIELD = stringPreferencesKey("browse_sort_field")

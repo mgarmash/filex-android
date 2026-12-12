@@ -56,7 +56,7 @@ class FilexBottomNavigationTest {
             More to FilexBottomTab.MORE,
             Shares(accountId.value) to FilexBottomTab.MORE,
             Notifications(accountId.value) to FilexBottomTab.MORE,
-            Settings to FilexBottomTab.MORE,
+            Settings() to FilexBottomTab.MORE,
             NotificationSettings(accountId.value) to FilexBottomTab.MORE,
             Diagnostics to FilexBottomTab.MORE,
             About to FilexBottomTab.MORE,

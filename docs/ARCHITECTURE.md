@@ -264,7 +264,8 @@ take `AccountId`; AndroidKeyStore alias `filex_token_<accountId>`), `SettingsSto
 (DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
 category toggles, view-cache limit, theme, diagnostics HTTP logging (default off),
 sync-update completion notifications (default off), app-update unmetered-only
-preference (default on), downloaded-update metadata, persistent downloaded-update
+preference (default on), app-update background-check opt-out (checks default on),
+last-notified app-update version, downloaded-update metadata, persistent downloaded-update
 verification-failure status, pending auth attempt and the account-migration
 journal). Legacy server URL/profile/server-info/UnifiedPush
 settings keys are migration inputs only and are cleaned after startup migration;
@@ -363,10 +364,13 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `Servers`, `Storages(accountId)`,
   `Folder(accountId, path, selectedPath: String? = null, trashPath: String? = null)`,
   `Favorites`, `PinDetail(accountId, id)`, `Transfers`, `Shares(accountId)`,
-  `Notifications(accountId)`, `Settings`, `NotificationSettings(accountId)`,
+  `Notifications(accountId)`, `Settings(section: String? = null)`,
+  `NotificationSettings(accountId)`,
   `Diagnostics`, `Licenses`, `About`, `More`,
   `AccountDetail(accountId)` and `AddAccount`. The optional folder fields are
-  used only by notification deep links and favorite navigation. Bottom bar:
+  used only by notification deep links and favorite navigation;
+  `SETTINGS_SECTION_UPDATES` is the settings section value used by update
+  deep links. Bottom bar:
   Files · Favorites · Transfers · More. It remains visible on every signed-in
   shell destination, with detail destinations selecting the tab that owns them
   (add/re-authentication flows are unselected). The Files home has two
@@ -406,7 +410,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 - Deep links (internal, from notifications): intent extras on `MainActivity`
   `nav_account_id`, `nav_target_kind`, `nav_storage`, `nav_path`, `nav_share`,
   `notif_id`, `nav_open_notification_settings` (instant-push re-authentication),
-  `nav_pin_id` (sync notifications open pin details). New notifications always
+  `nav_open_update_settings` (update availability), `nav_pin_id` (sync
+  notifications open pin details). New notifications always
   carry the owning account id; a legacy pre-T-23 link without `nav_account_id`
   resolves only to the preserved legacy account when that row exists. Folder deep
   links are opened through the full hierarchy for the current Files shape
@@ -428,8 +433,13 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
 - Self-update (`.update`, ADR-0010): `GitHubReleasesClient` reads public
   GitHub Releases without credentials; `ReleaseCatalog` accepts only stable,
   non-draft releases whose semantic version and ADR-0007 `versionCode` are not
-  downgrades and whose exact APK/SHA-256 asset pair exists. `UpdateDownloadWorker`
-  downloads through the GitHub asset API under network constraints, verifies the
+  downgrades and whose exact APK/SHA-256 asset pair exists. `UpdateCheckWorker`
+  repeats that stable-only selection in daily background work and posts at most
+  one low-importance availability notification per version; it never downloads
+  the APK. That check is enabled by default, follows the unmetered-only update
+  network preference, and is cancelled by the background-check opt-out.
+  `UpdateDownloadWorker` downloads through the GitHub asset API under
+  network constraints, verifies the
   checksum, then `ApkSignatureVerifier` requires the archive package id, expected
   non-downgrading `versionCode` and exact current signer certificate set to match
   the running app before recording a `DownloadedUpdate`. `UpdateInstallActivity`
