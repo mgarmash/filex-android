@@ -35,6 +35,13 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   reason-specific status when a downloaded update becomes invalid, instead
   of only a transient toast.
 
+## [0.4.3] - 2026-12-12
+
+### Changed
+
+- No user-facing changes. This patch release exists to validate the in-app
+  self-update path end to end after the 0.4.2 update-storage fix.
+
 ## [Unreleased]
 
 ## [0.3.0] - 2026-12-11
@@ -108,6 +115,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Settings, diagnostics export, dependency licenses, English and Russian UI
   strings, dynamic type support and accessibility labels.
 
+[0.4.3]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.3
 [0.4.2]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.2
 [0.4.1]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.1
 [0.3.0]: https://github.com/mgarmash/filex-android/releases/tag/v0.3.0
