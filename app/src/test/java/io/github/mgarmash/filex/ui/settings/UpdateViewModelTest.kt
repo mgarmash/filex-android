@@ -11,6 +11,7 @@ import io.github.mgarmash.filex.update.AvailableUpdate
 import io.github.mgarmash.filex.update.DownloadedUpdateStateManager
 import io.github.mgarmash.filex.update.ReleaseAsset
 import io.github.mgarmash.filex.update.UpdateApkStorage
+import io.github.mgarmash.filex.update.UpdateCheckScheduler
 import io.github.mgarmash.filex.update.UpdateDownloadScheduler
 import io.github.mgarmash.filex.update.UpdateSelection
 import java.io.File
@@ -28,6 +29,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -203,10 +205,42 @@ class UpdateViewModelTest {
         settingsStore.clear()
     }
 
+
+    @Test
+    fun backgroundCheckTogglePersistsAndReschedulesPeriodicWork() = runTest {
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(mainDispatcher)
+        val context = RuntimeEnvironment.getApplication()
+        val settingsStore = SettingsStore(context)
+        settingsStore.clear()
+        val checkScheduler = FakeUpdateCheckScheduler()
+        val viewModel = newViewModel(
+            settingsStore = settingsStore,
+            checker = { _, _ -> UpdateSelection.UpToDate },
+            updateCheckScheduler = checkScheduler,
+        )
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.backgroundChecksEnabled)
+
+        viewModel.setBackgroundChecksEnabled(false)
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (settingsStore.updateBackgroundChecksEnabled.first() && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+            advanceUntilIdle()
+        }
+        advanceUntilIdle()
+
+        assertEquals(false, settingsStore.updateBackgroundChecksEnabled.first())
+        assertEquals(false, viewModel.uiState.value.backgroundChecksEnabled)
+        assertTrue(checkScheduler.rescheduleCalls > 0)
+        settingsStore.clear()
+    }
+
     private fun newViewModel(
         settingsStore: SettingsStore,
         checker: AppUpdateChecker,
         scheduler: FakeScheduler = FakeScheduler(),
+        updateCheckScheduler: UpdateCheckScheduler = FakeUpdateCheckScheduler(),
         metered: Boolean = false,
         releaseUpdatesSupported: Boolean = true,
     ): UpdateViewModel {
@@ -215,6 +249,7 @@ class UpdateViewModelTest {
             settingsStore = settingsStore,
             updateChecker = checker,
             updateDownloadScheduler = scheduler,
+            updateCheckScheduler = updateCheckScheduler,
             apkSignatureVerifier = ApkSignatureVerifier(context),
             downloadedUpdateStateManager = DownloadedUpdateStateManager(
                 settingsStore = settingsStore,
@@ -241,6 +276,14 @@ class UpdateViewModelTest {
             checksumAsset = ReleaseAsset(2L, "$apkName.sha256", "https://api.github.com/assets/sha", 100L),
             releaseUrl = null,
         )
+    }
+
+    private class FakeUpdateCheckScheduler : UpdateCheckScheduler {
+        var rescheduleCalls = 0
+
+        override suspend fun reschedule() {
+            rescheduleCalls += 1
+        }
     }
 
     private class FakeScheduler : UpdateDownloadScheduler {
