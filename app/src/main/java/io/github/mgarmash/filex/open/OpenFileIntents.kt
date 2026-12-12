@@ -4,15 +4,18 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import io.github.mgarmash.filex.MainActivity
 import io.github.mgarmash.filex.work.OpenFileAction
 import io.github.mgarmash.filex.work.OpenFileRequest
 import java.io.File
 
 object OpenFileIntents {
+    const val ACTION_OPEN_PREVIEW = "io.github.mgarmash.filex.action.OPEN_PREVIEW"
     private const val EXTRA_FILE_PATH = "io.github.mgarmash.filex.extra.OPEN_FILE_PATH"
     private const val EXTRA_MIME_TYPE = "io.github.mgarmash.filex.extra.OPEN_MIME_TYPE"
     private const val EXTRA_EDIT = "io.github.mgarmash.filex.extra.OPEN_EDIT"
     private const val EXTRA_ACTION = "io.github.mgarmash.filex.extra.OPEN_ACTION"
+    private const val EXTRA_FORCE_EXTERNAL = "io.github.mgarmash.filex.extra.OPEN_FORCE_EXTERNAL"
 
     fun activityIntent(context: Context, request: OpenFileRequest): Intent =
         Intent(context, OpenFileActivity::class.java).apply {
@@ -20,6 +23,17 @@ object OpenFileIntents {
             putExtra(EXTRA_MIME_TYPE, request.mimeType)
             putExtra(EXTRA_EDIT, request.action == OpenFileAction.EDIT)
             putExtra(EXTRA_ACTION, request.action.name)
+            putExtra(EXTRA_FORCE_EXTERNAL, request.forceExternal)
+        }
+
+    fun mainActivityIntent(context: Context, request: OpenFileRequest): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_PREVIEW
+            putExtra(EXTRA_FILE_PATH, request.file.absolutePath)
+            putExtra(EXTRA_MIME_TYPE, request.mimeType)
+            putExtra(EXTRA_EDIT, request.action == OpenFileAction.EDIT)
+            putExtra(EXTRA_ACTION, request.action.name)
+            putExtra(EXTRA_FORCE_EXTERNAL, request.forceExternal)
         }
 
     fun requestFrom(intent: Intent): OpenFileRequest? {
@@ -35,6 +49,7 @@ object OpenFileIntents {
             file = File(path),
             mimeType = intent.getStringExtra(EXTRA_MIME_TYPE),
             action = action,
+            forceExternal = intent.getBooleanExtra(EXTRA_FORCE_EXTERNAL, false),
         )
     }
 

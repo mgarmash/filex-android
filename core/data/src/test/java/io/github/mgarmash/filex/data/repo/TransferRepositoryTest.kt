@@ -74,6 +74,16 @@ class TransferRepositoryTest {
     }
 
     @Test
+    fun enqueueExplicitExternalDownloadUsesManagedViewCache() = runTest {
+        val id = repository.enqueueDownload(LEGACY_ACCOUNT_ID, entry(size = 42, modified = 77), TransferPurpose.OPEN_EXTERNAL)
+
+        val row = db.transferDao().get(LEGACY_ACCOUNT_ID, id)!!
+        assertEquals(TransferPurpose.OPEN_EXTERNAL, row.purpose)
+        assertTrue(row.localUri.contains("/open/"))
+        assertEquals(listOf(id), scheduler.enqueued.map { it.first })
+    }
+
+    @Test
     fun identicalDownloadsUseSeparateAccountRowsCachePathsAndWork() = runTest {
         val otherAccount = io.github.mgarmash.filex.model.AccountId("00000000-0000-4000-8000-000000000002")
         db.accountDao().upsert(testAccountRow(otherAccount))

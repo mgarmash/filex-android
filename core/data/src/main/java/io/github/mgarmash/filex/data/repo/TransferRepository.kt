@@ -55,7 +55,7 @@ class TransferRepository(
 
     /**
      * Enqueues a download. [destinationUri] is required for [TransferPurpose.SAVE_AS];
-     * OPEN, SHARE and USER downloads are stored in the managed view cache.
+     * OPEN, OPEN_EXTERNAL, SHARE and USER downloads are stored in the managed view cache.
      */
     suspend fun enqueueDownload(
         accountId: AccountId,
@@ -70,6 +70,7 @@ class TransferRepository(
                 destinationUri
             }
             TransferPurpose.OPEN,
+            TransferPurpose.OPEN_EXTERNAL,
             TransferPurpose.SHARE,
             TransferPurpose.USER,
             -> viewCacheFile(accountId, entry.path, entry.path.name).absolutePath

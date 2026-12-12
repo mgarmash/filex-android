@@ -94,7 +94,15 @@ fun TransfersScreen(
                         speedBytesPerSecond = speedTracker.speeds[row.id],
                         onCancel = { scope.launch { repository.cancel(row.accountId, row.id) } },
                         onRetry = { scope.launch { repository.retry(row.accountId, row.id) } },
-                        onOpen = { openFileBus.emit(OpenFileRequest(File(row.localUri), row.mime)) },
+                        onOpen = {
+                            openFileBus.emit(
+                                OpenFileRequest(
+                                    File(row.localUri),
+                                    row.mime,
+                                    forceExternal = row.purpose == TransferPurpose.OPEN_EXTERNAL,
+                                ),
+                            )
+                        },
                     )
                 }
             }
