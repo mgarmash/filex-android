@@ -14,6 +14,7 @@ import io.github.mgarmash.filex.nav.Diagnostics
 import io.github.mgarmash.filex.nav.Favorites
 import io.github.mgarmash.filex.nav.Folder
 import io.github.mgarmash.filex.nav.Licenses
+import io.github.mgarmash.filex.nav.MediaViewer
 import io.github.mgarmash.filex.nav.More
 import io.github.mgarmash.filex.nav.NotificationSettings
 import io.github.mgarmash.filex.nav.Notifications
@@ -50,6 +51,7 @@ class FilexBottomNavigationTest {
             Servers to FilexBottomTab.FILES,
             Storages(accountId.value) to FilexBottomTab.FILES,
             Folder(accountId.value, "Files://docs") to FilexBottomTab.FILES,
+            MediaViewer(accountId.value, "Files://videos/clip.mp4") to FilexBottomTab.FILES,
             Favorites to FilexBottomTab.FAVORITES,
             PinDetail(accountId.value, 7L) to FilexBottomTab.FAVORITES,
             Transfers to FilexBottomTab.TRANSFERS,
@@ -80,6 +82,7 @@ private fun TestShellNavHost(navController: NavHostController) {
         composable<Servers> { }
         composable<Storages> { }
         composable<Folder> { }
+        composable<MediaViewer> { }
         composable<Favorites> { }
         composable<PinDetail> { }
         composable<Transfers> { }

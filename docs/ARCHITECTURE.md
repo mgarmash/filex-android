@@ -364,6 +364,7 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `Servers`, `Storages(accountId)`,
   `Folder(accountId, path, selectedPath: String? = null, trashPath: String? = null)`,
   `Favorites`, `PinDetail(accountId, id)`, `Transfers`, `Shares(accountId)`,
+  `MediaViewer(accountId, path, mimeType: String? = null, size: Long = 0, lastModified: Long = 0)`,
   `Notifications(accountId)`, `Settings(section: String? = null)`,
   `NotificationSettings(accountId)`,
   `Diagnostics`, `Licenses`, `About`, `More`,
@@ -401,7 +402,14 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   account, and row actions/details use the row-owning account. Favorites
   include plain bookmarks and offline-enabled rows; only offline-enabled rows
   expose freshness/sync state. Favorite folders open their browse location,
-  while favorite files use the same local-or-download open path as browse rows.
+  while favorite non-media files use the same local-or-download open path as browse rows.
+  Audio and video rows from browse and Favorites instead open the per-account
+  `MediaViewer` destination; playback uses an existing pinned local copy when
+  present, otherwise the authenticated filex download URL through a Media3
+  OkHttp data source that supports HTTP range seeks. The player pauses when
+  its lifecycle stops, is released with the destination, keeps the external
+  open/share actions as fallbacks and selects the owning Files tab in the
+  bottom bar.
   Each favorite row has exactly an offline-sync toggle and a filled unfavorite
   star; a plain favorite covered by an offline-enabled parent shows that
   inherited state as a disabled filled offline icon rather than an

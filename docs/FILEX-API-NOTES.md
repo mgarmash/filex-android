@@ -64,6 +64,14 @@ storage of a fresh server is named `Files`.
 | Ops | `GET /api/files/ops/{id}` | `{id, kind, status, total, done, failed, error?}` |
 | Quota | `GET /api/files/quota/me` | (Later) |
 
+Media playback can therefore stream directly from the authenticated download endpoint on
+v0.62.1 instead of download-then-play. Verified on the disposable local server: both a
+middle range (`bytes=1024-2047`) and a suffix/open-ended range return `206` with
+`Accept-Ranges: bytes`, the matching `Content-Range`, and exactly the requested payload.
+Capabilities also report `storage["1"].range: true`; the Android client currently treats
+the v0.62.1 compatibility contract as sufficient and surfaces a playback error if an
+older/incompatible server cannot stream.
+
 `mime_type` is a server sniffing result rather than a plain extension lookup: it may carry
 parameters (verified `text/plain; charset=utf-8`) and may be missing or generic. Clients
 must normalise it before using it in an Android intent and keep an extension fallback.
