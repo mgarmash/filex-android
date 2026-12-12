@@ -28,12 +28,10 @@ class UpdateNotifier(
     private val manager = NotificationManagerCompat.from(context)
 
     fun createChannels() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val system = context.getSystemService(NotificationManager::class.java)
-            system.createNotificationChannel(
-                NotificationChannel(CHANNEL_UPDATES, context.getString(R.string.channel_updates), NotificationManager.IMPORTANCE_LOW),
-            )
-        }
+        val system = context.getSystemService(NotificationManager::class.java)
+        system.createNotificationChannel(
+            NotificationChannel(CHANNEL_UPDATES, context.getString(R.string.channel_updates), NotificationManager.IMPORTANCE_LOW),
+        )
     }
 
     fun progressNotification(update: AvailableUpdate, bytesDone: Long): Notification {

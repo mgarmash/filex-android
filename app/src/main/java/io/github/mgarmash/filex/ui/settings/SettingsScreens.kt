@@ -90,8 +90,8 @@ private const val LICENSEE_ASSET_PATH = "app/cash/licensee/artifacts.json"
 fun SettingsRoute(
     container: AppContainer,
     onBack: () -> Unit,
-    initialSection: String? = null,
     modifier: Modifier = Modifier,
+    initialSection: String? = null,
 ) {
     val context = LocalContext.current
     val viewModel: SettingsViewModel = viewModel(
@@ -196,8 +196,8 @@ private fun SettingsContent(
     onThemeChange: (Theme) -> Unit,
     onSyncUpdateNotificationsChange: (Boolean) -> Unit,
     updateViewModel: UpdateViewModel,
-    initialSection: String? = null,
     modifier: Modifier = Modifier,
+    initialSection: String? = null,
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var appLanguage by remember { mutableStateOf(AppLanguage.current()) }
