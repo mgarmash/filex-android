@@ -528,4 +528,19 @@ PIN: %2$s</string>
     <string name="media_unsupported_body">This file type is not supported by the in-app media player.</string>
     <string name="media_playback_error_title">Playback failed</string>
     <string name="media_playback_error_body">The media could not be loaded or decoded. You can retry or open it in another app.</string>
+
+    <string name="preview_actions">File preview actions</string>
+    <string name="preview_copied">Copied</string>
+    <string name="preview_missing_title">File unavailable</string>
+    <string name="preview_missing_body">The local copy is no longer available. Download or sync it again.</string>
+    <string name="preview_unsupported_title">Preview not supported</string>
+    <string name="preview_unsupported_body">This file type cannot be previewed in the app. Open it with another app instead.</string>
+    <string name="preview_read_error_title">Could not read file</string>
+    <string name="preview_read_error_body">The local copy could not be read. Try downloading it again.</string>
+    <string name="preview_too_large_title">File too large to preview</string>
+    <string name="preview_too_large_body">This file is %1$s. In-app preview is limited to %2$s; open it with another app instead.</string>
+    <string name="preview_json_invalid">Invalid JSON — showing the original text.</string>
+    <string name="preview_markdown_rendered">Rendered</string>
+    <string name="preview_markdown_raw">Raw</string>
+    <string name="preview_image_content_description">Image %1$s</string>
 </resources>

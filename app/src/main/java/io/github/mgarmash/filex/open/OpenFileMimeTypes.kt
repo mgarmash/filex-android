@@ -15,6 +15,7 @@ enum class FileTypeFamily {
     AUDIO,
     PDF,
     TEXT_DOCUMENT,
+    MARKDOWN,
     SPREADSHEET,
     PRESENTATION,
     ARCHIVE,
@@ -50,12 +51,14 @@ object OpenFileMimeTypes {
         mimeType == "application/pdf" -> FileTypeFamily.PDF
         mimeType in SPREADSHEET_TYPES -> FileTypeFamily.SPREADSHEET
         mimeType in PRESENTATION_TYPES -> FileTypeFamily.PRESENTATION
+        mimeType in MARKDOWN_TYPES -> FileTypeFamily.MARKDOWN
         mimeType in DOCUMENT_TYPES -> FileTypeFamily.TEXT_DOCUMENT
         mimeType.startsWith("image/") -> FileTypeFamily.IMAGE
         mimeType.startsWith("video/") -> FileTypeFamily.VIDEO
         mimeType.startsWith("audio/") -> FileTypeFamily.AUDIO
         mimeType in ARCHIVE_TYPES -> FileTypeFamily.ARCHIVE
-        mimeType in CODE_TYPES || mimeType.startsWith("text/x-") -> FileTypeFamily.CODE
+        mimeType in CODE_TYPES || mimeType.startsWith("text/x-") ||
+            mimeType.endsWith("+json") || mimeType.endsWith("+xml") -> FileTypeFamily.CODE
         mimeType.startsWith("text/") -> FileTypeFamily.TEXT_DOCUMENT
         else -> FileTypeFamily.UNKNOWN
     }
@@ -84,6 +87,11 @@ object OpenFileMimeTypes {
         "application/zip",
     )
 
+    private val MARKDOWN_TYPES = setOf(
+        "text/markdown",
+        "text/x-markdown",
+    )
+
     private val DOCUMENT_TYPES = setOf(
         "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -91,7 +99,6 @@ object OpenFileMimeTypes {
         "application/rtf",
         "application/epub+zip",
         "text/rtf",
-        "text/markdown",
     )
 
     private val SPREADSHEET_TYPES = setOf(
@@ -125,6 +132,7 @@ object OpenFileMimeTypes {
 
     private val CODE_TYPES = setOf(
         "application/json",
+        "text/json",
         "application/xml",
         "application/javascript",
         "application/x-javascript",

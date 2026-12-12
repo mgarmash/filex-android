@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -81,6 +82,7 @@ import io.github.mgarmash.filex.nav.openStorageListInFilesHierarchy
 import io.github.mgarmash.filex.nav.AccountDetail
 import io.github.mgarmash.filex.nav.AddAccount
 import io.github.mgarmash.filex.nav.Diagnostics
+import io.github.mgarmash.filex.nav.FilePreview
 import io.github.mgarmash.filex.nav.Folder
 import io.github.mgarmash.filex.nav.Licenses
 import io.github.mgarmash.filex.nav.MediaViewer
@@ -98,6 +100,8 @@ import io.github.mgarmash.filex.nav.Settings
 import io.github.mgarmash.filex.nav.Shares
 import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
+import io.github.mgarmash.filex.open.FilePreviewSupport
+import io.github.mgarmash.filex.open.OpenFileIntents
 import io.github.mgarmash.filex.ui.account.AccountDetailRoute
 import io.github.mgarmash.filex.ui.account.displayLabel
 import io.github.mgarmash.filex.ui.account.hostLabel
@@ -114,9 +118,11 @@ import io.github.mgarmash.filex.ui.settings.AboutRoute
 import io.github.mgarmash.filex.ui.settings.DiagnosticsRoute
 import io.github.mgarmash.filex.ui.settings.LicensesRoute
 import io.github.mgarmash.filex.ui.settings.SettingsRoute
+import io.github.mgarmash.filex.ui.preview.FilePreviewRoute
 import io.github.mgarmash.filex.ui.servers.ServersRoute
 import io.github.mgarmash.filex.ui.share.SharesRoute
 import io.github.mgarmash.filex.ui.transfers.TransfersScreen
+import io.github.mgarmash.filex.work.OpenFileRequest
 import kotlinx.coroutines.launch
 
 @Composable
@@ -259,6 +265,7 @@ private fun SignedInNavHost(
         },
     )
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var invalidAccountLink by remember { mutableStateOf(false) }
@@ -358,6 +365,31 @@ private fun SignedInNavHost(
             scope.launch {
                 runCatching { accountId?.let { container.notificationRepository.markRead(it, notifId) } }
             }
+        }
+    }
+
+    fun openFileRequest(request: OpenFileRequest) {
+        val previewable = FilePreviewSupport.useInAppPreview(
+            fileName = request.file.name,
+            mimeType = request.mimeType,
+            action = request.action,
+            forceExternal = request.forceExternal,
+        )
+        if (previewable) {
+            navController.navigate(
+                FilePreview(
+                    filePath = request.file.absolutePath,
+                    mimeType = request.mimeType,
+                ),
+            )
+        } else {
+            context.startActivity(OpenFileIntents.activityIntent(context, request))
+        }
+    }
+
+    LaunchedEffect(container.openFileBus, navController) {
+        container.openFileBus.requests.collect { request ->
+            openFileRequest(request)
         }
     }
 
@@ -474,6 +506,11 @@ private fun SignedInNavHost(
 
     LaunchedEffect(deepLinkIntent) {
         val intent = deepLinkIntent ?: return@LaunchedEffect
+        if (intent.action == OpenFileIntents.ACTION_OPEN_PREVIEW) {
+            OpenFileIntents.requestFrom(intent)?.let(::openFileRequest)
+            onDeepLinkConsumed()
+            return@LaunchedEffect
+        }
         if (intent.getBooleanExtra(NotificationDeepLinkRouter.EXTRA_OPEN_UPDATE_SETTINGS, false)) {
             navController.navigate(Settings(section = SETTINGS_SECTION_UPDATES))
             onDeepLinkConsumed()
@@ -633,6 +670,16 @@ private fun SignedInNavHost(
                             )
                         }
                     }
+                }
+                composable<FilePreview> { entry ->
+                    val route = entry.toRoute<FilePreview>()
+                    FilePreviewRoute(
+                        filePath = route.filePath,
+                        mimeType = route.mimeType,
+                        imageLoader = container.imageLoader,
+                        onBack = { navController.popBackStack() },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 composable<Favorites> {
                     OfflineRoute(
@@ -866,7 +913,8 @@ internal fun bottomTabForDestination(destination: NavDestination?): FilexBottomT
     destination?.hasRoute<Servers>() == true ||
         destination?.hasRoute<Storages>() == true ||
         destination?.hasRoute<Folder>() == true ||
-        destination?.hasRoute<MediaViewer>() == true -> FilexBottomTab.FILES
+        destination?.hasRoute<MediaViewer>() == true ||
+        destination?.hasRoute<FilePreview>() == true -> FilexBottomTab.FILES
     destination?.hasRoute<Favorites>() == true ||
         destination?.hasRoute<PinDetail>() == true -> FilexBottomTab.FAVORITES
     destination?.hasRoute<Transfers>() == true -> FilexBottomTab.TRANSFERS

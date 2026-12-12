@@ -506,4 +506,19 @@
     <string name="media_unsupported_body">Bu dosya türü uygulama içi medya oynatıcı tarafından desteklenmiyor.</string>
     <string name="media_playback_error_title">Oynatma başarısız oldu</string>
     <string name="media_playback_error_body">Medya yüklenemedi veya çözümlenemedi. Yeniden deneyin veya başka bir uygulamada açın.</string>
+
+    <string name="preview_actions">Dosya önizleme eylemleri</string>
+    <string name="preview_copied">Kopyalandı</string>
+    <string name="preview_missing_title">Dosya kullanılamıyor</string>
+    <string name="preview_missing_body">Yerel kopya artık kullanılamıyor. Dosyayı yeniden indirin veya eşitleyin.</string>
+    <string name="preview_unsupported_title">Önizleme desteklenmiyor</string>
+    <string name="preview_unsupported_body">Bu dosya türü uygulamada önizlenemiyor. Bunun yerine başka bir uygulamayla açın.</string>
+    <string name="preview_read_error_title">Dosya okunamadı</string>
+    <string name="preview_read_error_body">Yerel kopya okunamadı. Dosyayı yeniden indirmeyi deneyin.</string>
+    <string name="preview_too_large_title">Dosya önizleme için çok büyük</string>
+    <string name="preview_too_large_body">Bu dosya %1$s. Uygulama içi önizleme %2$s ile sınırlı; dosyayı başka bir uygulamayla açın.</string>
+    <string name="preview_json_invalid">Geçersiz JSON — özgün metin gösteriliyor.</string>
+    <string name="preview_markdown_rendered">İşlenmiş</string>
+    <string name="preview_markdown_raw">Ham metin</string>
+    <string name="preview_image_content_description">%1$s görüntüsü</string>
 </resources>

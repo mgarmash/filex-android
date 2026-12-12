@@ -354,15 +354,26 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   GitHub release updater pieces).
 - Single `MainActivity` (Compose, edge-to-edge). `AuthCallbackActivity` for
   `filex://auth`. `ShareTargetActivity` for inbound `ACTION_SEND`/`SEND_MULTIPLE`.
-  `OpenFileActivity` is the non-exported open-file trampoline: it re-checks the
-  cached/pinned file at open time, resolves the MIME type, starts the external
+  `OpenFileActivity` is the non-exported external-open trampoline: it re-checks
+  the cached/pinned file at open time, resolves the MIME type, starts the external
   viewer/editor/share sheet, and owns the no-handler share/save fallback.
   `OpenFileMimeTypes` is the single MIME/extension resolver and file-family
-  classifier; `OpenFileIntents` builds the FileProvider-backed external intents
-  and the internal trampoline intent.
+  classifier; `OpenFileIntents` builds the FileProvider-backed external intents,
+  the external trampoline intent and the internal preview deep-link intent.
+  `OpenFilePaths` is the shared canonical cache/pin path guard used both by the
+  external trampoline and by preview loading. `FilePreviewSupport` routes
+  supported local files to read-only in-app previews:
+  `IMAGE` files use the image viewer, `MARKDOWN` files use rendered Markdown with
+  a raw-source toggle, and `CODE` plus text-like `TEXT_DOCUMENT`/CSV/TSV rows use
+  the monospace text viewer. Office, PDF, media, archive, APK and unknown types
+  remain external-only. In-app caps are 2 MiB for text/Markdown and 25 MiB for
+  images; overlarge supported files show a fallback screen whose primary action
+  is external open. External open and share remain available in every preview's
+  overflow menu.
 - Navigation (type-safe routes): `Onboarding(reauth: Boolean = false, accountId: String? = null)`,
   `Servers`, `Storages(accountId)`,
   `Folder(accountId, path, selectedPath: String? = null, trashPath: String? = null)`,
+  `FilePreview(filePath, mimeType: String? = null)`,
   `Favorites`, `PinDetail(accountId, id)`, `Transfers`, `Shares(accountId)`,
   `MediaViewer(accountId, path, mimeType: String? = null, size: Long = 0, lastModified: Long = 0)`,
   `Notifications(accountId)`, `Settings(section: String? = null)`,
@@ -374,7 +385,9 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   deep links. Bottom bar:
   Files · Favorites · Transfers · More. It remains visible on every signed-in
   shell destination, with detail destinations selecting the tab that owns them
-  (add/re-authentication flows are unselected). The Files home has two
+  (add/re-authentication flows are unselected). `FilePreview` is a Files-owned
+  detail destination even when it was reached from a favorite or transfer row.
+  The Files home has two
   account-count shapes. With exactly one account, `Storages(accountId)` is the
   Files root and the server list is not part of normal navigation; that
   account's remembered `Folder(accountId,path)` may be restored above the
@@ -509,9 +522,17 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   above and `NotificationDeepLinkRouter`. `TransferNotifier` only builds the
   specialized foreground progress and open/share-ready notifications needed by
   transfer workers.
-- Browse transfer entry points: file rows open directly, the file details sheet
-  wires Open in another app, Share content (`ACTION_SEND` through FileProvider)
-  and Save to device (`ACTION_CREATE_DOCUMENT` + SAVE_AS), and the writable-folder FAB wires
+- Browse transfer entry points: file rows open directly. Once a view-purpose
+  local file exists, the signed-in shell routes supported types to `FilePreview`;
+  edit/share requests and unsupported types still enter `OpenFileActivity`.
+  `TransferPurpose.OPEN_EXTERNAL` is the durable explicit external-view variant
+  used by the details sheet's Open in another app action; it bypasses preview
+  both when the file is already local and after a download finishes. Open-ready
+  notifications use the same split: previewable view actions deep-link
+  to the shell preview, while other actions open the external trampoline. The
+  file details sheet wires Open in another app, Share content (`ACTION_SEND`
+  through FileProvider) and Save to device (`ACTION_CREATE_DOCUMENT` + SAVE_AS),
+  and the writable-folder FAB wires
   multi-file `ACTION_OPEN_DOCUMENT` uploads with replace/keep-both/cancel
   collision prompts. `ShareTargetActivity` provides the share-sheet folder
   picker and enqueues into the chosen writable folder. With one account it
@@ -704,6 +725,7 @@ these type-safe routes:
     val selectedPath: String? = null,
     val trashPath: String? = null,
 )
+@Serializable data class FilePreview(val filePath: String, val mimeType: String? = null)
 @Serializable data object Favorites
 @Serializable data class PinDetail(val accountId: String, val id: Long)
 @Serializable data class Shares(val accountId: String)

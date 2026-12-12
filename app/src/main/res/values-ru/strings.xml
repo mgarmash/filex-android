@@ -548,4 +548,19 @@ PIN-код: %2$s</string>
     <string name="media_unsupported_body">Этот тип файла не поддерживается встроенным медиаплеером.</string>
     <string name="media_playback_error_title">Ошибка воспроизведения</string>
     <string name="media_playback_error_body">Не удалось загрузить или декодировать медиа. Повторите попытку или откройте файл в другом приложении.</string>
+
+    <string name="preview_actions">Действия предпросмотра</string>
+    <string name="preview_copied">Скопировано</string>
+    <string name="preview_missing_title">Файл недоступен</string>
+    <string name="preview_missing_body">Локальная копия больше недоступна. Скачайте или синхронизируйте её снова.</string>
+    <string name="preview_unsupported_title">Предпросмотр не поддерживается</string>
+    <string name="preview_unsupported_body">Этот тип файла нельзя просмотреть в приложении. Откройте его в другом приложении.</string>
+    <string name="preview_read_error_title">Не удалось прочитать файл</string>
+    <string name="preview_read_error_body">Не удалось прочитать локальную копию. Попробуйте скачать её снова.</string>
+    <string name="preview_too_large_title">Файл слишком большой для предпросмотра</string>
+    <string name="preview_too_large_body">Размер файла — %1$s. Предпросмотр в приложении ограничен %2$s; откройте файл в другом приложении.</string>
+    <string name="preview_json_invalid">Недействительный JSON — показан исходный текст.</string>
+    <string name="preview_markdown_rendered">Готовый вид</string>
+    <string name="preview_markdown_raw">Исходный текст</string>
+    <string name="preview_image_content_description">Изображение %1$s</string>
 </resources>

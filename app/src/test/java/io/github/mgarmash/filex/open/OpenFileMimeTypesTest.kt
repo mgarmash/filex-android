@@ -102,6 +102,7 @@ class OpenFileMimeTypesTest {
             "song.flac" to FileTypeFamily.AUDIO,
             "report.pdf" to FileTypeFamily.PDF,
             "notes.docx" to FileTypeFamily.TEXT_DOCUMENT,
+            "notes.md" to FileTypeFamily.MARKDOWN,
             "table.xlsx" to FileTypeFamily.SPREADSHEET,
             "slides.pptx" to FileTypeFamily.PRESENTATION,
             "archive.7z" to FileTypeFamily.ARCHIVE,

@@ -9,13 +9,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mgarmash.filex.data.settings.Theme as AppTheme
-import io.github.mgarmash.filex.open.OpenFileIntents
 import io.github.mgarmash.filex.ui.shell.FilexRoot
 import io.github.mgarmash.filex.ui.theme.FilexTheme
 
@@ -41,11 +39,6 @@ class MainActivity : AppCompatActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    LaunchedEffect(container.openFileBus) {
-                        container.openFileBus.requests.collect { request ->
-                            startActivity(OpenFileIntents.activityIntent(this@MainActivity, request))
-                        }
-                    }
                     FilexRoot(
                         container = container,
                         deepLinkIntent = deepLinkIntent.value,
