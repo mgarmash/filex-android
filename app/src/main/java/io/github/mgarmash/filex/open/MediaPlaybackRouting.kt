@@ -2,6 +2,7 @@ package io.github.mgarmash.filex.open
 
 import io.github.mgarmash.filex.api.FilexClient
 import io.github.mgarmash.filex.model.RemotePath
+import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 enum class MediaPlaybackSource { LOCAL_FILE, RANGE_STREAM }
@@ -39,7 +40,7 @@ object MediaPlaybackRouting {
         if (!localFilePath.isNullOrBlank()) {
             return MediaPlaybackChoice.Ready(
                 source = MediaPlaybackSource.LOCAL_FILE,
-                uri = localFilePath,
+                uri = File(localFilePath).toURI().toString(),
                 mimeType = resolvedMime,
                 family = family,
             )

@@ -19,7 +19,7 @@ class MediaPlaybackRoutingTest {
         val choice = MediaPlaybackRouting.choosePlayback(
             path = mediaPath(),
             mimeType = "video/mp4",
-            localFilePath = "/data/offline/clip.mp4",
+            localFilePath = "/data/offline/clip #1.mp4",
             serverUrl = null,
             networkAvailable = false,
         )
@@ -27,7 +27,7 @@ class MediaPlaybackRoutingTest {
         assertEquals(
             MediaPlaybackChoice.Ready(
                 source = MediaPlaybackSource.LOCAL_FILE,
-                uri = "/data/offline/clip.mp4",
+                uri = "file:/data/offline/clip%20%231.mp4",
                 mimeType = "video/mp4",
                 family = FileTypeFamily.VIDEO,
             ),
