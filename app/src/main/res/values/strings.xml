@@ -303,6 +303,7 @@
     <string name="update_ready_body">Signature verified. Tap to install with the system installer.</string>
     <string name="update_install_missing_permission">Android requires permission to install downloaded apps. Open settings and allow it for filex, then return.</string>
     <string name="update_download_invalid">The downloaded update is missing or no longer trusted. Download it again.</string>
+    <string name="update_installer_unavailable">Android could not start the system installer for the downloaded update. The file is intact; try again or install it manually.</string>
     <string name="update_install_file_missing">The downloaded update file is missing. Download it again.</string>
     <string name="update_download_failed_network">The update download failed. Nothing was installed.</string>
     <string name="update_download_failed_server">GitHub could not provide the update APK.</string>

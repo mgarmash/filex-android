@@ -291,6 +291,7 @@
     <string name="update_ready_body">İmza doğrulandı. Sistem yükleyicisiyle kurmak için dokunun.</string>
     <string name="update_install_missing_permission">Android, indirilen uygulamaları kurmak için izin istiyor. Ayarları açıp filex için izin verin ve geri dönün.</string>
     <string name="update_download_invalid">İndirilen güncelleme eksik veya artık güvenilir değil. Yeniden indirin.</string>
+    <string name="update_installer_unavailable">Android, indirilen güncelleme için sistem yükleyicisini başlatamadı. Dosya sağlam; tekrar deneyin veya elle yükleyin.</string>
     <string name="update_install_file_missing">İndirilen güncelleme dosyası eksik. Yeniden indirin.</string>
     <string name="update_download_failed_network">Güncelleme indirilemedi. Hiçbir şey kurulmadı.</string>
     <string name="update_download_failed_server">GitHub, güncelleme APK dosyasını sağlayamadı.</string>
