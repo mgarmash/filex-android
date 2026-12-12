@@ -131,6 +131,7 @@ import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
+import io.github.mgarmash.filex.open.MediaPlaybackRouting
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
@@ -180,6 +181,7 @@ fun FolderRoute(
     initialSelectedPath: String? = null,
     initialTrashPath: String? = null,
     onOpenFolder: (String) -> Unit,
+    onOpenMedia: (RemoteEntry) -> Unit,
     onBack: () -> Unit,
     onMissingLocation: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -435,6 +437,14 @@ fun FolderRoute(
         }
     }
 
+    fun viewEntry(entry: RemoteEntry) {
+        if (MediaPlaybackRouting.supportsInAppPlayback(entry.path.name, entry.mimeType)) {
+            onOpenMedia(entry)
+        } else {
+            openPinnedOrRemote(entry, OpenFileAction.VIEW)
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -465,7 +475,7 @@ fun FolderRoute(
             imageLoader = container.imageLoader,
             onRefresh = viewModel::refresh,
             onOpenFolder = onOpenFolder,
-            onOpenFile = { openPinnedOrRemote(it, OpenFileAction.VIEW) },
+            onOpenFile = ::viewEntry,
             onShowDetails = { detailsEntry = it },
             onShowActions = { actionsEntry = it },
             onToggleFavorite = ::toggleFavorite,
@@ -514,7 +524,10 @@ fun FolderRoute(
             FileDetailsContent(
                 entry = entry,
                 readOnly = state.readOnly,
-                onOpen = { openPinnedOrRemote(entry, OpenFileAction.VIEW) },
+                onOpen = {
+                    detailsEntry = null
+                    viewEntry(entry)
+                },
                 onEdit = { openPinnedOrRemote(entry, OpenFileAction.EDIT) },
                 onShareContent = { openPinnedOrRemote(entry, OpenFileAction.SHARE) },
                 onSave = {

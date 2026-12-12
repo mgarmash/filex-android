@@ -6,6 +6,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.nav.About
 import io.github.mgarmash.filex.nav.AccountDetail
@@ -14,6 +15,7 @@ import io.github.mgarmash.filex.nav.Diagnostics
 import io.github.mgarmash.filex.nav.Favorites
 import io.github.mgarmash.filex.nav.Folder
 import io.github.mgarmash.filex.nav.Licenses
+import io.github.mgarmash.filex.nav.MediaViewer
 import io.github.mgarmash.filex.nav.More
 import io.github.mgarmash.filex.nav.NotificationSettings
 import io.github.mgarmash.filex.nav.Notifications
@@ -50,6 +52,7 @@ class FilexBottomNavigationTest {
             Servers to FilexBottomTab.FILES,
             Storages(accountId.value) to FilexBottomTab.FILES,
             Folder(accountId.value, "Files://docs") to FilexBottomTab.FILES,
+            MediaViewer(accountId.value, "Files://videos/clip.mp4") to FilexBottomTab.FILES,
             Favorites to FilexBottomTab.FAVORITES,
             PinDetail(accountId.value, 7L) to FilexBottomTab.FAVORITES,
             Transfers to FilexBottomTab.TRANSFERS,
@@ -72,6 +75,32 @@ class FilexBottomNavigationTest {
             assertEquals(expectedTab, bottomTabForDestination(navController.currentDestination))
         }
     }
+
+    @Test
+    fun mediaViewerRouteRoundTripsEscapedMediaMetadata() {
+        lateinit var navController: NavHostController
+        composeRule.setContent {
+            navController = rememberNavController()
+            TestShellNavHost(navController)
+        }
+        composeRule.waitForIdle()
+        val expected = MediaViewer(
+            accountId = accountId.value,
+            path = "Files://media/clip #1.mp4",
+            mimeType = "video/mp4",
+            size = 12_345L,
+            lastModified = 1_765_000_000_000L,
+        )
+
+        composeRule.runOnIdle { navController.navigate(expected) }
+        composeRule.waitForIdle()
+
+        var actual: MediaViewer? = null
+        composeRule.runOnIdle {
+            actual = navController.currentBackStackEntry?.toRoute<MediaViewer>()
+        }
+        assertEquals(expected, actual)
+    }
 }
 
 @Composable
@@ -80,6 +109,7 @@ private fun TestShellNavHost(navController: NavHostController) {
         composable<Servers> { }
         composable<Storages> { }
         composable<Folder> { }
+        composable<MediaViewer> { }
         composable<Favorites> { }
         composable<PinDetail> { }
         composable<Transfers> { }

@@ -60,6 +60,7 @@ import io.github.mgarmash.filex.work.TransferExecutor
 import io.github.mgarmash.filex.work.WorkManagerTransferScheduler
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -207,6 +208,26 @@ class AppContainer(private val context: Context) {
     }
 
     fun filexClient(accountId: AccountId, baseUrl: String): FilexClient = newFilexClient(baseUrl, tokenProvider(accountId))
+
+    fun mediaPlaybackOkHttpClient(accountId: AccountId): OkHttpClient = okHttpClient.newBuilder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val original = chain.request()
+            val builder = original.newBuilder()
+                .header("User-Agent", "filex-android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})")
+            if (original.header("Authorization") == null) {
+                tokenProvider(accountId)()?.takeUnless { it.isEmpty() }?.let { token ->
+                    builder.header("Authorization", "Bearer $token")
+                }
+            }
+            val response = chain.proceed(builder.build())
+            if (response.code == 401) reportUnauthorized(accountId)
+            response
+        }
+        .build()
 
     private fun httpDebugLoggingEnabled(): Boolean =
         BuildConfig.DEBUG && runBlocking { settingsStore.diagnosticsHttpLogging.first() }

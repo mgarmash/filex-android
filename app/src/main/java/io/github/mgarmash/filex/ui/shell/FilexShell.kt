@@ -83,6 +83,7 @@ import io.github.mgarmash.filex.nav.AddAccount
 import io.github.mgarmash.filex.nav.Diagnostics
 import io.github.mgarmash.filex.nav.Folder
 import io.github.mgarmash.filex.nav.Licenses
+import io.github.mgarmash.filex.nav.MediaViewer
 import io.github.mgarmash.filex.nav.More
 import io.github.mgarmash.filex.nav.NotificationDeepLinkAction
 import io.github.mgarmash.filex.nav.NotificationDeepLinkRouter
@@ -103,6 +104,7 @@ import io.github.mgarmash.filex.ui.account.hostLabel
 import io.github.mgarmash.filex.ui.account.userLabel
 import io.github.mgarmash.filex.ui.browse.FolderRoute
 import io.github.mgarmash.filex.ui.browse.StoragesRoute
+import io.github.mgarmash.filex.ui.media.MediaPlayerRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationSettingsRoute
 import io.github.mgarmash.filex.ui.notifications.NotificationsRoute
 import io.github.mgarmash.filex.ui.offline.OfflineRoute
@@ -609,6 +611,18 @@ private fun SignedInNavHost(
                                     invalidAccountLink = false
                                     navController.navigate(Folder(accountId = accountId.value, path = path))
                                 },
+                                onOpenMedia = { entry ->
+                                    invalidAccountLink = false
+                                    navController.navigate(
+                                        MediaViewer(
+                                            accountId = accountId.value,
+                                            path = entry.path.toString(),
+                                            mimeType = entry.mimeType,
+                                            size = entry.size,
+                                            lastModified = entry.lastModified,
+                                        ),
+                                    )
+                                },
                                 onBack = { navController.popBackStack() },
                                 onMissingLocation = {
                                     navController.openStorageListInFilesHierarchy(
@@ -626,8 +640,38 @@ private fun SignedInNavHost(
                         onOpenFolder = { accountId, path, selectedPath ->
                             openFolderInHierarchy(accountId, path, selectedPath)
                         },
+                        onOpenMedia = { accountId, mediaEntry ->
+                            navController.navigate(
+                                MediaViewer(
+                                    accountId = accountId.value,
+                                    path = mediaEntry.path.toString(),
+                                    mimeType = mediaEntry.mimeType,
+                                    size = mediaEntry.size,
+                                    lastModified = mediaEntry.lastModified,
+                                ),
+                            )
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
+                }
+                composable<MediaViewer> { entry ->
+                    val route = entry.toRoute<MediaViewer>()
+                    AccountScopedDestination(
+                        rawAccountId = route.accountId,
+                        accounts = accounts,
+                        onInvalidAccount = ::openInvalidAccountFallback,
+                    ) { accountId ->
+                        MediaPlayerRoute(
+                            container = container,
+                            accountId = accountId,
+                            path = route.path,
+                            mimeType = route.mimeType,
+                            size = route.size,
+                            lastModified = route.lastModified,
+                            onBack = { navController.popBackStack() },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
                 composable<PinDetail> { entry ->
                     val route = entry.toRoute<PinDetail>()
@@ -821,7 +865,8 @@ internal enum class FilexBottomTab {
 internal fun bottomTabForDestination(destination: NavDestination?): FilexBottomTab? = when {
     destination?.hasRoute<Servers>() == true ||
         destination?.hasRoute<Storages>() == true ||
-        destination?.hasRoute<Folder>() == true -> FilexBottomTab.FILES
+        destination?.hasRoute<Folder>() == true ||
+        destination?.hasRoute<MediaViewer>() == true -> FilexBottomTab.FILES
     destination?.hasRoute<Favorites>() == true ||
         destination?.hasRoute<PinDetail>() == true -> FilexBottomTab.FAVORITES
     destination?.hasRoute<Transfers>() == true -> FilexBottomTab.TRANSFERS

@@ -29,6 +29,15 @@ data class PinDetail(val accountId: String, val id: Long)
 data object Transfers
 
 @Serializable
+data class MediaViewer(
+    val accountId: String,
+    val path: String,
+    val mimeType: String? = null,
+    val size: Long = 0L,
+    val lastModified: Long = 0L,
+)
+
+@Serializable
 data class Shares(val accountId: String)
 
 @Serializable

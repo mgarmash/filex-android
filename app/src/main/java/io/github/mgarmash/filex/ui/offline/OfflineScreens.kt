@@ -83,6 +83,7 @@ import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.db.SyncIssueRow
 import io.github.mgarmash.filex.sync.SyncIssueKind
+import io.github.mgarmash.filex.open.MediaPlaybackRouting
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.account.displayLabel
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
@@ -121,6 +122,7 @@ private const val FRESHNESS_TICK_MS = 30_000L
 fun OfflineRoute(
     container: AppContainer,
     onOpenFolder: (AccountId, String, String?) -> Unit,
+    onOpenMedia: (AccountId, RemoteEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -163,6 +165,23 @@ fun OfflineRoute(
             return
         }
         scope.launch {
+            val remote = runCatching { RemotePath.parse(pin.remotePath) }.getOrNull()
+            val cached = remote?.let { container.database.remoteEntryDao().get(pin.accountId, pin.remotePath) }
+            val mediaEntry = remote?.let {
+                RemoteEntry(
+                    path = it,
+                    type = EntryType.FILE,
+                    size = cached?.size ?: 0L,
+                    lastModified = cached?.lastModified ?: 0L,
+                    nodeId = cached?.nodeId ?: 0L,
+                    mimeType = cached?.mime,
+                    thumbUrl = cached?.thumbUrl,
+                )
+            }
+            if (mediaEntry != null && MediaPlaybackRouting.supportsInAppPlayback(remote.name, cached?.mime)) {
+                onOpenMedia(pin.accountId, mediaEntry)
+                return@launch
+            }
             val local = container.pinRepository.localFile(pin.accountId, pin.remotePath)
             if (local != null) {
                 container.openFileBus.emit(OpenFileRequest(local, null, OpenFileAction.VIEW))

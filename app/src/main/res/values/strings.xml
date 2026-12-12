@@ -519,4 +519,13 @@ PIN: %2$s</string>
     <string name="server_status_signing_out">Signing out…</string>
     <string name="invalid_account_link_title">This link does not match a signed-in account</string>
     <string name="invalid_account_link_body">Nothing was changed. Choose a server below.</string>
+    <string name="media_actions">Media actions</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="media_unavailable_title">Playback unavailable</string>
+    <string name="media_unavailable_body">This media file is not downloaded and streaming is not available right now.</string>
+    <string name="media_unsupported_title">Cannot play this file</string>
+    <string name="media_unsupported_body">This file type is not supported by the in-app media player.</string>
+    <string name="media_playback_error_title">Playback failed</string>
+    <string name="media_playback_error_body">The media could not be loaded or decoded. You can retry or open it in another app.</string>
 </resources>
