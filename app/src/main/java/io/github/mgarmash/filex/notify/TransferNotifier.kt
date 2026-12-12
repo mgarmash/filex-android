@@ -15,7 +15,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.TransferDirection
+import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
+import io.github.mgarmash.filex.open.InAppOpenRouting
 import io.github.mgarmash.filex.open.OpenFileIntents
 import io.github.mgarmash.filex.work.OpenFileAction
 import io.github.mgarmash.filex.work.OpenFileRequest
@@ -108,7 +110,19 @@ class TransferNotifier(
         textRes: Int,
     ) {
         if (!canPostNotifications()) return
-        val open = OpenFileIntents.activityIntent(context, OpenFileRequest(file, mimeType, action))
+        val forceExternal = row.purpose == TransferPurpose.OPEN_EXTERNAL
+        val request = OpenFileRequest(file, mimeType, action, forceExternal = forceExternal)
+        val previewable = InAppOpenRouting.useInAppPreview(
+            fileName = file.name,
+            mimeType = mimeType,
+            action = action,
+            forceExternal = forceExternal,
+        )
+        val open = if (previewable) {
+            OpenFileIntents.mainActivityIntent(context, request)
+        } else {
+            OpenFileIntents.activityIntent(context, request)
+        }
         val pending = PendingIntent.getActivity(
             context,
             (row.id xor OPEN_REQUEST_OFFSET).toInt(),

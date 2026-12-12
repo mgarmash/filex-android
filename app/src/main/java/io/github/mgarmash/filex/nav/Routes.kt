@@ -12,6 +12,12 @@ data object Servers
 data class Storages(val accountId: String)
 
 @Serializable
+data class FilePreview(
+    val filePath: String,
+    val mimeType: String? = null,
+)
+
+@Serializable
 data class Folder(
     val accountId: String,
     val path: String,

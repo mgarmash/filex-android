@@ -21,6 +21,7 @@ fun fileTypeIcon(family: FileTypeFamily): ImageVector = when (family) {
     FileTypeFamily.AUDIO -> Icons.Default.AudioFile
     FileTypeFamily.PDF -> Icons.Default.PictureAsPdf
     FileTypeFamily.TEXT_DOCUMENT -> Icons.Default.Description
+    FileTypeFamily.MARKDOWN -> Icons.Default.Description
     FileTypeFamily.SPREADSHEET -> Icons.Default.TableChart
     FileTypeFamily.PRESENTATION -> Icons.Default.Slideshow
     FileTypeFamily.ARCHIVE -> Icons.Default.Archive

@@ -139,6 +139,9 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui)
+    implementation(libs.coil.svg)
+    implementation(libs.markdown.renderer.android)
+    implementation(libs.markdown.renderer.m3.android)
     implementation(libs.room.runtime)
 
     debugImplementation(libs.compose.ui.test.manifest)

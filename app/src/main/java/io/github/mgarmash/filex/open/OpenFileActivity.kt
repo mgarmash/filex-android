@@ -125,14 +125,8 @@ class OpenFileActivity : AppCompatActivity() {
         }.getOrDefault(false)
     }
 
-    private fun isSupportedOpenPath(file: File): Boolean {
-        val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return false
-        val roots = listOf(File(cacheDir, "open"), File(filesDir, "pins"))
-        return roots.any { root ->
-            val rootPath = runCatching { root.canonicalFile.path }.getOrNull() ?: return@any false
-            canonical.path.startsWith(rootPath + File.separator)
-        }
-    }
+    private fun isSupportedOpenPath(file: File): Boolean =
+        OpenFilePaths.isSupportedOpenPath(cacheDir, filesDir, file)
 }
 
 private enum class OpenFailureReason { FILE_MISSING, UNKNOWN_TYPE, NO_HANDLER }

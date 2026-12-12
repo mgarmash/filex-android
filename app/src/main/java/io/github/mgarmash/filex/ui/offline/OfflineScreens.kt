@@ -83,7 +83,7 @@ import io.github.mgarmash.filex.model.RemotePath
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.db.SyncIssueRow
 import io.github.mgarmash.filex.sync.SyncIssueKind
-import io.github.mgarmash.filex.open.MediaPlaybackRouting
+import io.github.mgarmash.filex.open.InAppOpenRouting
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.account.displayLabel
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
@@ -178,7 +178,7 @@ fun OfflineRoute(
                     thumbUrl = cached?.thumbUrl,
                 )
             }
-            if (mediaEntry != null && MediaPlaybackRouting.supportsInAppPlayback(remote.name, cached?.mime)) {
+            if (mediaEntry != null && InAppOpenRouting.useMediaPlayer(remote.name, cached?.mime)) {
                 onOpenMedia(pin.accountId, mediaEntry)
                 return@launch
             }

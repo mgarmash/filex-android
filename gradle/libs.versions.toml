@@ -18,6 +18,8 @@ kotlinxSerialization = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 coil = "3.6.3"
 media3 = "1.11.1"
+# 0.39.2 is the newest stable line still compiled for Java 17; 0.40+ requires Java 21.
+markdownRenderer = "0.39.2"
 androidxBrowser = "1.10.0"
 unifiedpushConnector = "3.3.6"
 tinkAndroid = "1.24.0"
@@ -64,6 +66,9 @@ coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
+coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coil" }
+markdown-renderer-android = { module = "com.mikepenz:multiplatform-markdown-renderer-android", version.ref = "markdownRenderer" }
+markdown-renderer-m3-android = { module = "com.mikepenz:multiplatform-markdown-renderer-m3-android", version.ref = "markdownRenderer" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "androidxBrowser" }
 unifiedpush-connector = { module = "org.unifiedpush.android:connector", version.ref = "unifiedpushConnector" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

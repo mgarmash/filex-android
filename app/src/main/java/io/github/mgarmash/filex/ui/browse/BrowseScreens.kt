@@ -131,7 +131,7 @@ import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
-import io.github.mgarmash.filex.open.MediaPlaybackRouting
+import io.github.mgarmash.filex.open.InAppOpenRouting
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
@@ -305,13 +305,15 @@ fun FolderRoute(
         .filter { io.github.mgarmash.filex.data.repo.PinRepository.rowCovers(it.remotePath, it.kind, entry.path) }
         .maxByOrNull { it.remotePath.length }
 
-    fun openPinnedOrRemote(entry: RemoteEntry, action: OpenFileAction) {
+    fun openPinnedOrRemote(entry: RemoteEntry, action: OpenFileAction, forceExternal: Boolean = false) {
         detailsEntry = null
         scope.launch {
             val pin = coveringPin(entry)
             val local = container.pinRepository.localFile(accountId, entry.path.toString())
             if (pin != null && local != null) {
-                container.openFileBus.emit(OpenFileRequest(local, entry.mimeType, action))
+                container.openFileBus.emit(
+                    OpenFileRequest(local, entry.mimeType, action, forceExternal = forceExternal),
+                )
                 if (action == OpenFileAction.EDIT) {
                     container.pinRepository.markQueued(accountId, pin.id)
                     container.syncScheduler.enqueuePin(
@@ -330,7 +332,11 @@ fun FolderRoute(
                 container.transferRepository.enqueueDownload(
                     accountId,
                     entry,
-                    if (action == OpenFileAction.SHARE) TransferPurpose.SHARE else TransferPurpose.OPEN,
+                    when {
+                        action == OpenFileAction.SHARE -> TransferPurpose.SHARE
+                        forceExternal -> TransferPurpose.OPEN_EXTERNAL
+                        else -> TransferPurpose.OPEN
+                    },
                 )
                 snackbarHostState.showSnackbar(transferEnqueuedMessage)
             }
@@ -438,7 +444,7 @@ fun FolderRoute(
     }
 
     fun viewEntry(entry: RemoteEntry) {
-        if (MediaPlaybackRouting.supportsInAppPlayback(entry.path.name, entry.mimeType)) {
+        if (InAppOpenRouting.useMediaPlayer(entry.path.name, entry.mimeType)) {
             onOpenMedia(entry)
         } else {
             openPinnedOrRemote(entry, OpenFileAction.VIEW)
@@ -524,10 +530,7 @@ fun FolderRoute(
             FileDetailsContent(
                 entry = entry,
                 readOnly = state.readOnly,
-                onOpen = {
-                    detailsEntry = null
-                    viewEntry(entry)
-                },
+                onOpen = { openPinnedOrRemote(entry, OpenFileAction.VIEW, forceExternal = true) },
                 onEdit = { openPinnedOrRemote(entry, OpenFileAction.EDIT) },
                 onShareContent = { openPinnedOrRemote(entry, OpenFileAction.SHARE) },
                 onSave = {

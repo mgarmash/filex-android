@@ -119,6 +119,23 @@ class TransferWorkerTest {
     }
 
     @Test
+    fun openExternalDownloadEmitsForceExternalRequestWhenForeground() = runTest {
+        fakeServer.fileBytes = byteArrayOf(1, 2, 3, 4, 5)
+        val destination = File(context.cacheDir, "worker-test-external-${System.nanoTime()}/file.txt")
+        val id = insertDownload(destination, TransferPurpose.OPEN_EXTERNAL)
+        val bus = OpenFileBus()
+        val requestJob = async { bus.requests.first() }
+
+        val result = worker(id, newExecutor(openFileBus = bus, isForeground = { true })).doWork()
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        val request = requestJob.await()
+        assertEquals(OpenFileAction.VIEW, request.action)
+        assertEquals(true, request.forceExternal)
+        assertEquals(destination.absolutePath, request.file.absolutePath)
+    }
+
+    @Test
     fun uploadMultipartCompletesAndDeletesNoBookmarkBecauseNoneIsNeeded() = runTest {
         val source = File(context.cacheDir, "multipart-${System.nanoTime()}.bin")
         source.writeBytes(byteArrayOf(9, 8, 7))

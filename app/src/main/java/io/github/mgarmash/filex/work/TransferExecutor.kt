@@ -283,14 +283,19 @@ class TransferExecutor(
     }
 
     private suspend fun finishVisible(row: TransferRow) {
-        if (row.direction == TransferDirection.DOWN &&
-            (row.purpose == TransferPurpose.OPEN || row.purpose == TransferPurpose.SHARE)
-        ) {
+        val opensOrShares = row.direction == TransferDirection.DOWN &&
+            (row.purpose == TransferPurpose.OPEN ||
+                row.purpose == TransferPurpose.OPEN_EXTERNAL ||
+                row.purpose == TransferPurpose.SHARE)
+        if (opensOrShares) {
             val file = File(row.localUri)
             if (file.isFile) {
                 val action = if (row.purpose == TransferPurpose.SHARE) OpenFileAction.SHARE else OpenFileAction.VIEW
+                val forceExternal = row.purpose == TransferPurpose.OPEN_EXTERNAL
                 if (isForeground()) {
-                    openFileBus.emit(OpenFileRequest(file, row.mime, action))
+                    openFileBus.emit(
+                        OpenFileRequest(file, row.mime, action, forceExternal = forceExternal),
+                    )
                 } else if (row.purpose == TransferPurpose.SHARE) {
                     notifier.showShareReady(row, file, row.mime)
                 } else {

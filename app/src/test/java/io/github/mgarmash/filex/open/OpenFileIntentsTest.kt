@@ -84,6 +84,22 @@ class OpenFileIntentsTest {
         assertEquals(OpenFileAction.SHARE, restoredShare?.action)
     }
 
+    @Test
+    fun mainActivityPreviewIntentCarriesTheOpenRequest() {
+        val file = cacheFile("notes.md")
+        val request = OpenFileRequest(file, "text/markdown", OpenFileAction.VIEW, forceExternal = true)
+
+        val intent = OpenFileIntents.mainActivityIntent(context, request)
+        val restored = OpenFileIntents.requestFrom(intent)
+
+        assertEquals(OpenFileIntents.ACTION_OPEN_PREVIEW, intent.action)
+        assertEquals("io.github.mgarmash.filex.MainActivity", intent.component?.className)
+        assertEquals(file.absolutePath, restored?.file?.absolutePath)
+        assertEquals("text/markdown", restored?.mimeType)
+        assertEquals(OpenFileAction.VIEW, restored?.action)
+        assertEquals(true, restored?.forceExternal)
+    }
+
     private fun cacheFile(name: String): File =
         File(context.cacheDir, "open/test/$name").apply {
             parentFile?.mkdirs()
