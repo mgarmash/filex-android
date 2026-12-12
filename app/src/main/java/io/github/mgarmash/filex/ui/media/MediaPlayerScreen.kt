@@ -168,7 +168,12 @@ fun MediaPlayerRoute(
                     context.startActivity(
                         OpenFileIntents.activityIntent(
                             context,
-                            OpenFileRequest(local, effectiveMimeType, action),
+                            OpenFileRequest(
+                                file = local,
+                                mimeType = effectiveMimeType,
+                                action = action,
+                                forceExternal = action == OpenFileAction.VIEW,
+                            ),
                         ),
                     )
                     return@launch
@@ -184,7 +189,7 @@ fun MediaPlayerRoute(
                 container.transferRepository.enqueueDownload(
                     accountId = accountId,
                     entry = entry,
-                    purpose = if (action == OpenFileAction.SHARE) TransferPurpose.SHARE else TransferPurpose.OPEN,
+                    purpose = if (action == OpenFileAction.SHARE) TransferPurpose.SHARE else TransferPurpose.OPEN_EXTERNAL,
                 )
                 snackbarHostState.showSnackbar(transferEnqueuedMessage)
             } catch (error: CancellationException) {

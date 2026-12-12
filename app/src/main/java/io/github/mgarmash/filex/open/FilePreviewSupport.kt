@@ -1,7 +1,5 @@
 package io.github.mgarmash.filex.open
 
-import io.github.mgarmash.filex.work.OpenFileAction
-
 enum class FilePreviewKind {
     TEXT,
     IMAGE,
@@ -50,13 +48,6 @@ object FilePreviewSupport {
             -> null
         }
     }
-
-    fun useInAppPreview(
-        fileName: String,
-        mimeType: String?,
-        action: OpenFileAction,
-        forceExternal: Boolean = false,
-    ): Boolean = action == OpenFileAction.VIEW && !forceExternal && kind(fileName, mimeType) != null
 
     fun maxBytes(kind: FilePreviewKind): Long = when (kind) {
         FilePreviewKind.TEXT -> TEXT_MAX_BYTES

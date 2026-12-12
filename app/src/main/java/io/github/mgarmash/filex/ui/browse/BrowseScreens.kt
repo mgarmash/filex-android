@@ -131,7 +131,7 @@ import io.github.mgarmash.filex.model.AccountId
 import io.github.mgarmash.filex.model.EntryType
 import io.github.mgarmash.filex.model.RemoteEntry
 import io.github.mgarmash.filex.model.RemotePath
-import io.github.mgarmash.filex.open.MediaPlaybackRouting
+import io.github.mgarmash.filex.open.InAppOpenRouting
 import io.github.mgarmash.filex.open.OpenFileMimeTypes
 import io.github.mgarmash.filex.ui.files.fileTypeIcon
 import io.github.mgarmash.filex.ui.offline.UnpinDecisionDialog
@@ -444,7 +444,7 @@ fun FolderRoute(
     }
 
     fun viewEntry(entry: RemoteEntry) {
-        if (MediaPlaybackRouting.supportsInAppPlayback(entry.path.name, entry.mimeType)) {
+        if (InAppOpenRouting.useMediaPlayer(entry.path.name, entry.mimeType)) {
             onOpenMedia(entry)
         } else {
             openPinnedOrRemote(entry, OpenFileAction.VIEW)

@@ -1,6 +1,5 @@
 package io.github.mgarmash.filex.open
 
-import io.github.mgarmash.filex.work.OpenFileAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,7 +27,7 @@ class FilePreviewSupportTest {
     }
 
     @Test
-    fun unsupportedFamiliesAndBinaryOfficeTypesStayExternal() {
+    fun unsupportedPreviewFamiliesAndBinaryOfficeTypesHaveNoPreview() {
         val unsupported = listOf(
             "document.docx",
             "book.epub",
@@ -60,25 +59,6 @@ class FilePreviewSupportTest {
         assertEquals(FileTypeFamily.MARKDOWN, OpenFileMimeTypes.family("notes.md", "text/markdown"))
         assertEquals(FilePreviewKind.MARKDOWN, FilePreviewSupport.kind("notes.md", "text/markdown"))
         assertEquals(FilePreviewKind.MARKDOWN, FilePreviewSupport.kind("notes.markdown", "text/x-markdown"))
-    }
-
-    @Test
-    fun onlyNonForcedViewRequestsUseInAppPreview() {
-        assertTrue(
-            FilePreviewSupport.useInAppPreview("notes.txt", null, OpenFileAction.VIEW),
-        )
-        assertFalse(
-            FilePreviewSupport.useInAppPreview("notes.txt", null, OpenFileAction.VIEW, forceExternal = true),
-        )
-        assertFalse(
-            FilePreviewSupport.useInAppPreview("notes.txt", null, OpenFileAction.EDIT),
-        )
-        assertFalse(
-            FilePreviewSupport.useInAppPreview("notes.txt", null, OpenFileAction.SHARE),
-        )
-        assertFalse(
-            FilePreviewSupport.useInAppPreview("report.pdf", null, OpenFileAction.VIEW),
-        )
     }
 
     @Test

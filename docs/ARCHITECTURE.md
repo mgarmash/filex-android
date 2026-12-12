@@ -361,12 +361,15 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   classifier; `OpenFileIntents` builds the FileProvider-backed external intents,
   the external trampoline intent and the internal preview deep-link intent.
   `OpenFilePaths` is the shared canonical cache/pin path guard used both by the
-  external trampoline and by preview loading. `FilePreviewSupport` routes
-  supported local files to read-only in-app previews:
-  `IMAGE` files use the image viewer, `MARKDOWN` files use rendered Markdown with
-  a raw-source toggle, and `CODE` plus text-like `TEXT_DOCUMENT`/CSV/TSV rows use
-  the monospace text viewer. Office, PDF, media, archive, APK and unknown types
-  remain external-only. In-app caps are 2 MiB for text/Markdown and 25 MiB for
+  external trampoline and by preview loading. `InAppOpenRouting` is the shared
+  family-level router for plain view opens: audio/video chooses the Media3
+  player surface, previewable files choose the read-only preview surface, and
+  other families keep the external path. `FilePreviewSupport` classifies the
+  local preview surface: `IMAGE` files use the image viewer, `MARKDOWN` files
+  use rendered Markdown with a raw-source toggle, and `CODE` plus text-like
+  `TEXT_DOCUMENT`/CSV/TSV rows use the monospace text viewer. Office, PDF,
+  archive, APK and unknown types have no in-app surface and remain
+  external-only. In-app caps are 2 MiB for text/Markdown and 25 MiB for
   images; overlarge supported files show a fallback screen whose primary action
   is external open. External open and share remain available in every preview's
   overflow menu.
@@ -522,11 +525,13 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   above and `NotificationDeepLinkRouter`. `TransferNotifier` only builds the
   specialized foreground progress and open/share-ready notifications needed by
   transfer workers.
-- Browse transfer entry points: file rows open directly. Once a view-purpose
-  local file exists, the signed-in shell routes supported types to `FilePreview`;
-  edit/share requests and unsupported types still enter `OpenFileActivity`.
-  `TransferPurpose.OPEN_EXTERNAL` is the durable explicit external-view variant
-  used by the details sheet's Open in another app action; it bypasses preview
+- Browse transfer entry points: file rows open directly. Audio/video rows use
+  the account-aware `MediaViewer` surface before any open download; once another
+  view-purpose local file exists, the signed-in shell routes supported types to
+  `FilePreview`. Edit/share requests and types without an in-app surface still
+  enter `OpenFileActivity`. `TransferPurpose.OPEN_EXTERNAL` is the durable
+  explicit external-view variant used by the details sheet's Open in another
+  app action and the media player's external-open fallback; it bypasses preview
   both when the file is already local and after a download finishes. Open-ready
   notifications use the same split: previewable view actions deep-link
   to the shell preview, while other actions open the external trampoline. The
@@ -725,7 +730,6 @@ these type-safe routes:
     val selectedPath: String? = null,
     val trashPath: String? = null,
 )
-@Serializable data class FilePreview(val filePath: String, val mimeType: String? = null)
 @Serializable data object Favorites
 @Serializable data class PinDetail(val accountId: String, val id: Long)
 @Serializable data class Shares(val accountId: String)

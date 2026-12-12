@@ -100,7 +100,7 @@ import io.github.mgarmash.filex.nav.Settings
 import io.github.mgarmash.filex.nav.Shares
 import io.github.mgarmash.filex.nav.Storages
 import io.github.mgarmash.filex.nav.Transfers
-import io.github.mgarmash.filex.open.FilePreviewSupport
+import io.github.mgarmash.filex.open.InAppOpenRouting
 import io.github.mgarmash.filex.open.OpenFileIntents
 import io.github.mgarmash.filex.ui.account.AccountDetailRoute
 import io.github.mgarmash.filex.ui.account.displayLabel
@@ -369,7 +369,7 @@ private fun SignedInNavHost(
     }
 
     fun openFileRequest(request: OpenFileRequest) {
-        val previewable = FilePreviewSupport.useInAppPreview(
+        val previewable = InAppOpenRouting.useInAppPreview(
             fileName = request.file.name,
             mimeType = request.mimeType,
             action = request.action,

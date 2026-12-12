@@ -103,6 +103,29 @@ class FilexBottomNavigationTest {
         }
         assertEquals(expected, actual)
     }
+
+    @Test
+    fun filePreviewRouteRoundTripsEscapedLocalPath() {
+        lateinit var navController: NavHostController
+        composeRule.setContent {
+            navController = rememberNavController()
+            TestShellNavHost(navController)
+        }
+        composeRule.waitForIdle()
+        val expected = FilePreview(
+            filePath = "/cache/open/account/dir/file #1.txt",
+            mimeType = "text/plain",
+        )
+
+        composeRule.runOnIdle { navController.navigate(expected) }
+        composeRule.waitForIdle()
+
+        var actual: FilePreview? = null
+        composeRule.runOnIdle {
+            actual = navController.currentBackStackEntry?.toRoute<FilePreview>()
+        }
+        assertEquals(expected, actual)
+    }
 }
 
 @Composable

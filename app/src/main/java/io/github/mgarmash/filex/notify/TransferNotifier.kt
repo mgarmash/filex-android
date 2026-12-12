@@ -17,7 +17,7 @@ import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.db.TransferDirection
 import io.github.mgarmash.filex.data.db.TransferPurpose
 import io.github.mgarmash.filex.data.db.TransferRow
-import io.github.mgarmash.filex.open.FilePreviewSupport
+import io.github.mgarmash.filex.open.InAppOpenRouting
 import io.github.mgarmash.filex.open.OpenFileIntents
 import io.github.mgarmash.filex.work.OpenFileAction
 import io.github.mgarmash.filex.work.OpenFileRequest
@@ -112,7 +112,7 @@ class TransferNotifier(
         if (!canPostNotifications()) return
         val forceExternal = row.purpose == TransferPurpose.OPEN_EXTERNAL
         val request = OpenFileRequest(file, mimeType, action, forceExternal = forceExternal)
-        val previewable = FilePreviewSupport.useInAppPreview(
+        val previewable = InAppOpenRouting.useInAppPreview(
             fileName = file.name,
             mimeType = mimeType,
             action = action,
