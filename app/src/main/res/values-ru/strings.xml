@@ -563,4 +563,12 @@ PIN-код: %2$s</string>
     <string name="preview_markdown_rendered">Готовый вид</string>
     <string name="preview_markdown_raw">Исходный текст</string>
     <string name="preview_image_content_description">Изображение %1$s</string>
+    <string name="pdf_preview_loading">Загрузка PDF…</string>
+    <string name="pdf_preview_unavailable_title">Предпросмотр PDF недоступен</string>
+    <string name="pdf_preview_too_large_body">Этот PDF больше %1$s. Откройте его в другом приложении.</string>
+    <string name="pdf_preview_too_many_pages_body">Встроенный предпросмотр поддерживает PDF-документы с числом страниц не более %1$d. Откройте документ в другом приложении.</string>
+    <string name="pdf_preview_invalid_body">Этот PDF нельзя показать. Он может быть повреждён или защищён паролем. Можно открыть его в другом приложении.</string>
+    <string name="pdf_page_render_error">Не удалось отобразить эту страницу.</string>
+    <string name="pdf_page_indicator_format">Страница %1$d из %2$d</string>
+    <string name="pdf_page_content_description_format">Страница PDF %1$d из %2$d</string>
 </resources>

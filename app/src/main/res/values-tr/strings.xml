@@ -521,4 +521,12 @@
     <string name="preview_markdown_rendered">İşlenmiş</string>
     <string name="preview_markdown_raw">Ham metin</string>
     <string name="preview_image_content_description">%1$s görüntüsü</string>
+    <string name="pdf_preview_loading">PDF yükleniyor…</string>
+    <string name="pdf_preview_unavailable_title">PDF önizlemesi kullanılamıyor</string>
+    <string name="pdf_preview_too_large_body">Bu PDF %1$s boyutundan büyük. Bunun yerine başka bir uygulamayla açın.</string>
+    <string name="pdf_preview_too_many_pages_body">Uygulama içi önizleme en fazla %1$d sayfalık PDF dosyalarını destekler. Bu belgeyi başka bir uygulamayla açın.</string>
+    <string name="pdf_preview_invalid_body">Bu PDF önizlenemiyor. Dosya bozuk veya parola korumalı olabilir. Bunun yerine başka bir uygulamayla açabilirsiniz.</string>
+    <string name="pdf_page_render_error">Bu sayfa oluşturulamadı.</string>
+    <string name="pdf_page_indicator_format">Sayfa %1$d / %2$d</string>
+    <string name="pdf_page_content_description_format">PDF sayfası %1$d / %2$d</string>
 </resources>

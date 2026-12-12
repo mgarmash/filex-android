@@ -46,7 +46,7 @@ object FilePreviewLoader {
                 text = null,
             )
         }
-        if (kind == FilePreviewKind.IMAGE) {
+        if (kind == FilePreviewKind.IMAGE || kind == FilePreviewKind.PDF) {
             return@withContext FilePreviewLoadState.Ready(
                 kind = kind,
                 sizeBytes = sizeBytes,

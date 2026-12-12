@@ -543,4 +543,12 @@ PIN: %2$s</string>
     <string name="preview_markdown_rendered">Rendered</string>
     <string name="preview_markdown_raw">Raw</string>
     <string name="preview_image_content_description">Image %1$s</string>
+    <string name="pdf_preview_loading">Loading PDF…</string>
+    <string name="pdf_preview_unavailable_title">PDF preview unavailable</string>
+    <string name="pdf_preview_too_large_body">This PDF is larger than %1$s. Open it in another app instead.</string>
+    <string name="pdf_preview_too_many_pages_body">In-app preview supports PDFs with up to %1$d pages. Open this document in another app instead.</string>
+    <string name="pdf_preview_invalid_body">This PDF cannot be previewed. It may be damaged or password-protected. You can open it in another app instead.</string>
+    <string name="pdf_page_render_error">This page could not be rendered.</string>
+    <string name="pdf_page_indicator_format">Page %1$d of %2$d</string>
+    <string name="pdf_page_content_description_format">PDF page %1$d of %2$d</string>
 </resources>

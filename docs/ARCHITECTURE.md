@@ -366,13 +366,16 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   player surface, previewable files choose the read-only preview surface, and
   other families keep the external path. `FilePreviewSupport` classifies the
   local preview surface: `IMAGE` files use the image viewer, `MARKDOWN` files
-  use rendered Markdown with a raw-source toggle, and `CODE` plus text-like
-  `TEXT_DOCUMENT`/CSV/TSV rows use the monospace text viewer. Office, PDF,
-  archive, APK and unknown types have no in-app surface and remain
-  external-only. In-app caps are 2 MiB for text/Markdown and 25 MiB for
-  images; overlarge supported files show a fallback screen whose primary action
-  is external open. External open and share remain available in every preview's
-  overflow menu.
+  use rendered Markdown with a raw-source toggle, `PDF` files use a read-only
+  viewer built on the platform `PdfRenderer` (lazy fit-width pages and a page indicator; no
+  annotations or forms), and `CODE` plus text-like `TEXT_DOCUMENT`/CSV/TSV rows
+  use the monospace text viewer. Office, archive, APK and unknown types have no
+  in-app surface and remain external-only. In-app caps are 2 MiB for
+  text/Markdown, 25 MiB for images and 64 MiB for PDFs; PDFs are additionally
+  limited to 300 pages once the document is opened. Overlarge supported files
+  show a fallback screen whose primary action is external open, and invalid or
+  overlong PDFs keep the same external fallback. External open and share remain
+  available in every preview's overflow menu.
 - Navigation (type-safe routes): `Onboarding(reauth: Boolean = false, accountId: String? = null)`,
   `Servers`, `Storages(accountId)`,
   `Folder(accountId, path, selectedPath: String? = null, trashPath: String? = null)`,
