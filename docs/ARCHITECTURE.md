@@ -390,6 +390,13 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   Selecting the Files tab returns to the active shape's root (`Servers` or
   `Storages`), while initially entering or explicitly opening a server may
   restore its remembered folder. There is no UI-level active or current account.
+  The signed-in shell Scaffold is the single status-bar inset boundary for
+  shell destinations: its content applies and then consumes the Scaffold's
+  `innerPadding` before hosting the NavHost. Shell-hosted screens must not add
+  their own status-bar padding or otherwise reapply system-bar insets; their
+  Material top bars inherit the already-consumed insets, while plain content
+  headers start directly in the shell-padded content area. Destinations outside
+  the signed-in shell own their inset handling separately.
   `Favorites` and `Transfers` are aggregate screens labelled/grouped by
   account, and row actions/details use the row-owning account. Favorites
   include plain bookmarks and offline-enabled rows; only offline-enabled rows

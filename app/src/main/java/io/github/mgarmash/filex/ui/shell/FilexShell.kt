@@ -529,7 +529,7 @@ private fun SignedInNavHost(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .shellContentInsets(innerPadding),
         ) {
             accounts.forEach { account ->
                 (authStates[account.id] as? AuthState.Reauthenticate)?.let { reauth ->
