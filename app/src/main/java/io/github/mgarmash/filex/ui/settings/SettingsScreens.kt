@@ -54,9 +54,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -399,10 +401,9 @@ private fun AppUpdateSection(
     scrollIntoView: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    LaunchedEffect(scrollIntoView) {
-        if (scrollIntoView) bringIntoViewRequester.bringIntoView()
-    }
+    var bringIntoViewPending by remember(scrollIntoView) { mutableStateOf(scrollIntoView) }
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val invalidDownloadMessage = stringResource(R.string.update_download_invalid)
@@ -432,7 +433,14 @@ private fun AppUpdateSection(
 
     SettingsSection(
         title = stringResource(R.string.settings_updates_section),
-        modifier = Modifier.bringIntoViewRequester(bringIntoViewRequester),
+        modifier = Modifier
+            .bringIntoViewRequester(bringIntoViewRequester)
+            .onGloballyPositioned {
+                if (bringIntoViewPending) {
+                    bringIntoViewPending = false
+                    coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
+                }
+            },
     ) {
         InfoRow(
             stringResource(R.string.about_app_version),
