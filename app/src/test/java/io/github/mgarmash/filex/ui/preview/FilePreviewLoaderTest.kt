@@ -42,6 +42,21 @@ class FilePreviewLoaderTest {
         assertNull(state.text)
     }
 
+
+    @Test
+    fun pdfFileIsClassifiedWithoutReadingItAsText() = runTest {
+        val (cacheDir, filesDir) = roots()
+        val file = cacheFile(cacheDir, "report.pdf")
+        file.writeBytes(byteArrayOf(0x25, 0x50, 0x44, 0x46, 0x00, 0x7f))
+
+        val state = FilePreviewLoader.load(file, null, cacheDir, filesDir) as FilePreviewLoadState.Ready
+
+        assertEquals(FilePreviewKind.PDF, state.kind)
+        assertEquals(false, state.tooLarge)
+        assertEquals(FilePreviewSupport.PDF_MAX_BYTES, state.maxBytes)
+        assertNull(state.text)
+    }
+
     @Test
     fun filesOutsideTheOpenCacheAndPinsAreRejected() = runTest {
         val (cacheDir, filesDir) = roots()

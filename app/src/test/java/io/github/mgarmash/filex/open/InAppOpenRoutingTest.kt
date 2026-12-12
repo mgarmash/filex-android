@@ -15,7 +15,7 @@ class InAppOpenRoutingTest {
         assertEquals(InAppOpenSurface.FILE_PREVIEW, InAppOpenRouting.surface("notes.txt", null))
         assertEquals(InAppOpenSurface.FILE_PREVIEW, InAppOpenRouting.surface("photo.png", null))
         assertEquals(InAppOpenSurface.FILE_PREVIEW, InAppOpenRouting.surface("readme.md", null))
-        assertNull(InAppOpenRouting.surface("report.pdf", null))
+        assertEquals(InAppOpenSurface.FILE_PREVIEW, InAppOpenRouting.surface("report.pdf", null))
         assertNull(InAppOpenRouting.surface("archive.zip", null))
     }
 
@@ -23,6 +23,7 @@ class InAppOpenRoutingTest {
     fun onlyPlainViewOpensUseInAppSurfaces() {
         assertTrue(InAppOpenRouting.useMediaPlayer("clip.mp4", null))
         assertTrue(InAppOpenRouting.useInAppPreview("notes.txt", null, OpenFileAction.VIEW))
+        assertTrue(InAppOpenRouting.useInAppPreview("report.pdf", null, OpenFileAction.VIEW))
 
         assertFalse(
             InAppOpenRouting.useMediaPlayer(
@@ -34,6 +35,14 @@ class InAppOpenRoutingTest {
         assertFalse(
             InAppOpenRouting.useInAppPreview(
                 fileName = "notes.txt",
+                mimeType = null,
+                action = OpenFileAction.VIEW,
+                forceExternal = true,
+            ),
+        )
+        assertFalse(
+            InAppOpenRouting.useInAppPreview(
+                fileName = "report.pdf",
                 mimeType = null,
                 action = OpenFileAction.VIEW,
                 forceExternal = true,

@@ -18,6 +18,7 @@ class FilePreviewSupportTest {
             Triple("server.log", FileTypeFamily.TEXT_DOCUMENT, FilePreviewKind.TEXT),
             Triple("notes.txt", FileTypeFamily.TEXT_DOCUMENT, FilePreviewKind.TEXT),
             Triple("table.csv", FileTypeFamily.SPREADSHEET, FilePreviewKind.TEXT),
+            Triple("report.pdf", FileTypeFamily.PDF, FilePreviewKind.PDF),
         )
 
         for ((fileName, expectedFamily, expectedKind) in cases) {
@@ -33,7 +34,6 @@ class FilePreviewSupportTest {
             "book.epub",
             "workbook.xlsx",
             "slides.pptx",
-            "report.pdf",
             "video.mp4",
             "song.flac",
             "archive.zip",
@@ -83,13 +83,20 @@ class FilePreviewSupportTest {
             null,
             FilePreviewSupport.IMAGE_MAX_BYTES + 1,
         )
+        val pdfOverCap = FilePreviewSupport.plan(
+            "report.pdf",
+            null,
+            FilePreviewSupport.PDF_MAX_BYTES + 1,
+        )
 
         assertTrue(textAtCap?.withinLimit == true)
         assertFalse(textOverCap?.withinLimit == true)
         assertFalse(markdownOverCap?.withinLimit == true)
         assertFalse(imageOverCap?.withinLimit == true)
+        assertFalse(pdfOverCap?.withinLimit == true)
         assertEquals(FilePreviewSupport.TEXT_MAX_BYTES, textOverCap?.maxBytes)
         assertEquals(FilePreviewSupport.MARKDOWN_MAX_BYTES, markdownOverCap?.maxBytes)
         assertEquals(FilePreviewSupport.IMAGE_MAX_BYTES, imageOverCap?.maxBytes)
+        assertEquals(FilePreviewSupport.PDF_MAX_BYTES, pdfOverCap?.maxBytes)
     }
 }

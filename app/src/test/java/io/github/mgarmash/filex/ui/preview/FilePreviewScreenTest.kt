@@ -104,6 +104,22 @@ class FilePreviewScreenTest {
             .assertHasClickAction()
     }
 
+
+    @Test
+    fun pdfViewerUsesUnifiedScaffoldAndKeepsExternalFallback() {
+        val file = cacheFile("report.pdf", byteArrayOf(0x25, 0x50, 0x44, 0x46))
+        setPreview(file, "application/pdf")
+
+        waitForTag("pdf-error-open-external")
+        composeRule.onNodeWithText("report.pdf").assertIsDisplayed()
+        composeRule.onNodeWithTag("preview-overflow")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+        composeRule.onNodeWithTag("pdf-error-open-external")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+    }
+
     @Test
     fun imageViewerShowsZoomableImageAtDefaultFontScale() {
         val file = cacheFile("photo.png", PNG_BYTES)

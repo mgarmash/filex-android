@@ -147,6 +147,11 @@ fun FilePreviewRoute(
                             imageLoader = imageLoader,
                             modifier = contentModifier.testTag("image-preview"),
                         )
+                        FilePreviewKind.PDF -> PdfFilePreview(
+                            file = file,
+                            onOpenExternal = { openExternally(context, file, mimeType, OpenFileAction.VIEW) },
+                            modifier = contentModifier.testTag("pdf-preview"),
+                        )
                     }
                 }
             }
