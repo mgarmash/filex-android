@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import coil3.ImageLoader
+import coil3.imageDecoderEnabled
 import coil3.request.SuccessResult
 import io.github.mgarmash.filex.ui.FontScale2Content
 import io.github.mgarmash.filex.ui.theme.FilexTheme
@@ -131,11 +132,13 @@ class FilePreviewScreenTest {
     fun imagePreviewRequestDecodesLocalFile() = runTest {
         val context = RuntimeEnvironment.getApplication()
         val file = cacheFile("decode.png", PNG_BYTES)
-        val imageLoader = ImageLoader.Builder(context).build()
+        val imageLoader = ImageLoader.Builder(context)
+            .imageDecoderEnabled(false)
+            .build()
 
         val result = imageLoader.execute(imagePreviewRequest(context, file))
 
-        assertTrue(result is SuccessResult)
+        assertTrue(result.toString(), result is SuccessResult)
         imageLoader.shutdown()
     }
 
