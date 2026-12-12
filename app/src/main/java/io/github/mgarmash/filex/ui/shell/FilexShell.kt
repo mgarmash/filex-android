@@ -694,7 +694,6 @@ private fun SignedInNavHost(
                         NotificationsRoute(
                             container = container,
                             accountId = accountId,
-                            accountLabel = accounts.firstOrNull { it.id == accountId }?.displayLabel(),
                             onBack = { navController.popBackStack() },
                             onOpenNotification = { row -> openNotificationTarget(row.target, row.id, accountId) },
                             onOpenSettings = { navController.navigate(NotificationSettings(accountId.value)) },

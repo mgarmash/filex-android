@@ -114,7 +114,7 @@
 
     <string name="settings_title">Настройки</string>
     <string name="notifications_title">Уведомления</string>
-    <string name="notifications_for_account_format">Уведомления · %1$s</string>
+    <string name="notification_actions">Действия с уведомлениями</string>
     <string name="mark_all_read">Отметить все прочитанными</string>
     <string name="load_more">Загрузить ещё</string>
     <string name="notifications_empty_title">Нет уведомлений</string>

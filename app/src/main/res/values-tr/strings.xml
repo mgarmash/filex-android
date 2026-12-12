@@ -106,7 +106,7 @@
     <string name="folder_type">Klasör</string>
     <string name="settings_title">Ayarlar</string>
     <string name="notifications_title">Bildirimler</string>
-    <string name="notifications_for_account_format">Bildirimler · %1$s</string>
+    <string name="notification_actions">Bildirim işlemleri</string>
     <string name="mark_all_read">Tümünü okundu olarak işaretle</string>
     <string name="load_more">Daha fazla yükle</string>
     <string name="notifications_empty_title">Bildirim yok</string>
