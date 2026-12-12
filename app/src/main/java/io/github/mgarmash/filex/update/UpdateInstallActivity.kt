@@ -64,6 +64,9 @@ class UpdateInstallActivity : ComponentActivity() {
                 }
                 else -> {
                     runCatching { startActivity(UpdateIntents.installIntent(this@UpdateInstallActivity, apk)) }
+                        .onFailure {
+                            Toast.makeText(this@UpdateInstallActivity, R.string.update_installer_unavailable, Toast.LENGTH_LONG).show()
+                        }
                 }
             }
             finish()

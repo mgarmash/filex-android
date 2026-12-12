@@ -391,6 +391,7 @@ private fun AppUpdateSection(viewModel: UpdateViewModel) {
     val uriHandler = LocalUriHandler.current
     val invalidDownloadMessage = stringResource(R.string.update_download_invalid)
     val installPermissionMessage = stringResource(R.string.update_install_missing_permission)
+    val installerUnavailableMessage = stringResource(R.string.update_installer_unavailable)
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -399,7 +400,7 @@ private fun AppUpdateSection(viewModel: UpdateViewModel) {
                     runCatching {
                         context.startActivity(UpdateIntents.installIntent(context, File(event.apkPath)))
                     }.onFailure {
-                        Toast.makeText(context, invalidDownloadMessage, Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, installerUnavailableMessage, Toast.LENGTH_LONG).show()
                     }
                 }
                 UpdateEvent.OpenUnknownAppSources -> {

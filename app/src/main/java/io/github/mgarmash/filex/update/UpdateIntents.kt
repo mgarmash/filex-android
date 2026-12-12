@@ -8,7 +8,7 @@ import androidx.core.net.toUri
 import java.io.File
 
 object UpdateIntents {
-    private const val APK_MIME_TYPE = "application/vnd.android.packagearchive"
+    internal const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
     fun canRequestPackageInstalls(context: Context): Boolean =
         context.packageManager.canRequestPackageInstalls()
