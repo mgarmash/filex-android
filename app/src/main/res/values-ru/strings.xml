@@ -539,4 +539,13 @@ PIN-код: %2$s</string>
     <string name="server_status_signing_out">Выход…</string>
     <string name="invalid_account_link_title">Ссылка не соответствует вошедшему аккаунту</string>
     <string name="invalid_account_link_body">Ничего не изменено. Выберите сервер ниже.</string>
+    <string name="media_actions">Действия с медиа</string>
+    <string name="play">Воспроизвести</string>
+    <string name="pause">Пауза</string>
+    <string name="media_unavailable_title">Воспроизведение недоступно</string>
+    <string name="media_unavailable_body">Этот медиафайл не скачан, а потоковое воспроизведение сейчас недоступно.</string>
+    <string name="media_unsupported_title">Не удаётся воспроизвести файл</string>
+    <string name="media_unsupported_body">Этот тип файла не поддерживается встроенным медиаплеером.</string>
+    <string name="media_playback_error_title">Ошибка воспроизведения</string>
+    <string name="media_playback_error_body">Не удалось загрузить или декодировать медиа. Повторите попытку или откройте файл в другом приложении.</string>
 </resources>

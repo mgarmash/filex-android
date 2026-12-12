@@ -497,4 +497,13 @@
     <string name="server_status_signing_out">Oturum kapatılıyor…</string>
     <string name="invalid_account_link_title">Bu bağlantı oturumu açık bir hesapla eşleşmiyor</string>
     <string name="invalid_account_link_body">Hiçbir şey değiştirilmedi. Aşağıdan bir sunucu seçin.</string>
+    <string name="media_actions">Medya işlemleri</string>
+    <string name="play">Oynat</string>
+    <string name="pause">Duraklat</string>
+    <string name="media_unavailable_title">Oynatma kullanılamıyor</string>
+    <string name="media_unavailable_body">Bu medya dosyası indirilmedi ve akış şu anda kullanılamıyor.</string>
+    <string name="media_unsupported_title">Bu dosya oynatılamıyor</string>
+    <string name="media_unsupported_body">Bu dosya türü uygulama içi medya oynatıcı tarafından desteklenmiyor.</string>
+    <string name="media_playback_error_title">Oynatma başarısız oldu</string>
+    <string name="media_playback_error_body">Medya yüklenemedi veya çözümlenemedi. Yeniden deneyin veya başka bir uygulamada açın.</string>
 </resources>
