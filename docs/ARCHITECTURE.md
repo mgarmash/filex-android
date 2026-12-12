@@ -264,7 +264,8 @@ take `AccountId`; AndroidKeyStore alias `filex_token_<accountId>`), `SettingsSto
 (DataStore: sync interval, wifiOnly, chargingOnly, transfers, notification
 category toggles, view-cache limit, theme, diagnostics HTTP logging (default off),
 sync-update completion notifications (default off), app-update unmetered-only
-preference (default on), downloaded-update metadata, persistent downloaded-update
+preference (default on), app-update background-check opt-out (checks default on),
+last-notified app-update version, downloaded-update metadata, persistent downloaded-update
 verification-failure status, pending auth attempt and the account-migration
 journal). Legacy server URL/profile/server-info/UnifiedPush
 settings keys are migration inputs only and are cleaned after startup migration;
@@ -363,7 +364,8 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `Servers`, `Storages(accountId)`,
   `Folder(accountId, path, selectedPath: String? = null, trashPath: String? = null)`,
   `Favorites`, `PinDetail(accountId, id)`, `Transfers`, `Shares(accountId)`,
-  `Notifications(accountId)`, `Settings`, `NotificationSettings(accountId)`,
+  `Notifications(accountId)`, `Settings(section: String? = null)`,
+  `NotificationSettings(accountId)`,
   `Diagnostics`, `Licenses`, `About`, `More`,
   `AccountDetail(accountId)` and `AddAccount`. The optional folder fields are
   used only by notification deep links and favorite navigation. Bottom bar:
@@ -423,13 +425,18 @@ data class BrowseSort(val field: BrowseSortField, val direction: BrowseSortDirec
   `notif-now-<accountId>` for exactly one account; input validation and durable
   account existence checks make missing/mismatched work a successful no-op),
   `CacheSweepWorker` (daily and global over both legacy and account-scoped
-  view-cache layouts). Manual "sync all" fans out to offline-enabled favorites
-  in every account but has no durable global WorkManager identity.
+  view-cache layouts), and `UpdateCheckWorker` (daily global stable-release
+  metadata check; cancelled by the update background-check opt-out). Manual
+  "sync all" fans out to offline-enabled favorites in every account but has
+  no durable global WorkManager identity.
 - Self-update (`.update`, ADR-0010): `GitHubReleasesClient` reads public
   GitHub Releases without credentials; `ReleaseCatalog` accepts only stable,
   non-draft releases whose semantic version and ADR-0007 `versionCode` are not
-  downgrades and whose exact APK/SHA-256 asset pair exists. `UpdateDownloadWorker`
-  downloads through the GitHub asset API under network constraints, verifies the
+  downgrades and whose exact APK/SHA-256 asset pair exists. `UpdateCheckWorker`
+  repeats that stable-only selection in daily background work and posts at most
+  one low-importance availability notification per version; it never downloads
+  the APK. `UpdateDownloadWorker` downloads through the GitHub asset API under
+  network constraints, verifies the
   checksum, then `ApkSignatureVerifier` requires the archive package id, expected
   non-downgrading `versionCode` and exact current signer certificate set to match
   the running app before recording a `DownloadedUpdate`. `UpdateInstallActivity`

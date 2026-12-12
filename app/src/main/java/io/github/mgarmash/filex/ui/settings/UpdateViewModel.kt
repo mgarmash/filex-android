@@ -18,6 +18,7 @@ import io.github.mgarmash.filex.update.DownloadedUpdateStateManager
 import io.github.mgarmash.filex.update.GitHubApiException
 import io.github.mgarmash.filex.update.RELEASE_APPLICATION_ID
 import io.github.mgarmash.filex.update.ReleaseCatalog
+import io.github.mgarmash.filex.update.UpdateCheckScheduler
 import io.github.mgarmash.filex.update.UpdateDownloadError
 import io.github.mgarmash.filex.update.UpdateDownloadScheduler
 import io.github.mgarmash.filex.update.UpdateDownloadWorker
@@ -64,6 +65,7 @@ data class UpdateUiState(
     val currentVersionCode: Int,
     val releaseUpdatesSupported: Boolean,
     val unmeteredOnly: Boolean = true,
+    val backgroundChecksEnabled: Boolean = true,
     val checkState: UpdateCheckState = UpdateCheckState.Idle,
     val downloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val downloadedUpdate: DownloadedUpdate? = null,
@@ -80,6 +82,7 @@ class UpdateViewModel(
     private val settingsStore: SettingsStore,
     private val updateChecker: AppUpdateChecker,
     private val updateDownloadScheduler: UpdateDownloadScheduler,
+    private val updateCheckScheduler: UpdateCheckScheduler,
     private val apkSignatureVerifier: ApkSignatureVerifier,
     private val downloadedUpdateStateManager: DownloadedUpdateStateManager,
     currentVersionName: String,
@@ -107,6 +110,11 @@ class UpdateViewModel(
         viewModelScope.launch {
             settingsStore.updateUnmeteredOnly.collect { value ->
                 _uiState.update { it.copy(unmeteredOnly = value) }
+            }
+        }
+        viewModelScope.launch {
+            settingsStore.updateBackgroundChecksEnabled.collect { value ->
+                _uiState.update { it.copy(backgroundChecksEnabled = value) }
             }
         }
         viewModelScope.launch {
@@ -193,7 +201,17 @@ class UpdateViewModel(
     }
 
     fun setUnmeteredOnly(value: Boolean) {
-        viewModelScope.launch { settingsStore.setUpdateUnmeteredOnly(value) }
+        viewModelScope.launch {
+            settingsStore.setUpdateUnmeteredOnly(value)
+            updateCheckScheduler.reschedule()
+        }
+    }
+
+    fun setBackgroundChecksEnabled(value: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setUpdateBackgroundChecksEnabled(value)
+            updateCheckScheduler.reschedule()
+        }
     }
 
     fun enqueueDownload(update: AvailableUpdate) {
@@ -274,6 +292,7 @@ class UpdateViewModel(
                 settingsStore = container.settingsStore,
                 updateChecker = container.appUpdateChecker,
                 updateDownloadScheduler = container.updateDownloadScheduler,
+                updateCheckScheduler = container.updateCheckScheduler,
                 apkSignatureVerifier = container.apkSignatureVerifier,
                 downloadedUpdateStateManager = container.downloadedUpdateStateManager,
                 currentVersionName = io.github.mgarmash.filex.BuildConfig.VERSION_NAME,

@@ -28,6 +28,7 @@ class FilexApp : Application() {
         }
         container.notifier.ensureChannels()
         container.transferNotifier.createChannels()
+        container.updateNotifier.createChannels()
         container.applicationScope.launch {
             scheduleNotificationPolling()
         }
@@ -35,6 +36,9 @@ class FilexApp : Application() {
         runCatching { container.workManagerScheduler.scheduleDailyCacheSweep() }
         container.applicationScope.launch {
             container.rescheduleSync()
+        }
+        container.applicationScope.launch {
+            container.updateCheckScheduler.reschedule()
         }
         container.applicationScope.launch {
             TransferFileJanitor(cacheDir, container.database).sweep()

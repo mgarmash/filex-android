@@ -25,11 +25,17 @@ late or weaken package/signature continuity.
 - The app checks `GET /repos/mgarmash/filex-android/releases` unauthenticated
   and downloads assets through their GitHub API asset URLs with
   `Accept: application/octet-stream`. No GitHub credential is stored.
-- Update checks are user-visible and lightweight: the user can always trigger
-  one in Settings, and opening Settings triggers one automatic metadata check
-  only when the current network is not metered. APK downloads are explicit and
-  run as unique WorkManager work. By default they require an unmetered network;
-  the user may allow metered downloads in Settings.
+- Update checks are lightweight: the user can always trigger one in Settings,
+  and opening Settings triggers one automatic metadata check only when the
+  current network is not metered. A daily WorkManager metadata check is also
+  enabled by default in update-compatible builds; it uses the stable-only
+  catalog selection, requires an unmetered network while the existing
+  unmetered-only preference is on, waits for battery-friendly windows, and can
+  be disabled in Settings. It never downloads the APK. When it finds a newer
+  stable version it posts one low-importance notification per version that
+  opens the App updates settings section. APK downloads remain explicit and
+  run as unique WorkManager work. By default they require an unmetered
+  network; the user may allow metered downloads in Settings.
 - A candidate must be a semantic-version upgrade and its Android
   `versionCode` must not be lower than the running build. A stable `x.y.z` is
   an upgrade from `x.y.z-dev` even when both map to the same ADR-0007

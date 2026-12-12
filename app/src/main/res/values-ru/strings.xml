@@ -164,6 +164,7 @@
     <string name="channel_server">Сервер</string>
     <string name="channel_sync">Синхронизация</string>
     <string name="channel_transfers">Передачи</string>
+    <string name="channel_updates">Обновления приложения</string>
     <string name="details">Подробности</string>
     <string name="copy">Копировать</string>
     <string name="share">Поделиться</string>
@@ -322,8 +323,12 @@
     <string name="update_download_failed_signature">Подпись APK не совпадает с этой установкой, файл удалён.</string>
     <string name="update_download_failed_version">Версия APK не совпадает с одобренным обновлением или ниже версии текущей установки; файл удалён.</string>
     <string name="update_download_failed_unreadable">Не удалось проверить скачанный APK, файл удалён.</string>
-    <string name="update_unmetered_only">Скачивать только в безлимитной сети</string>
-    <string name="update_unmetered_only_summary">Не даёт скачивать большие APK по тарифицируемому мобильному соединению. Ручная проверка обновлений использует очень мало данных.</string>
+    <string name="update_unmetered_only">Использовать только безлимитные сети для обновлений</string>
+    <string name="update_background_checks">Проверять обновления в фоне</string>
+    <string name="update_background_checks_summary">Проверяет стабильные релизы примерно раз в день и уведомляет о каждой версии только один раз. Обновления никогда не скачиваются автоматически.</string>
+    <string name="update_available_notification_title">Доступен filex %1$s</string>
+    <string name="update_available_notification_body">Нажмите, чтобы открыть обновления приложения. Обновление не скачивается автоматически.</string>
+    <string name="update_unmetered_only_summary">Не даёт скачивать большие APK и проверять обновления в фоне по тарифицируемому мобильному соединению. Ручная проверка использует очень мало данных.</string>
     <string name="update_release_notes">Открыть страницу релиза</string>
     <string name="settings_diagnostics_section">Диагностика</string>
     <string name="diagnostics_http_logging">Отладочное логирование HTTP</string>

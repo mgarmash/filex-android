@@ -36,7 +36,9 @@ import io.github.mgarmash.filex.update.DownloadedUpdateStateManager
 import io.github.mgarmash.filex.update.GitHubAppUpdateChecker
 import io.github.mgarmash.filex.update.GitHubReleasesClient
 import io.github.mgarmash.filex.update.UpdateApkStorage
+import io.github.mgarmash.filex.update.UpdateCheckScheduler
 import io.github.mgarmash.filex.update.UpdateDownloadScheduler
+import io.github.mgarmash.filex.update.WorkManagerUpdateCheckScheduler
 import io.github.mgarmash.filex.update.WorkManagerUpdateDownloadScheduler
 import io.github.mgarmash.filex.update.UpdateNotifier
 import io.github.mgarmash.filex.push.AndroidUnifiedPushGateway
@@ -139,6 +141,7 @@ class AppContainer(private val context: Context) {
     }
     val appUpdateChecker: GitHubAppUpdateChecker by lazy { GitHubAppUpdateChecker(githubReleasesClient) }
     val updateDownloadScheduler: UpdateDownloadScheduler by lazy { WorkManagerUpdateDownloadScheduler(context) }
+    val updateCheckScheduler: UpdateCheckScheduler by lazy { WorkManagerUpdateCheckScheduler(context, settingsStore) }
     val openFileBus: OpenFileBus by lazy { OpenFileBus() }
     val workManagerScheduler: WorkManagerTransferScheduler by lazy { WorkManagerTransferScheduler(context) }
 

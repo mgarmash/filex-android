@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package io.github.mgarmash.filex.ui.settings
 
@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -74,6 +76,7 @@ import io.github.mgarmash.filex.R
 import io.github.mgarmash.filex.data.settings.DownloadedUpdateVerificationFailureReason
 import io.github.mgarmash.filex.data.settings.SyncInterval
 import io.github.mgarmash.filex.data.settings.Theme
+import io.github.mgarmash.filex.nav.SETTINGS_SECTION_UPDATES
 import io.github.mgarmash.filex.update.UpdateDownloadError
 import io.github.mgarmash.filex.update.UpdateIntents
 import java.io.File
@@ -85,6 +88,7 @@ private const val LICENSEE_ASSET_PATH = "app/cash/licensee/artifacts.json"
 fun SettingsRoute(
     container: AppContainer,
     onBack: () -> Unit,
+    initialSection: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -124,6 +128,7 @@ fun SettingsRoute(
             onThemeChange = viewModel::setTheme,
             onSyncUpdateNotificationsChange = viewModel::setSyncUpdateNotifications,
             updateViewModel = updateViewModel,
+            initialSection = initialSection,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -189,6 +194,7 @@ private fun SettingsContent(
     onThemeChange: (Theme) -> Unit,
     onSyncUpdateNotificationsChange: (Boolean) -> Unit,
     updateViewModel: UpdateViewModel,
+    initialSection: String? = null,
     modifier: Modifier = Modifier,
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -237,7 +243,10 @@ private fun SettingsContent(
             )
         }
 
-        AppUpdateSection(viewModel = updateViewModel)
+        AppUpdateSection(
+            viewModel = updateViewModel,
+            scrollIntoView = initialSection == SETTINGS_SECTION_UPDATES,
+        )
 
         SettingsSection(stringResource(R.string.settings_storage_section)) {
             InfoRow(
@@ -385,8 +394,15 @@ private fun DiagnosticsContent(
 
 
 @Composable
-private fun AppUpdateSection(viewModel: UpdateViewModel) {
+private fun AppUpdateSection(
+    viewModel: UpdateViewModel,
+    scrollIntoView: Boolean = false,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(scrollIntoView) {
+        if (scrollIntoView) bringIntoViewRequester.bringIntoView()
+    }
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val invalidDownloadMessage = stringResource(R.string.update_download_invalid)
@@ -414,7 +430,10 @@ private fun AppUpdateSection(viewModel: UpdateViewModel) {
         }
     }
 
-    SettingsSection(stringResource(R.string.settings_updates_section)) {
+    SettingsSection(
+        title = stringResource(R.string.settings_updates_section),
+        modifier = Modifier.bringIntoViewRequester(bringIntoViewRequester),
+    ) {
         InfoRow(
             stringResource(R.string.about_app_version),
             stringResource(R.string.update_current_version, state.currentVersionName, state.currentVersionCode),
@@ -508,6 +527,14 @@ private fun AppUpdateSection(viewModel: UpdateViewModel) {
         ) {
             Text(stringResource(R.string.update_check_button))
         }
+        HorizontalDivider()
+        SwitchRow(
+            title = stringResource(R.string.update_background_checks),
+            summary = stringResource(R.string.update_background_checks_summary),
+            checked = state.backgroundChecksEnabled,
+            onCheckedChange = viewModel::setBackgroundChecksEnabled,
+            testTag = "update-background-checks",
+        )
         HorizontalDivider()
         SwitchRow(
             title = stringResource(R.string.update_unmetered_only),
@@ -707,8 +734,8 @@ private fun SettingsTopBar(title: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-    Column {
+private fun SettingsSection(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier = modifier) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,

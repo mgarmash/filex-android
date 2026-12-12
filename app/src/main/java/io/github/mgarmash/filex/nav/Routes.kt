@@ -35,7 +35,9 @@ data class Shares(val accountId: String)
 data class Notifications(val accountId: String)
 
 @Serializable
-data object Settings
+data class Settings(val section: String? = null)
+
+const val SETTINGS_SECTION_UPDATES = "updates"
 
 @Serializable
 data class NotificationSettings(val accountId: String)

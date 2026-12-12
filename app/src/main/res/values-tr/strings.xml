@@ -150,6 +150,7 @@
     <string name="channel_server">Sunucu</string>
     <string name="channel_sync">Eşitleme</string>
     <string name="channel_transfers">Aktarımlar</string>
+    <string name="channel_updates">Uygulama güncellemeleri</string>
     <string name="details">Ayrıntılar</string>
     <string name="copy">Kopyala</string>
     <string name="share">Paylaş</string>
@@ -300,8 +301,12 @@
     <string name="update_download_failed_signature">APK imzası bu kurulumla eşleşmiyor ve silindi.</string>
     <string name="update_download_failed_version">APK sürümü onaylanan güncellemeyle eşleşmiyor ya da bu kurulumdan daha eski; dosya silindi.</string>
     <string name="update_download_failed_unreadable">İndirilen APK doğrulanamadı ve silindi.</string>
-    <string name="update_unmetered_only">Yalnızca ölçülmeyen ağlarda indir</string>
-    <string name="update_unmetered_only_summary">Büyük APK indirmelerinin ölçülen mobil bağlantılarda yapılmasını önler. Elle güncelleme denetimleri çok az veri kullanır.</string>
+    <string name="update_unmetered_only">Güncellemeler için yalnızca ölçülmeyen ağları kullan</string>
+    <string name="update_background_checks">Güncellemeleri arka planda denetle</string>
+    <string name="update_background_checks_summary">Kararlı sürümleri yaklaşık günde bir denetler ve her sürüm için yalnızca bir kez bildirir. Güncellemeler asla kendiliğinden indirilmez.</string>
+    <string name="update_available_notification_title">filex %1$s kullanılabilir</string>
+    <string name="update_available_notification_body">Uygulama güncellemelerini açmak için dokunun. Güncelleme kendiliğinden indirilmez.</string>
+    <string name="update_unmetered_only_summary">Büyük APK indirmelerinin ve arka plan denetimlerinin ölçülen mobil bağlantılarda yapılmasını önler. Elle güncelleme denetimleri çok az veri kullanır.</string>
     <string name="update_release_notes">Sürüm sayfasını aç</string>
     <string name="settings_diagnostics_section">Tanılama</string>
     <string name="diagnostics_http_logging">HTTP hata ayıklama günlüğü</string>
