@@ -317,6 +317,11 @@ private fun MediaPlaybackSurface(
                     override fun onPlayerError(error: PlaybackException) {
                         playbackFailed = true
                     }
+
+                    override fun onEvents(player: Player, events: Player.Events) {
+                        resumePosition = player.currentPosition.coerceAtLeast(0L)
+                        resumePlayWhenReady = player.playWhenReady
+                    }
                 })
                 setMediaItem(
                     MediaItem.Builder()
