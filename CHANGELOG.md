@@ -80,6 +80,20 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   status-bar inset exactly once, so content starts at the same compact offset
   on every tab and drill-in screen (no more empty void on the Servers home).
 
+## [0.5.0] - 2026-12-12
+
+### Added
+
+- In-app file previews: text/code/logs in a scrollable monospace viewer with
+  copy support, JSON with validation and pretty-printing, rendered Markdown
+  with a raw-source toggle, and zoomable images. Files open inside the shell
+  with "open with external app" and share always available as fallback.
+- PDF preview using the platform PdfRenderer — lazy fit-width pages, page
+  indicator, background rendering, no new dependencies.
+- In-app audio/video playback on Media3, streaming-first through the
+  authenticated filex download API with HTTP range requests (no full download
+  wait for large media); pinned/offline copies are preferred when present.
+
 ## [Unreleased]
 
 ## [0.3.0] - 2026-12-11
@@ -153,6 +167,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Settings, diagnostics export, dependency licenses, English and Russian UI
   strings, dynamic type support and accessibility labels.
 
+[0.5.0]: https://github.com/mgarmash/filex-android/releases/tag/v0.5.0
 [0.4.7]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.7
 [0.4.6]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.6
 [0.4.5]: https://github.com/mgarmash/filex-android/releases/tag/v0.4.5
